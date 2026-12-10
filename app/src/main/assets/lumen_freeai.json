@@ -1,8 +1,8 @@
 {
  "protocol": "lumen.freeai v1",
- "version": "2026.11.30",
- "upstream": "freellmapi snapshot monthly 2026.11.29.292522",
- "hash": "2c7ea3733ecfb5e2",
+ "version": "2026.12.10",
+ "upstream": "freellmapi snapshot monthly 2026.12.10",
+ "hash": "c515ede0a2a1325f",
  "providers": [
   {
    "id": "agnes",
@@ -429,20 +429,6 @@
    "tools": false
   },
   {
-   "p": "openrouter",
-   "id": "recursive/flint-v1.0:free",
-   "name": "Flint v1.0 (Free)",
-   "intel": 50,
-   "speed": 10,
-   "ctx": 262144,
-   "rpm": 0,
-   "rpd": 0,
-   "tpm": 0,
-   "tpd": 0,
-   "vision": false,
-   "tools": false
-  },
-  {
    "p": "google",
    "id": "gemini-robotics-er-2-preview",
    "name": "Gemini Robotics-ER 2 Preview",
@@ -595,6 +581,34 @@
    "tpd": 0,
    "vision": false,
    "tools": true
+  },
+  {
+   "p": "kilo",
+   "id": "liquid/lfm-3-1.7b:free",
+   "name": "LFM3 1.7B (Kilo)",
+   "intel": 65,
+   "speed": 10,
+   "ctx": 262144,
+   "rpm": 0,
+   "rpd": 0,
+   "tpm": 0,
+   "tpd": 0,
+   "vision": false,
+   "tools": false
+  },
+  {
+   "p": "openrouter",
+   "id": "liquid/lfm-3-1.7b:free",
+   "name": "LFM3 1.7B (OpenRouter)",
+   "intel": 65,
+   "speed": 10,
+   "ctx": 262144,
+   "rpm": 0,
+   "rpd": 0,
+   "tpm": 0,
+   "tpd": 0,
+   "vision": false,
+   "tools": false
   },
   {
    "p": "aion",

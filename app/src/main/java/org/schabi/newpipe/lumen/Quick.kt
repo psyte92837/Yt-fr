@@ -473,17 +473,35 @@ object QuickAnalysis {
 /**
  * For a video link asks what to do: the usual analysis, video style, or one focused collection
  * (similar channels / similar videos / by period / by filters / by AI filter) that opens its own result screen.
- * A channel link offers the analysis or similar channels; playlists go straight to the analysis. [onDone] runs after a choice or cancel.
+ * A channel link offers the analysis or similar channels; a playlist (or a video opened from one) also offers its links and transcripts. [onDone] runs after a choice or cancel.
  */
 fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
     val link = YtLink.classify(text)
+    var chosen = false
+    val theme = if (isNight()) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+    val playlist = PlaylistText.playlistOf(text)
+    val listActions: List<Pair<String, () -> Unit>> = if (playlist == null) emptyList() else listOf(
+        t("⧉ Скопировать ссылки всех видео плейлиста", "⧉ Copy the links of all playlist videos") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.COPY); onDone() },
+        t("📃 Показать список ссылок плейлиста", "📃 Show the playlist's links") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.SHOW); onDone() },
+        t("💾 Сохранить ссылки плейлиста в файл", "💾 Save the playlist's links to a file") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.SAVE); onDone() },
+        t("📝 Ссылки + расшифровки всех видео в файл", "📝 Links + transcripts of all videos to a file") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.TRANSCRIPTS); onDone() }
+    )
+    if (link.type == "playlist") {
+        val actions = listOf<Pair<String, () -> Unit>>(t("📊 Полный анализ плейлиста", "📊 Full playlist analysis") to { QuickAnalysis.start(this, text); onDone() }) + listActions
+        AlertDialog.Builder(this, theme).setTitle(t("Что сделать с плейлистом?", "What to do with the playlist?"))
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                chosen = true
+                actions[which].second()
+            }
+            .setOnDismissListener { if (!chosen) onDone() }
+            .show()
+        return
+    }
     if (link.type != "video" && link.type != "channel") {
         QuickAnalysis.start(this, text)
         onDone()
         return
     }
-    var chosen = false
-    val theme = if (isNight()) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
     val actions: List<Pair<String, () -> Unit>> = if (link.type == "channel") listOf(
         t("📊 Полный анализ канала", "📊 Full channel analysis") to { QuickAnalysis.start(this, link.url); onDone() },
         t("😣 Боли и кейсы зрителей канала", "😣 Pains and cases of the channel's viewers") to { QuickAnalysis.start(this, link.url, "pains"); onDone() },
@@ -504,7 +522,7 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
         MediaLink.label(MediaAction.BACKGROUND) to { runMedia(link.url, MediaAction.BACKGROUND); onDone() },
         MediaLink.label(MediaAction.AUDIO) to { runMedia(link.url, MediaAction.AUDIO); onDone() },
         MediaLink.label(MediaAction.VIDEO) to { runMedia(link.url, MediaAction.VIDEO); onDone() }
-    )
+    ) + listActions
     AlertDialog.Builder(this, theme).setTitle(if (link.type == "channel") t("Что сделать с каналом?", "What to do with the channel?") else t("Что сделать с видео?", "What to do with the video?"))
         .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
             chosen = true

@@ -487,6 +487,21 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
         t("📝 Ссылки + расшифровки всех видео в файл", "📝 Links + transcripts of all videos to a file") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.TRANSCRIPTS); onDone() },
         t("↗ Поделиться файлом: ссылки, названия и расшифровки", "↗ Share a file: links, titles and transcripts") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.SHARE); onDone() }
     )
+    val many = LinkList.videoIds(text)
+    if (many.size >= 2 && playlist == null) {
+        val actions = listOf<Pair<String, () -> Unit>>(
+            t("📝 Расшифровки всех ${many.size} видео в один файл (в фоне)", "📝 Transcripts of all ${many.size} videos into one file (background)") to { VideoListActivity.open(this, text); onDone() },
+            t("Только первая ссылка…", "Only the first link…") to { chooseLinkAction(LinkList.url(many[0]), onDone) }
+        )
+        AlertDialog.Builder(this, theme).setTitle(t("В тексте ${many.size} ссылок на видео", "${many.size} video links in the text"))
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                chosen = true
+                actions[which].second()
+            }
+            .setOnDismissListener { if (!chosen) onDone() }
+            .show()
+        return
+    }
     if (link.type == "playlist") {
         val actions = listOf<Pair<String, () -> Unit>>(t("📊 Полный анализ плейлиста", "📊 Full playlist analysis") to { QuickAnalysis.start(this, text); onDone() }) + listActions
         AlertDialog.Builder(this, theme).setTitle(t("Что сделать с плейлистом?", "What to do with the playlist?"))

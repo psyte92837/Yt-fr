@@ -30,6 +30,7 @@ object HelpMap {
         "HarvestActivity" to "quick",
         "PlaylistLinksActivity" to "quick",
         "VideoTranscriptActivity" to "quick",
+        "VideoListActivity" to "quick",
         "GraphActivity" to "graph",
         "AuditActivity" to "audit",
         "TopicActivity" to "seo",
@@ -155,7 +156,9 @@ object Help {
                 t("Плейлист (или видео из плейлиста): «⧉ Скопировать ссылки», «📃 Показать список», «💾 Сохранить в файл» или «📝 Ссылки + расшифровки» — один файл TXT/Markdown с субтитрами всех видео; «↗ Поделиться файлом» сразу передаёт его в другое приложение.",
                     "A playlist (or a video from one): Copy links, Show the list, Save to a file or Links + transcripts — one TXT/Markdown file with the subtitles of all videos; Share a file hands it straight to another app."),
                 t("Видео: «📝 Расшифровка в файл» или «↗ Поделиться расшифровкой» — название, ссылка, канал, дата, просмотры, расшифровка с таймкодами и описание.",
-                    "A video: Transcript to a file or Share the transcript — title, link, channel, date, views, the transcript with timecodes and the description.")
+                    "A video: Transcript to a file or Share the transcript — title, link, channel, date, views, the transcript with timecodes and the description."),
+                t("Много ссылок: кнопка «📝 Расшифровки видео по списку ссылок» на главной (или «Поделиться» текстом с несколькими ссылками). Загрузите файл любого вида или вставьте из буфера — ссылки найдутся сами даже в битом файле или среди обычного текста, сбор сразу идёт в фоне, файл со всеми метаданными и расшифровками сохраняется в «Загрузки/Lumen», по готовности — уведомление.",
+                    "Many links: the «📝 Video transcripts by a list of links» button on the home screen (or Share a text with several links). Load a file of any kind or paste from the clipboard — links are found even in a broken file or among ordinary text, collection runs in the background, the file with all metadata and transcripts goes to Downloads/Lumen, and a notification comes when it is ready.")
             ),
             listOf(t("Объёмы (100 видео, 100 каналов) меняются в Настройки → Быстрый анализ.", "Amounts (100 videos, 100 channels) are set in Settings → Quick analysis."))),
         HelpTopic("kmap", t("Карта знаний", "Knowledge map"),

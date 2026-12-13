@@ -98,10 +98,7 @@ class VideoTranscriptActivity : LumenBase() {
         val stamps = timecodes
         bgTask(t("Расшифровка видео", "Video transcript"), {
             val info = StreamInfo.getInfo(ServiceList.YouTube, url)
-            val id = YtQuery.videoIdFromUrl(info.url) ?: YtQuery.videoIdFromUrl(url) ?: info.id
-            val item = PlaylistText.Item("https://www.youtube.com/watch?v=$id", info.name.orEmpty(), info.uploaderName.orEmpty(), info.duration)
-            val date = info.uploadDate?.instant?.toEpochMilli()?.let { Fmt.date(it) } ?: info.textualUploadDate.orEmpty()
-            val m = PlaylistText.Meta(item, date, info.viewCount, info.likeCount, info.description?.content().orEmpty())
+            val m = TranscriptFetch.meta(info, url)
             m to runCatching { TranscriptFetch.text(info, want, stamps) }.getOrElse { PlaylistText.Tr(missing = YtBlock.message(it).take(160)) }
         }, {
             busy = ""

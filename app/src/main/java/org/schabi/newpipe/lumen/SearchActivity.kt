@@ -138,6 +138,7 @@ class SearchActivity : LumenBase() {
             SearchIndex.Item("screen", t("✏️ Редактор видео", "✏️ Video editor"), t("монтаж, схемы, надписи, эмодзи", "editing, schemes, captions, emoji"), "editor", "монтаж edit editor capcut"),
             SearchIndex.Item("screen", t("🔀 Микс", "🔀 Mix"), t("нарезка чужих роликов под озвучку", "cuts of videos under a voice-over"), "mix", "mix микс нарезка"),
             SearchIndex.Item("screen", t("▶ Плеер YouTube", "▶ YouTube player"), t("поиск с фильтрами, ИИ-отбор, фон, прошлые поиски", "search with filters, AI picks, background, past searches"), "player", "плеер player смотреть слушать фон поиск youtube видео музыка background"),
+            SearchIndex.Item("screen", t("📝 Расшифровки по списку ссылок", "📝 Transcripts by a list of links"), t("файл или буфер со ссылками → один файл расшифровок", "a file or clipboard with links → one transcripts file"), "vlist", "расшифровка стенограмма субтитры список ссылок файл буфер transcript subtitles links list file clipboard"),
             SearchIndex.Item("screen", t("✂ Откусить видео или аудио", "✂ Bite a video or audio"), t("кусок видео или звук с YouTube на телефон", "a piece of a YouTube video or its sound to the phone"), "bite", "откусить вырезать скачать кусок аудио звук mp3 m4a bite cut download"),
             SearchIndex.Item("screen", t("🔊 Озвучка текста", "🔊 Read aloud"), t("голоса, MP3", "voices, MP3"), "tts", "tts голос озвучка mp3 voice"),
             SearchIndex.Item("screen", t("🌐 Браузер", "🌐 Browser"), "", "browser", "browser браузер web"),
@@ -163,6 +164,7 @@ class SearchActivity : LumenBase() {
                 "audio" -> AudioEditorActivity.open(ctx)
                 "mix" -> StudioMixActivity.open(ctx)
                 "bite" -> BiteActivity.open(ctx)
+                "vlist" -> VideoListActivity.open(ctx)
                 "player" -> PlayerActivity.open(ctx)
                 "tts" -> TtsActivity.open(ctx)
                 "browser" -> BrowserActivity.open(ctx)

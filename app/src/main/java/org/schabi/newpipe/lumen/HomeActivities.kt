@@ -191,6 +191,7 @@ class LumenActivity : LumenBase() {
         }
         if (!showArchived) ideasCard(c)
         if (!showArchived) botsCard(c)
+        if (!showArchived) c.button(t("📝 Расшифровки видео по списку ссылок", "📝 Video transcripts by a list of links"), style = BtnStyle.TONAL) { VideoListActivity.open(this) }
         val all = Store.projects()
         val pins = ProjectOrder.parsePins(Lumen.prefs.getString("home_pins", null))
         val byId = all.associateBy { it.id }

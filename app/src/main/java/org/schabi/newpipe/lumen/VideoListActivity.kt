@@ -241,7 +241,7 @@ object TranscriptsJob {
     private const val KEY = "vlist:"
     private const val NOTE = 8870
 
-    class Result(val file: File, val savedAs: String, val count: Int, val withText: Int, val failed: List<String>)
+    class Result(val file: File, val savedAs: String, val count: Int, val withText: Int, val failed: List<String>, val dropped: List<String> = emptyList())
 
     @Volatile var running = false
         private set
@@ -272,7 +272,8 @@ object TranscriptsJob {
         last = null
         lastFind = find != null
         val tk = BgTasks.run(app, key, label, back, { tk ->
-            val ids = if (find == null) given else search(find, tk, key)
+            val found = if (find == null) null else search(find, tk, key)
+            val ids = found?.ids ?: given
             if (ids.isEmpty()) error(t("По запросу с этими фильтрами видео не нашлось", "No videos for the query with these filters"))
             val got = java.util.concurrent.ConcurrentHashMap<String, Pair<PlaylistText.Meta, PlaylistText.Tr>>()
             val n = AtomicInteger()
@@ -293,10 +294,12 @@ object TranscriptsJob {
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", java.util.Locale.US).format(java.util.Date())
             val f = File(dir, if (find != null) LinkList.searchFile(find.query, stamp, md) else "youtube-transcripts-$stamp." + if (md) "md" else "txt")
             f.writeText(LinkList.collection(videos, md, Fmt.date(System.currentTimeMillis()),
-                if (find != null) "YouTube: ${find.query}" else "", if (find != null) LinkList.searchAbout(find.query, find.filter, find.count) else emptyList()))
+                if (find != null) "YouTube: ${find.query}" else "",
+                if (find != null) LinkList.searchAbout(find.query, find.filter, find.count) + listOfNotNull(found?.aiError?.let { "AI filter failed: $it" }) else emptyList(),
+                found?.dropped.orEmpty()))
             val saved = runCatching { toDownloads(app, f, if (md) "text/markdown" else "text/plain") }.getOrElse { L.w("vlist", "save: ${it.message}"); "" }
             Result(f, saved, videos.size, videos.count { it.second.text.isNotBlank() },
-                videos.filter { it.second.text.isBlank() }.map { it.first.item.url + " — " + it.second.missing })
+                videos.filter { it.second.text.isBlank() }.map { it.first.item.url + " — " + it.second.missing }, found?.dropped.orEmpty())
         }, { e ->
             running = false
             task = null
@@ -311,24 +314,46 @@ object TranscriptsJob {
         task = tk
     }
 
-    /** YouTube search with the local filters until [Find.count] videos or no more pages; then the chosen order. */
-    private fun search(find: Find, tk: BgTasks.Task, key: String): List<String> {
+    private class Found(val ids: List<String>, val dropped: List<String>, val aiError: String?)
+
+    /**
+     * YouTube search with the local filters until [Find.count] videos or no more pages; with the AI criteria each new batch
+     * is judged ([PlayerAi.judge]) and the dropped ones ("url — title — why") are kept for the end of the file. Then the order.
+     */
+    private fun search(find: Find, tk: BgTasks.Task, key: String): Found {
         val s = PlayerSearch(find.query, find.filter)
         val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
+        val ai = PlayerCore.aiOn(find.filter)
         val out = ArrayList<PItem>()
+        val dropped = ArrayList<String>()
+        var aiError: String? = null
         var rounds = 0
-        while (out.size < find.count && s.more && rounds < 15) {
-            if (tk.cancelled) throw java.util.concurrent.CancellationException()
-            out += s.fetch(find.count - out.size, cancel) { msg ->
-                if (tk.cancelled) cancel.set(true)
-                status = t("Поиск: ", "Search: ") + msg
-                BgTasks.progress(key, status)
-            }
-            rounds++
-            status = t("Найдено видео: ${out.size}", "Videos found: ${out.size}")
+        fun note(msg: String) {
+            if (tk.cancelled) cancel.set(true)
+            status = msg
             BgTasks.progress(key, status)
         }
-        return PlayerCore.sort(out.take(find.count), find.filter.sort).map { it.id }
+        while (out.size < find.count && s.more && rounds < 15) {
+            if (tk.cancelled) throw java.util.concurrent.CancellationException()
+            var batch: List<PItem> = s.fetch(find.count - out.size, cancel) { msg: String -> note(t("Поиск: ", "Search: ") + msg) }
+            if (ai && aiError == null && batch.isNotEmpty()) {
+                try {
+                    val verdict: Map<String, String> = PlayerAi.judge(find.query, find.filter, batch, cancel) { msg: String -> note(msg) }
+                    batch.filter { it.id in verdict }.forEach { dropped += it.url + " — " + it.title + " — " + verdict[it.id].orEmpty() }
+                    batch = batch.filter { it.id !in verdict }
+                } catch (e: java.util.concurrent.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // the AI failed: keep the rest unfiltered and say so in the file
+                    aiError = (e.message ?: e.javaClass.simpleName).take(200)
+                    L.w("vlist", "ai filter: $aiError")
+                }
+            }
+            out += batch
+            rounds++
+            note(t("Найдено видео: ${out.size}", "Videos found: ${out.size}") + if (dropped.isNotEmpty()) t(", ИИ отбросил ${dropped.size}", ", AI dropped ${dropped.size}") else "")
+        }
+        return Found(PlayerCore.sort(out.take(find.count), find.filter.sort).map { it.id }, dropped, aiError)
     }
 
     /** Downloads/Lumen through MediaStore on Android 10+; older versions keep it in the app's Downloads folder. */

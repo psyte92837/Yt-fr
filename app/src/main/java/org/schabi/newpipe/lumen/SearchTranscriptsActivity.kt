@@ -14,7 +14,7 @@ import org.json.JSONObject
 
 /**
  * "🔎 Search → transcripts" (home screen button, app search): a word or phrase with the player's filters (date, views,
- * comments, length, Shorts, order) and how many videos; in the background the search runs, then every found video's
+ * comments, length, Shorts, order), an optional AI filter (topic, criteria, own words) and how many videos; in the background the search runs, then every found video's
  * title, link, channel, length, date, views, likes, transcript and description go into one file in Downloads/Lumen.
  */
 class SearchTranscriptsActivity : LumenBase() {
@@ -28,7 +28,7 @@ class SearchTranscriptsActivity : LumenBase() {
 
     private var filter: PFilter
         get() = PFilter.from(runCatching { JSONObject(Lumen.prefs.getString("st_filter", "{}") ?: "{}") }.getOrNull())
-        set(v) = Lumen.prefs.edit().putString("st_filter", PlayerCore.plain(v).toJson().toString()).apply()
+        set(v) = Lumen.prefs.edit().putString("st_filter", v.toJson().toString()).apply()
     private var count: Int
         get() = Lumen.prefs.getInt("st_count", 25)
         set(v) = Lumen.prefs.edit().putInt("st_count", v).apply()
@@ -85,6 +85,49 @@ class SearchTranscriptsActivity : LumenBase() {
             if (PlayerCore.active(f) > 0) button(t("↺ Сбросить фильтры", "↺ Reset the filters"), style = BtnStyle.TEXT) { filter = PFilter(); render() }
         }
         c.card {
+            add(text(ctx, t("🧠 ИИ-фильтр", "🧠 AI filter"), Type.TITLE_M, bold = true), 0)
+            muted(t("ИИ уберёт из найденного видео не по теме и не по критериям, а Lumen доберёт поиском до нужного числа. Отброшенное с причинами — в конце файла.",
+                "The AI removes found videos off the topic or criteria, and Lumen searches on to the asked number. The dropped ones with reasons go to the end of the file."))
+            if (PlayerCore.aiOn(f) && !PlayerAi.ready()) {
+                add(text(ctx, t("⚠ Нужен ИИ: подключите провайдера в Настройках → AI (подойдут и бесплатные).",
+                    "⚠ Needs an AI: connect a provider in Settings → AI (free ones work too)."), 13f, color = Palette.WARN), 8)
+                add(btn(ctx, t("Подключить ИИ", "Connect an AI"), style = BtnStyle.TONAL) {
+                    startActivity(Intent(ctx, SettingsActivity::class.java).putExtra("ai", true))
+                }, 4)
+            }
+            add(text(ctx, t("Тема", "Topic"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+            add(chipRow(ctx, PlayerCore.DOMAINS.map { d ->
+                chip(ctx, d.emoji + " " + t(d.ru, d.en), d.id == f.domain) { filter = filter.copy(domain = if (filter.domain == d.id) "" else d.id); render() }
+            }, collapseAfter = 99), 4)
+            add(text(ctx, t("Критерии (можно несколько)", "Criteria (several allowed)"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+            add(chipRow(ctx, PlayerCore.RULES.map { r ->
+                chip(ctx, r.emoji + " " + t(r.ru, r.en), r.id in f.rules) {
+                    val now = filter.rules.toMutableSet()
+                    if (!now.add(r.id)) now.remove(r.id)
+                    filter = filter.copy(rules = PlayerCore.RULES.map { it.id }.filter { it in now })
+                    render()
+                }
+            }, collapseAfter = 99), 4)
+            add(text(ctx, t("Своими словами", "In your own words"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+            val own = add(edt(ctx, t("Например: только разборы с практикой, без новостей и реакций", "E.g. only walkthroughs with practice, no news or reactions"),
+                f.custom, multiline = true), 4) as EditText
+            own.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { filter = filter.copy(custom = s?.toString().orEmpty().take(400)) }
+            })
+            val projects = runCatching { Store.projects().filter { !it.archived && it.phrase.isNotBlank() }.take(8) }.getOrDefault(emptyList())
+            if (projects.isNotEmpty()) {
+                add(text(ctx, t("Тема моего проекта", "My project's topic"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+                add(chipScroller(ctx, projects.map { p ->
+                    chip(ctx, "📁 " + p.name.ifBlank { p.phrase }.take(30)) { own.setText(p.phrase + if (p.domain.isNotBlank()) " — " + p.domain.take(200) else "") }
+                }), 4)
+            }
+            if (PlayerCore.aiOn(f)) button(t("Выключить ИИ-фильтр", "Turn the AI filter off"), style = BtnStyle.TEXT) {
+                filter = filter.copy(domain = "", rules = emptyList(), custom = ""); render()
+            }
+        }
+        c.card {
             add(text(ctx, t("Файл", "File"), Type.TITLE_M, bold = true), 0)
             add(choiceChips(ctx, listOf("auto" to t("Язык видео", "Video's language"), "ru" to "RU", "en" to "EN", "app" to t("Язык приложения", "App language")),
                 subLang) { Lumen.prefs.edit().putString("pl_sub_lang", it).apply() }, 4)
@@ -112,6 +155,7 @@ class SearchTranscriptsActivity : LumenBase() {
                     }
                 )
                 button(t("📋 Показать", "📋 Show"), style = BtnStyle.TEXT) { showText(r.file.name, runCatching { r.file.readText() }.getOrDefault("")) }
+                if (r.dropped.isNotEmpty()) muted(t("🧠 ИИ отбросил: ${r.dropped.size} (список в конце файла)", "🧠 AI dropped: ${r.dropped.size} (listed at the end of the file)"))
                 if (r.failed.isNotEmpty()) {
                     add(text(ctx, t("Без расшифровки: ${r.failed.size}", "Without transcript: ${r.failed.size}"), 14f, bold = true), 8)
                     add(text(ctx, r.failed.take(100).joinToString("\n"), 12f, color = Palette.MUTED).apply { setTextIsSelectable(true) }, 2)
@@ -125,6 +169,7 @@ class SearchTranscriptsActivity : LumenBase() {
         val q = query.trim()
         if (q.isBlank()) return toast(t("Введите, что искать", "Type what to search"))
         if (TranscriptsJob.running) return toast(t("Сбор уже идёт — дождитесь уведомления", "Collection is already running — wait for the notification"))
+        if (PlayerCore.aiOn(filter) && !PlayerAi.ready()) return toast(t("Для ИИ-фильтра подключите ИИ в Настройках или выключите фильтр", "Connect an AI in Settings for the AI filter, or turn the filter off"))
         Lumen.prefs.edit().putString("st_query", q).apply()
         TranscriptsJob.start(this, emptyList(), TranscriptFetch.want(subLang), timecodes, md, TranscriptsJob.Find(q, filter, count))
         toast(t("Ищу и собираю в фоне. Экран можно закрыть — придёт уведомление", "Searching and collecting in the background. You may close the screen — a notification will come"))

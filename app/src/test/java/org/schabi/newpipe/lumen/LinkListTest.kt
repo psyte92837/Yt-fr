@@ -78,5 +78,20 @@ class LinkListTest {
         val txt = LinkList.collection(listOf(a), false, "13.12.2026", "YouTube: кофе", about)
         assertTrue(txt.startsWith("YouTube: кофе\n13.12.2026\nSearch: кофе дома\n"))
     }
+
+    @Test
+    fun aiFilterInHeaderAndDroppedAtTheEnd() {
+        val f = PFilter(domain = "science", rules = listOf("noclick"), custom = "только лекции")
+        val about = LinkList.searchAbout("космос", f, 10)
+        val line = about.first { it.startsWith("AI filter: ") }
+        assertTrue(line.contains("Topic: science"))
+        assertTrue(line.contains("Wish: только лекции"))
+        assertTrue(!line.contains("\n"))
+        val a = PlaylistText.Meta(PlaylistText.Item(LinkList.url("dQw4w9WgXcQ"), "First")) to PlaylistText.Tr("text")
+        val txt = LinkList.collection(listOf(a), false, dropped = listOf("https://www.youtube.com/watch?v=9bZkp7q19f0 — Clip — off topic"))
+        assertTrue(txt.trimEnd().endsWith("https://www.youtube.com/watch?v=9bZkp7q19f0 — Clip — off topic"))
+        assertTrue(txt.contains("Dropped by the AI filter: 1"))
+        assertTrue(!LinkList.collection(listOf(a), true).contains("Dropped"))
+    }
 }
 

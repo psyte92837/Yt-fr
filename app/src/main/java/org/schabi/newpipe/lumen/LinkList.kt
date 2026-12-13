@@ -78,7 +78,8 @@ object LinkList {
     }
 
     /** One file: header, list of links, then each video's file ([PlaylistText.video]) one after another. */
-    fun collection(videos: List<Pair<PlaylistText.Meta, PlaylistText.Tr>>, md: Boolean, date: String = "", title: String = "", about: List<String> = emptyList()): String = buildString {
+    fun collection(videos: List<Pair<PlaylistText.Meta, PlaylistText.Tr>>, md: Boolean, date: String = "", title: String = "", about: List<String> = emptyList(),
+                   dropped: List<String> = emptyList()): String = buildString {
         val got = videos.count { it.second.text.isNotBlank() }
         append(if (md) "# " else "").append(title.ifBlank { "YouTube transcripts" }).append('\n')
         if (date.isNotBlank()) append(date).append('\n')
@@ -97,6 +98,10 @@ object LinkList {
             val body = if (md) one.replace(Regex("(?m)^## "), "### ").removePrefix("# ") else one
             append(if (md) "## " else "").append(i + 1).append(". ").append(body.trimEnd()).append('\n')
         }
+        if (dropped.isNotEmpty()) {
+            append('\n').append(if (md) "---\n\n## " else "\n##########\n\n").append("Dropped by the AI filter: ${dropped.size}").append("\n\n")
+            dropped.forEach { append(if (md) "- " else "").append(it).append('\n') }
+        }
     }
 
     /** Search results asked for: 10…500. */
@@ -113,6 +118,7 @@ object LinkList {
         if (f.length != "any") out += "Length: " + when (f.length) { "short" -> "< 4 min"; "medium" -> "4–20 min"; else -> "> 20 min" }
         if (f.shorts != "any") out += "Shorts: " + if (f.shorts == "no") "excluded" else "only"
         if (f.sort != "relevance") out += "Order: " + if (f.sort == "date") "newest first" else "most viewed first"
+        if (PlayerCore.aiOn(f)) out += "AI filter: " + PlayerCore.criteria(f, true).replace("\n", "; ")
         out += "Videos asked: $count"
         return out
     }

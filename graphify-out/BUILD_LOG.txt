@@ -71,25 +71,25 @@ Commands:
   AST extraction: 300/304 uncached files (98%) [4 workers]
   AST extraction: 304/304 uncached files (100%) [4 workers]
   warning: 15 file(s) had syntax errors and may be partially extracted: app/src/main/java/org/schabi/newpipe/lumen/AudioEditorActivity.kt (error region at line 1, 64 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/AudioEngine.kt (error region at line 397, 47 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/Board.kt (error region at line 116, 36 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/BoardActivity.kt (error region at line 1, 63 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/ChannelActivity.kt (error region at line 15, 6 symbol(s) extracted) (+10 more)
-[graphify extract] wrote /home/runner/work/_temp/src/graphify-out/graph.json: 8742 nodes, 31077 edges, 261 communities
+[graphify extract] wrote /home/runner/work/_temp/src/graphify-out/graph.json: 8748 nodes, 31104 edges, 260 communities
 [graphify extract] wrote /home/runner/work/_temp/src/graphify-out/.graphify_analysis.json
 [graphify extract] next: run `graphify cluster-only /home/runner/work/_temp/src` to generate GRAPH_REPORT.md and name communities
 exit=0
 Loading existing graph...
-Graph: 8742 nodes, 31077 edges
+Graph: 8748 nodes, 31104 edges
 Re-clustering...
-Done - 261 communities. GRAPH_REPORT.md and graph.json updated (--no-viz; graph.html removed).
+Done - 260 communities. GRAPH_REPORT.md and graph.json updated (--no-viz; graph.html removed).
 cluster exit=0
-graph_map: 261 communities named, 304 files mapped
+graph_map: 260 communities named, 304 files mapped
 map exit=0
-total 17944
-drwxr-xr-x 3 runner runner     4096 Dec 13 18:17 .
-drwxr-xr-x 4 runner runner     4096 Dec 13 18:17 ..
--rw-r--r-- 1 runner runner   732556 Dec 13 18:17 .graphify_analysis.json
--rw-r--r-- 1 runner runner   662890 Dec 13 18:17 .graphify_partition_cache.json
--rw-r--r-- 1 runner runner       27 Dec 13 18:17 .graphify_root
--rw-r--r-- 1 runner runner     6869 Dec 13 18:17 BUILD_LOG.txt
--rw-r--r-- 1 runner runner    89332 Dec 13 18:17 GRAPH_REPORT.md
-drwxr-xr-x 3 runner runner     4096 Dec 13 18:17 cache
--rw-r--r-- 1 runner runner 16782241 Dec 13 18:17 graph.json
--rw-r--r-- 1 runner runner    73829 Dec 13 18:17 manifest.json
+total 17964
+drwxr-xr-x 3 runner runner     4096 Dec 13 18:29 .
+drwxr-xr-x 4 runner runner     4096 Dec 13 18:29 ..
+-rw-r--r-- 1 runner runner   732823 Dec 13 18:29 .graphify_analysis.json
+-rw-r--r-- 1 runner runner   663638 Dec 13 18:29 .graphify_partition_cache.json
+-rw-r--r-- 1 runner runner       27 Dec 13 18:29 .graphify_root
+-rw-r--r-- 1 runner runner     6869 Dec 13 18:30 BUILD_LOG.txt
+-rw-r--r-- 1 runner runner    89412 Dec 13 18:30 GRAPH_REPORT.md
+drwxr-xr-x 3 runner runner     4096 Dec 13 18:29 cache
+-rw-r--r-- 1 runner runner 16799308 Dec 13 18:30 graph.json
+-rw-r--r-- 1 runner runner    73819 Dec 13 18:29 manifest.json

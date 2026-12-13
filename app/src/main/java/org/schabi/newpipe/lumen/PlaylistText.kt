@@ -15,7 +15,7 @@ object PlaylistText {
     data class Track(val lang: String, val auto: Boolean)
 
     /** Transcript of one video: text or the reason it is missing. */
-    data class Tr(val text: String = "", val missing: String = "")
+    data class Tr(val text: String = "", val missing: String = "", val lang: String = "")
 
     /** Bare links one per line, without repeats, in playlist order. */
     fun links(items: List<Item>): String = items.map { it.url }.distinct().joinToString("\n")
@@ -57,6 +57,30 @@ object PlaylistText {
                 t.text.isNotBlank() -> append(t.text.trim()).append('\n')
                 else -> append("[no transcript: ").append(t.missing.ifBlank { "none" }).append("]\n")
             }
+        }
+    }
+
+    /** Facts of one video for its transcript file. */
+    data class Meta(val item: Item, val date: String = "", val views: Long = -1, val likes: Long = -1, val description: String = "")
+
+    /** One video's file: title, link, channel, length, date, views, transcript (with timecodes if asked), then the description. */
+    fun video(m: Meta, tr: Tr, md: Boolean): String = buildString {
+        val v = m.item
+        append(if (md) "# " else "").append(v.title.ifBlank { v.url }).append('\n')
+        append(v.url).append("\n\n")
+        fun line(k: String, value: String) { if (value.isNotBlank()) append(if (md) "- **$k:** " else "$k: ").append(value).append('\n') }
+        line("Channel", v.channel)
+        line("Length", v.durSec.takeIf { it > 0 }?.let { clock(it) }.orEmpty())
+        line("Published", m.date)
+        line("Views", m.views.takeIf { it >= 0 }?.toString().orEmpty())
+        line("Likes", m.likes.takeIf { it >= 0 }?.toString().orEmpty())
+        line("Subtitles", tr.lang)
+        append('\n').append(if (md) "## " else "").append("Transcript").append(if (md) "\n\n" else "\n==========\n")
+        if (tr.text.isNotBlank()) append(tr.text.trim()).append('\n')
+        else append("[no transcript: ").append(tr.missing.ifBlank { "none" }).append("]\n")
+        if (m.description.isNotBlank()) {
+            append('\n').append(if (md) "## " else "").append("Description").append(if (md) "\n\n" else "\n==========\n")
+            append(m.description.trim()).append('\n')
         }
     }
 

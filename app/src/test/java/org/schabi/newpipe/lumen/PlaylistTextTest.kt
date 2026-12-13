@@ -50,4 +50,15 @@ class PlaylistTextTest {
         assertNull(PlaylistText.playlistOf("https://youtu.be/abc"))
         assertTrue(PlaylistText.fileName("Мой: лист!", "links", "txt") == "Мой_лист-links.txt")
     }
+
+    @Test
+    fun oneVideoFile() {
+        val m = PlaylistText.Meta(a, "2026-12-01", 1200, -1, "About it")
+        val txt = PlaylistText.video(m, PlaylistText.Tr("[00:01] hi", lang = "ru"), md = false)
+        assertTrue(txt.startsWith("First\n${a.url}\n\nChannel: Chan\nLength: 1:15\nPublished: 2026-12-01\nViews: 1200\nSubtitles: ru\n"))
+        assertTrue(txt.contains("Transcript\n==========\n[00:01] hi\n") && txt.trimEnd().endsWith("About it"))
+        assertTrue(!txt.contains("Likes"))
+        val md = PlaylistText.video(m, PlaylistText.Tr(missing = "no subtitles"), md = true)
+        assertTrue(md.startsWith("# First\n") && md.contains("- **Channel:** Chan") && md.contains("## Transcript\n\n[no transcript: no subtitles]"))
+    }
 }

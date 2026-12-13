@@ -515,6 +515,8 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
         t("🎨 Определить стиль видео", "🎨 Detect video style") to { QuickAnalysis.start(this, link.url, "style"); onDone() },
         t("🧪 Шаблон монтажа по этому видео (Studio, AI)", "🧪 Editing template from this video (Studio, AI)") to { StudioTemplatesActivity.openFromVideo(this, link.url); onDone() },
         t("✂ Откусить кусок видео или аудио", "✂ Bite a piece of video or audio") to { BiteActivity.open(this, link.url); onDone() },
+        t("📝 Расшифровка в файл (название, ссылка, таймкоды)", "📝 Transcript to a file (title, link, timecodes)") to { VideoTranscriptActivity.open(this, link.url, VideoTranscriptActivity.SAVE); onDone() },
+        t("↗ Поделиться расшифровкой файлом", "↗ Share the transcript as a file") to { VideoTranscriptActivity.open(this, link.url, VideoTranscriptActivity.SHARE); onDone() },
         t("📺 Только похожие каналы по теме", "📺 Only similar channels on the topic") to { harvestSetup(link.url, "channels", onDone) },
         t("▶ Только похожие и рекомендованные видео", "▶ Only similar & recommended videos") to { harvestSetup(link.url, "related", onDone) },
         t("📅 Похожие видео за период…", "📅 Similar videos by period…") to { harvestSetup(link.url, "period", onDone) },

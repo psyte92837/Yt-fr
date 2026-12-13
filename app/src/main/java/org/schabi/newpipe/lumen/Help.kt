@@ -151,8 +151,8 @@ object Help {
                 t("В YouTube нажмите «Поделиться» → Lumen: анализ.", "In YouTube tap Share → Lumen: analysis."),
                 t("Выберите, что собрать; задача идёт в фоне.", "Choose what to collect; the task runs in the background."),
                 t("Результат открывается отдельной карточкой в «Недавних».", "The result opens as its own card in Recents."),
-                t("Плейлист (или видео из плейлиста): «⧉ Скопировать ссылки», «📃 Показать список», «💾 Сохранить в файл» или «📝 Ссылки + расшифровки» — один файл TXT/Markdown с субтитрами всех видео.",
-                    "A playlist (or a video from one): Copy links, Show the list, Save to a file or Links + transcripts — one TXT/Markdown file with the subtitles of all videos.")
+                t("Плейлист (или видео из плейлиста): «⧉ Скопировать ссылки», «📃 Показать список», «💾 Сохранить в файл» или «📝 Ссылки + расшифровки» — один файл TXT/Markdown с субтитрами всех видео; «↗ Поделиться файлом» сразу передаёт его в другое приложение.",
+                    "A playlist (or a video from one): Copy links, Show the list, Save to a file or Links + transcripts — one TXT/Markdown file with the subtitles of all videos; Share a file hands it straight to another app.")
             ),
             listOf(t("Объёмы (100 видео, 100 каналов) меняются в Настройки → Быстрый анализ.", "Amounts (100 videos, 100 channels) are set in Settings → Quick analysis."))),
         HelpTopic("kmap", t("Карта знаний", "Knowledge map"),

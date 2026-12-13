@@ -484,7 +484,8 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
         t("⧉ Скопировать ссылки всех видео плейлиста", "⧉ Copy the links of all playlist videos") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.COPY); onDone() },
         t("📃 Показать список ссылок плейлиста", "📃 Show the playlist's links") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.SHOW); onDone() },
         t("💾 Сохранить ссылки плейлиста в файл", "💾 Save the playlist's links to a file") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.SAVE); onDone() },
-        t("📝 Ссылки + расшифровки всех видео в файл", "📝 Links + transcripts of all videos to a file") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.TRANSCRIPTS); onDone() }
+        t("📝 Ссылки + расшифровки всех видео в файл", "📝 Links + transcripts of all videos to a file") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.TRANSCRIPTS); onDone() },
+        t("↗ Поделиться файлом: ссылки, названия и расшифровки", "↗ Share a file: links, titles and transcripts") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.SHARE); onDone() }
     )
     if (link.type == "playlist") {
         val actions = listOf<Pair<String, () -> Unit>>(t("📊 Полный анализ плейлиста", "📊 Full playlist analysis") to { QuickAnalysis.start(this, text); onDone() }) + listActions

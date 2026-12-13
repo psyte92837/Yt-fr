@@ -30,6 +30,7 @@ class PlaylistLinksActivity : LumenBase() {
         const val SHOW = "show"
         const val SAVE = "save"
         const val TRANSCRIPTS = "transcripts"
+        const val SHARE = "share"
         private const val MAX_PAGES = 200
 
         fun open(ctx: Context, url: String, action: String = "") = ctx.startActivity(Intent(ctx, PlaylistLinksActivity::class.java)
@@ -95,7 +96,8 @@ class PlaylistLinksActivity : LumenBase() {
                 if (tr.isNotEmpty()) muted(t("Загружено: ${tr.size}/${items.size}, с текстом: $got", "Loaded: ${tr.size}/${items.size}, with text: $got"))
                 button(if (tr.size >= items.size) t("💾 Сохранить файл", "💾 Save the file") else t("📝 Собрать расшифровки и сохранить", "📝 Collect transcripts and save"),
                     style = BtnStyle.FILLED) { transcripts() }
-                if (tr.size >= items.size) button(t("↗ Поделиться файлом", "↗ Share the file"), style = BtnStyle.TEXT) { shareTranscripts() }
+                button(if (tr.size >= items.size) t("↗ Поделиться файлом", "↗ Share the file") else t("↗ Собрать и поделиться файлом", "↗ Collect and share the file"),
+                    style = BtnStyle.TONAL) { transcripts(share = true) }
             }
             c.card {
                 add(text(ctx, t("Ссылки", "Links"), Type.TITLE_M, bold = true), 0)
@@ -149,6 +151,7 @@ class PlaylistLinksActivity : LumenBase() {
                 COPY -> copyLinks()
                 SAVE -> saveLinks()
                 TRANSCRIPTS -> transcripts()
+                SHARE -> transcripts(share = true)
             }
         }
     }
@@ -168,14 +171,20 @@ class PlaylistLinksActivity : LumenBase() {
     private fun mime() = if (md) "text/markdown" else "text/plain"
 
     private fun shareTranscripts() {
-        val f = ReportKit.shareFile(this, transcriptFile())
-        f.writeText(transcriptText())
-        ReportKit.share(this, f, false, name, mime())
+        try {
+            val f = ReportKit.shareFile(this, transcriptFile())
+            f.writeText(transcriptText())
+            ReportKit.share(this, f, false, name.ifBlank { t("Плейлист", "Playlist") }, "text/plain") // text/plain: more apps accept it than text/markdown
+        } catch (e: Exception) {
+            err(e)
+        }
     }
 
-    private fun transcripts() {
+    /** Collects the missing transcripts, then saves the file ([share] = false) or hands it to another app. */
+    private fun transcripts(share: Boolean = false) {
         if (busy.isNotEmpty()) return
-        if (tr.size >= items.size) return save(transcriptText(), transcriptFile(), mime())
+        val finish = { if (share) shareTranscripts() else save(transcriptText(), transcriptFile(), mime()) }
+        if (tr.size >= items.size) return finish()
         val want = subLang.let { if (it == "app") Settings.lang.takeIf { l -> l.length == 2 } ?: "auto" else it }
         val stamps = timecodes
         val todo = items.filter { !tr.containsKey(it.url) }
@@ -199,7 +208,7 @@ class PlaylistLinksActivity : LumenBase() {
         }) {
             busy = ""
             render()
-            if (tr.size >= items.size) save(transcriptText(), transcriptFile(), mime())
+            if (tr.size >= items.size) finish()
         }
     }
 

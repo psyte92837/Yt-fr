@@ -78,10 +78,11 @@ object LinkList {
     }
 
     /** One file: header, list of links, then each video's file ([PlaylistText.video]) one after another. */
-    fun collection(videos: List<Pair<PlaylistText.Meta, PlaylistText.Tr>>, md: Boolean, date: String = ""): String = buildString {
+    fun collection(videos: List<Pair<PlaylistText.Meta, PlaylistText.Tr>>, md: Boolean, date: String = "", title: String = "", about: List<String> = emptyList()): String = buildString {
         val got = videos.count { it.second.text.isNotBlank() }
-        append(if (md) "# " else "").append("YouTube transcripts").append('\n')
+        append(if (md) "# " else "").append(title.ifBlank { "YouTube transcripts" }).append('\n')
         if (date.isNotBlank()) append(date).append('\n')
+        about.forEach { append(if (md) "- " else "").append(it).append('\n') }
         append('\n').append("${videos.size} videos, transcripts: $got").append("\n\n")
         append(if (md) "## " else "").append("Links").append("\n\n")
         videos.forEachIndexed { i, (m, _) ->
@@ -97,4 +98,26 @@ object LinkList {
             append(if (md) "## " else "").append(i + 1).append(". ").append(body.trimEnd()).append('\n')
         }
     }
+
+    /** Search results asked for: 10…500. */
+    val COUNTS = listOf(10, 25, 50, 100, 200)
+
+    /** Lines of the file header for a search: query and every filter that is not at its default (English, like the rest of the file). */
+    fun searchAbout(q: String, f: PFilter, count: Int): List<String> {
+        val out = ArrayList<String>()
+        out += "Search: $q"
+        val y = PlayerCore.year(f)
+        if (f.period != "any") out += "Published: " + if (y > 0) "in $y" else when (f.period) { "today" -> "today"; "week" -> "this week"; "month" -> "this month"; "year" -> "this year"; else -> f.period }
+        if (f.views > 0) out += "Views: ≥ ${f.views}"
+        if (f.comments > 0) out += "Comments: ≥ ${f.comments}"
+        if (f.length != "any") out += "Length: " + when (f.length) { "short" -> "< 4 min"; "medium" -> "4–20 min"; else -> "> 20 min" }
+        if (f.shorts != "any") out += "Shorts: " + if (f.shorts == "no") "excluded" else "only"
+        if (f.sort != "relevance") out += "Order: " + if (f.sort == "date") "newest first" else "most viewed first"
+        out += "Videos asked: $count"
+        return out
+    }
+
+    /** File name of a search: the query and the date. */
+    fun searchFile(q: String, stamp: String, md: Boolean): String =
+        "transcripts-" + q.replace(Regex("[^\\p{L}\\p{Nd}_-]+"), "_").trim('_').take(40).ifBlank { "search" } + "-$stamp." + if (md) "md" else "txt"
 }

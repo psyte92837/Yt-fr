@@ -250,18 +250,30 @@ object TranscriptsJob {
     @Volatile var last: Result? = null
         private set
     @Volatile private var task: BgTasks.Task? = null
+    /** The running/last collection came from a search (its screen, not the list of links). */
+    @Volatile var lastFind = false
+        private set
 
     val dir: File get() = File(Store.root, "transcripts").also { it.mkdirs() }
 
     fun stop() { task?.let { BgTasks.stop(it) } }
 
-    fun start(ctx: Context, ids: List<String>, want: String, stamps: Boolean, md: Boolean) {
+    /** A search to run first: query, filters and how many videos; the found ones are then collected. */
+    class Find(val query: String, val filter: PFilter, val count: Int)
+
+    fun start(ctx: Context, given: List<String>, want: String, stamps: Boolean, md: Boolean, find: Find? = null) {
         val app = ctx.applicationContext
-        val label = t("📝 Расшифровки: ${ids.size} видео", "📝 Transcripts: ${ids.size} videos")
+        val label = if (find != null) t("🔎 Расшифровки: «${find.query.take(30)}»", "🔎 Transcripts: “${find.query.take(30)}”")
+            else t("📝 Расшифровки: ${given.size} видео", "📝 Transcripts: ${given.size} videos")
         val key = KEY + System.currentTimeMillis()
+        val back = Intent(app, if (find != null) SearchTranscriptsActivity::class.java else VideoListActivity::class.java)
         running = true
         status = ""
-        val tk = BgTasks.run(app, key, label, Intent(app, VideoListActivity::class.java), { tk ->
+        last = null
+        lastFind = find != null
+        val tk = BgTasks.run(app, key, label, back, { tk ->
+            val ids = if (find == null) given else search(find, tk, key)
+            if (ids.isEmpty()) error(t("По запросу с этими фильтрами видео не нашлось", "No videos for the query with these filters"))
             val got = java.util.concurrent.ConcurrentHashMap<String, Pair<PlaylistText.Meta, PlaylistText.Tr>>()
             val n = AtomicInteger()
             Par.map(ids, threads = Par.threads(ids.size, 3)) { _, id ->
@@ -279,8 +291,9 @@ object TranscriptsJob {
             if (tk.cancelled) throw java.util.concurrent.CancellationException()
             val videos = ids.mapNotNull { got[it] }
             val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", java.util.Locale.US).format(java.util.Date())
-            val f = File(dir, "youtube-transcripts-$stamp." + if (md) "md" else "txt")
-            f.writeText(LinkList.collection(videos, md, Fmt.date(System.currentTimeMillis())))
+            val f = File(dir, if (find != null) LinkList.searchFile(find.query, stamp, md) else "youtube-transcripts-$stamp." + if (md) "md" else "txt")
+            f.writeText(LinkList.collection(videos, md, Fmt.date(System.currentTimeMillis()),
+                if (find != null) "YouTube: ${find.query}" else "", if (find != null) LinkList.searchAbout(find.query, find.filter, find.count) else emptyList()))
             val saved = runCatching { toDownloads(app, f, if (md) "text/markdown" else "text/plain") }.getOrElse { L.w("vlist", "save: ${it.message}"); "" }
             Result(f, saved, videos.size, videos.count { it.second.text.isNotBlank() },
                 videos.filter { it.second.text.isBlank() }.map { it.first.item.url + " — " + it.second.missing })
@@ -296,6 +309,26 @@ object TranscriptsJob {
         }
         tk.ownReport = true
         task = tk
+    }
+
+    /** YouTube search with the local filters until [Find.count] videos or no more pages; then the chosen order. */
+    private fun search(find: Find, tk: BgTasks.Task, key: String): List<String> {
+        val s = PlayerSearch(find.query, find.filter)
+        val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
+        val out = ArrayList<PItem>()
+        var rounds = 0
+        while (out.size < find.count && s.more && rounds < 15) {
+            if (tk.cancelled) throw java.util.concurrent.CancellationException()
+            out += s.fetch(find.count - out.size, cancel) { msg ->
+                if (tk.cancelled) cancel.set(true)
+                status = t("Поиск: ", "Search: ") + msg
+                BgTasks.progress(key, status)
+            }
+            rounds++
+            status = t("Найдено видео: ${out.size}", "Videos found: ${out.size}")
+            BgTasks.progress(key, status)
+        }
+        return PlayerCore.sort(out.take(find.count), find.filter.sort).map { it.id }
     }
 
     /** Downloads/Lumen through MediaStore on Android 10+; older versions keep it in the app's Downloads folder. */
@@ -321,7 +354,7 @@ object TranscriptsJob {
     }.getOrNull()
 
     private fun notify(ctx: Context, r: Result?, e: Throwable?) {
-        val open = Nav.pending(ctx, NOTE, Intent(ctx, VideoListActivity::class.java))
+        val open = Nav.pending(ctx, NOTE, Intent(ctx, if (lastFind) SearchTranscriptsActivity::class.java else VideoListActivity::class.java))
         val b = Notify.builder(ctx, Notify.doneChannel()).setAutoCancel(true).setContentIntent(open)
         if (r == null) {
             val body = (e?.message ?: e?.javaClass?.simpleName ?: "").take(300)

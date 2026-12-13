@@ -61,4 +61,22 @@ class LinkListTest {
         assertTrue(md.contains("## 1. First"))
         assertTrue(md.contains("### Transcript"))
     }
+
+    @Test
+    fun searchHeaderAndFileName() {
+        val f = PFilter(period = "y2024", views = 10_000, length = "long", shorts = "no", sort = "date")
+        val about = LinkList.searchAbout("кофе дома", f, 50)
+        assertEquals("Search: кофе дома", about.first())
+        assertTrue(about.contains("Published: in 2024"))
+        assertTrue(about.contains("Views: ≥ 10000"))
+        assertTrue(about.contains("Length: > 20 min"))
+        assertTrue(about.contains("Shorts: excluded"))
+        assertTrue(about.contains("Order: newest first"))
+        assertEquals(listOf("Search: x", "Videos asked: 10"), LinkList.searchAbout("x", PFilter(), 10))
+        assertEquals("transcripts-кофе_дома-2026-12-13.md", LinkList.searchFile("кофе дома?", "2026-12-13", true))
+        val a = PlaylistText.Meta(PlaylistText.Item(LinkList.url("dQw4w9WgXcQ"), "First")) to PlaylistText.Tr("text")
+        val txt = LinkList.collection(listOf(a), false, "13.12.2026", "YouTube: кофе", about)
+        assertTrue(txt.startsWith("YouTube: кофе\n13.12.2026\nSearch: кофе дома\n"))
+    }
 }
+

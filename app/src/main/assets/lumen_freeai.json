@@ -1,8 +1,8 @@
 {
  "protocol": "lumen.freeai v1",
- "version": "2026.12.10",
- "upstream": "freellmapi snapshot monthly 2026.12.10",
- "hash": "c515ede0a2a1325f",
+ "version": "2026.12.14",
+ "upstream": "freellmapi snapshot monthly 2026.12.13.8ac8ac",
+ "hash": "dc6c525dcd8ae543",
  "providers": [
   {
    "id": "agnes",
@@ -83,6 +83,14 @@
    "api": "openai",
    "key": "https://endpoints.ai.cloud.ovh.net",
    "keyless": true
+  },
+  {
+   "id": "powertokens",
+   "title": "PowerTokens (free: glm-4.7-flash)",
+   "base": "https://api.powertokens.ai/v1",
+   "api": "openai",
+   "key": "https://www.powertokens.ai",
+   "keyless": false
   },
   {
    "id": "radeon",
@@ -807,6 +815,20 @@
    "tools": true
   },
   {
+   "p": "powertokens",
+   "id": "glm-4.7-flash",
+   "name": "GLM-4.7 Flash (PowerTokens)",
+   "intel": 77,
+   "speed": 11,
+   "ctx": 131072,
+   "rpm": 0,
+   "rpd": 0,
+   "tpm": 0,
+   "tpd": 0,
+   "vision": false,
+   "tools": true
+  },
+  {
    "p": "ovh",
    "id": "Qwen3.5-9B",
    "name": "Qwen3.5 9B (OVH)",
@@ -1418,6 +1440,20 @@
    "rpm": 2,
    "rpd": 0,
    "tpm": 500000,
+   "tpd": 0,
+   "vision": false,
+   "tools": false
+  },
+  {
+   "p": "google",
+   "id": "gemini-4-hydrogen",
+   "name": "Gemini 4 Hydrogen (google)",
+   "intel": 100,
+   "speed": 10,
+   "ctx": 0,
+   "rpm": 0,
+   "rpd": 0,
+   "tpm": 0,
    "tpd": 0,
    "vision": false,
    "tools": false

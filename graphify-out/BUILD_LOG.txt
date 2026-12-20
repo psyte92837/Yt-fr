@@ -64,33 +64,33 @@ Commands:
     --max-concurrency=N     parallel labeling LLM calls (default 4; forced to 1 for ollama/claude-cli)
     --batch-size=N          communities per labeling LLM call (default 100)
 [graphify extract] scanning /home/runner/work/_temp/src
-[graphify extract] found 304 code, 0 docs, 0 papers, 0 images
-[graphify extract] AST extraction on 304 code files...
-  AST cache: 0/304 files served from cache (0%); 304 to extract
-  AST extraction: 100/304 uncached files (32%) [4 workers]
-  AST extraction: 200/304 uncached files (65%) [4 workers]
-  AST extraction: 300/304 uncached files (98%) [4 workers]
-  AST extraction: 304/304 uncached files (100%) [4 workers]
+[graphify extract] found 305 code, 0 docs, 0 papers, 0 images
+[graphify extract] AST extraction on 305 code files...
+  AST cache: 0/305 files served from cache (0%); 305 to extract
+  AST extraction: 100/305 uncached files (32%) [4 workers]
+  AST extraction: 200/305 uncached files (65%) [4 workers]
+  AST extraction: 300/305 uncached files (98%) [4 workers]
+  AST extraction: 305/305 uncached files (100%) [4 workers]
   warning: 15 file(s) had syntax errors and may be partially extracted: app/src/main/java/org/schabi/newpipe/lumen/AudioEditorActivity.kt (error region at line 1, 64 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/AudioEngine.kt (error region at line 397, 47 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/Board.kt (error region at line 116, 36 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/BoardActivity.kt (error region at line 1, 63 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/ChannelActivity.kt (error region at line 15, 6 symbol(s) extracted) (+10 more)
-[graphify extract] wrote /home/runner/work/_temp/src/graphify-out/graph.json: 8748 nodes, 31143 edges, 258 communities
+[graphify extract] wrote /home/runner/work/_temp/src/graphify-out/graph.json: 8759 nodes, 31175 edges, 244 communities
 [graphify extract] wrote /home/runner/work/_temp/src/graphify-out/.graphify_analysis.json
 [graphify extract] next: run `graphify cluster-only /home/runner/work/_temp/src` to generate GRAPH_REPORT.md and name communities
 exit=0
 Loading existing graph...
-Graph: 8748 nodes, 31143 edges
+Graph: 8759 nodes, 31175 edges
 Re-clustering...
-Done - 258 communities. GRAPH_REPORT.md and graph.json updated (--no-viz; graph.html removed).
+Done - 244 communities. GRAPH_REPORT.md and graph.json updated (--no-viz; graph.html removed).
 cluster exit=0
-graph_map: 258 communities named, 304 files mapped
+graph_map: 244 communities named, 305 files mapped
 map exit=0
-total 18700
-drwxr-xr-x 3 runner runner     4096 Dec 20 10:39 .
-drwxr-xr-x 4 runner runner     4096 Dec 20 10:39 ..
--rw-r--r-- 1 runner runner   732583 Dec 20 10:39 .graphify_analysis.json
--rw-r--r-- 1 runner runner   663613 Dec 20 10:39 .graphify_partition_cache.json
--rw-r--r-- 1 runner runner       27 Dec 20 10:39 .graphify_root
--rw-r--r-- 1 runner runner     6902 Dec 20 10:39 BUILD_LOG.txt
--rw-r--r-- 1 runner runner    87903 Dec 20 10:39 GRAPH_REPORT.md
-drwxr-xr-x 3 runner runner     4096 Dec 20 10:39 cache
--rw-r--r-- 1 runner runner 17552314 Dec 20 10:39 graph.json
--rw-r--r-- 1 runner runner    73812 Dec 20 10:39 manifest.json
+total 18716
+drwxr-xr-x 3 runner runner     4096 Dec 20 11:26 .
+drwxr-xr-x 4 runner runner     4096 Dec 20 11:26 ..
+-rw-r--r-- 1 runner runner   733123 Dec 20 11:26 .graphify_analysis.json
+-rw-r--r-- 1 runner runner   664383 Dec 20 11:26 .graphify_partition_cache.json
+-rw-r--r-- 1 runner runner       27 Dec 20 11:26 .graphify_root
+-rw-r--r-- 1 runner runner     6902 Dec 20 11:26 BUILD_LOG.txt
+-rw-r--r-- 1 runner runner    86091 Dec 20 11:26 GRAPH_REPORT.md
+drwxr-xr-x 3 runner runner     4096 Dec 20 11:26 cache
+-rw-r--r-- 1 runner runner 17568906 Dec 20 11:26 graph.json
+-rw-r--r-- 1 runner runner    74093 Dec 20 11:26 manifest.json

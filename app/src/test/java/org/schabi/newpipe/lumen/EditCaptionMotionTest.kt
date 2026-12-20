@@ -43,7 +43,7 @@ class EditCaptionMotionTest {
         assertEquals("wave", back.motion)
         assertEquals(listOf(0L, 400L), back.wordMs)
         // unknown motion is dropped
-        val bad = StudioEdit.blockJson(b).put("motion", "spin")
+        val bad = StudioEdit.blockJson(b).put("motion", "nope")
         assertEquals("", StudioEdit.blockFrom(bad)!!.motion)
         // the overlay is redrawn when the said word changes, not on every frame
         val k1 = StudioEdit.overlayKey(listOf(b), 1_700) { 0 }

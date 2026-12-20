@@ -99,14 +99,14 @@ object StudioOverlayUi {
     }
 
     /**
-     * «🎨 Стиль субтитров»: one of the 100 built-in caption styles (the same as in the Editor) with its live preview, or
+     * «🎨 Стиль субтитров»: one of the 210 built-in caption styles (the same as in the Editor) with its live preview, or
      * the subtitles of the video style.
      */
     fun subStyleRow(c: Col, host: LumenBase, ov: StudioOverlay, set: (StudioOverlay) -> Unit): Unit = with(c) {
         val cur = TextStyles.of(ov.subStyle)
         if (cur != null) add(TplPreview(ctx, ctx.cacheDir, StudioEditStore.styleDir(ctx), 2800L) { pw, ph -> TplPicker.textBlock(cur, pw, ph) }, 6)
             .layoutParams.height = ctx.dp(72)
-        val pick = btn(ctx, if (cur != null) t("🎨 Сменить стиль субтитров", "🎨 Change the subtitle style") else t("🎨 Стиль субтитров (100 готовых)", "🎨 Subtitle style (100 ready)"),
+        val pick = btn(ctx, if (cur != null) t("🎨 Сменить стиль субтитров", "🎨 Change the subtitle style") else t("🎨 Стиль субтитров (210 готовых)", "🎨 Subtitle style (210 ready)"),
             false, BtnStyle.TONAL) {
             TplPicker.texts(host, ctx.cacheDir, StudioEditStore.styleDir(ctx), ov.subStyle, t("🎨 Стиль субтитров", "🎨 Subtitle style")) { st -> set(ov.copy(subStyle = st.id)) }
         }

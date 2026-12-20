@@ -65,7 +65,13 @@ class CaptionPaint(private val face: (String) -> Typeface) {
     /** How the words of a caption are inked: text, accent, the plate under the said word, outline and shadow. */
     class CapInk(
         val ink: Int, val hot: Int, val boxColor: Int, val stroke: Float = 0f, val strokeColor: Int = 0xE6000000.toInt(),
-        val shadow: String = "none", val shadowColor: Int = 0, val dimPending: Boolean = false
+        val shadow: String = "none", val shadowColor: Int = 0, val dimPending: Boolean = false,
+        /** Bottom colour of a top-to-bottom gradient fill (null = flat [ink]). */
+        val ink2: Int? = null,
+        /** A second, outer outline around the first one (width as a fraction of the letter size). */
+        val stroke2: Float = 0f, val stroke2Color: Int = 0xFF000000.toInt(),
+        /** Only the outline is drawn; the said word is filled with the accent. */
+        val hollow: Boolean = false
     )
 
     private val blackFace: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
@@ -91,7 +97,8 @@ class CaptionPaint(private val face: (String) -> Typeface) {
             }
             plate(c, st, box, lines, size)
             val motion = if (wordMs.isNotEmpty() && at >= 0) motion0 else ""
-            words(c, box, lines, size, CapInk(st.ink, hot, hot, st.stroke, st.strokeColor, st.shadow, st.shadowColor), motion, wordMs, at, reveal)
+            words(c, box, lines, size, CapInk(st.ink, hot, hot, st.stroke, st.strokeColor, st.shadow, st.shadowColor,
+                ink2 = st.ink2, stroke2 = st.stroke2, stroke2Color = st.stroke2Color, hollow = st.hollow), motion, wordMs, at, reveal)
             if (st.tilt != 0f) c.restore()
         } finally {
             textP.typeface = oldFace
@@ -200,21 +207,59 @@ class CaptionPaint(private val face: (String) -> Typeface) {
                         c.drawRoundRect(x, y + size * 0.12f, x + ww * fx.underline, y + size * 0.22f, size * 0.05f, size * 0.05f, fill)
                     }
                     val plain = fx.box || fx.marker > 0.5f
-                    // flat shadows: an offset copy (hard) or a long trail (long)
-                    if (!plain && (ci.shadow == "hard" || ci.shadow == "long")) {
+                    // flat shadows: an offset copy (hard), a long trail (long), a 3D extrusion (extrude)
+                    if (!plain && (ci.shadow == "hard" || ci.shadow == "long" || ci.shadow == "extrude")) {
                         textP.color = ci.shadowColor
                         textP.alpha = (Color.alpha(ci.shadowColor) * alpha).roundToInt()
-                        val steps = if (ci.shadow == "long") 6 else 1
+                        val steps = when (ci.shadow) { "long" -> 6; "extrude" -> 8; else -> 1 }
+                        if (ci.shadow == "extrude" && ci.stroke > 0f) {
+                            // the extrusion is as thick as the outlined letter
+                            textP.style = Paint.Style.FILL_AND_STROKE
+                            textP.strokeWidth = size * ci.stroke
+                            textP.strokeJoin = Paint.Join.ROUND
+                        }
                         for (s in steps downTo 1) {
-                            val d = size * (if (ci.shadow == "long") 0.022f * s else 0.07f)
+                            val d = size * when (ci.shadow) { "long" -> 0.022f * s; "extrude" -> 0.012f * s; else -> 0.07f }
                             c.drawText(w, x + d, y + d, textP)
                         }
+                        textP.style = Paint.Style.FILL
+                    }
+                    // glitch: two colour channels pulled apart (the shadow colour left, the accent right)
+                    if (!plain && ci.shadow == "glitch") {
+                        val d = size * 0.055f
+                        textP.color = ci.shadowColor
+                        textP.alpha = (Color.alpha(ci.shadowColor) * alpha * 0.9f).roundToInt()
+                        c.drawText(w, x - d, y, textP)
+                        textP.color = ci.hot
+                        textP.alpha = (Color.alpha(ci.hot) * alpha * 0.9f).roundToInt()
+                        c.drawText(w, x + d, y + d * 0.3f, textP)
+                    }
+                    // neon: a wide coloured haze under the tube; halo: a wide dark haze that keeps light text readable
+                    if (!plain && (ci.shadow == "neon" || ci.shadow == "halo")) {
+                        textP.color = ci.shadowColor
+                        textP.alpha = (Color.alpha(ci.shadowColor) * alpha).roundToInt()
+                        textP.style = Paint.Style.FILL_AND_STROKE
+                        textP.strokeWidth = size * (if (ci.shadow == "neon") 0.04f else 0.1f)
+                        textP.setShadowLayer(size * (if (ci.shadow == "neon") 0.7f else 0.5f), 0f, 0f, ci.shadowColor)
+                        c.drawText(w, x, y, textP)
+                        textP.clearShadowLayer()
+                        textP.style = Paint.Style.FILL
+                    }
+                    if (ci.stroke2 > 0f && !plain) {
+                        textP.style = Paint.Style.STROKE
+                        textP.strokeWidth = size * (ci.stroke + ci.stroke2)
+                        textP.strokeJoin = Paint.Join.ROUND
+                        textP.color = ci.stroke2Color
+                        textP.alpha = (Color.alpha(ci.stroke2Color) * alpha).roundToInt()
+                        c.drawText(w, x, y, textP)
+                        textP.style = Paint.Style.FILL
                     }
                     val soft = when {
                         fx.glow -> Triple(size * 0.45f, 0f, ci.hot)
                         plain -> null
                         ci.shadow == "drop" -> Triple(size * 0.1f, size * 0.05f, ci.shadowColor)
                         ci.shadow == "glow" -> Triple(size * 0.35f, 0f, ci.shadowColor)
+                        ci.shadow == "neon" -> Triple(size * 0.16f, 0f, ci.shadowColor)
                         else -> null
                     }
                     if (ci.stroke > 0f && !plain) {
@@ -228,9 +273,20 @@ class CaptionPaint(private val face: (String) -> Typeface) {
                         textP.clearShadowLayer()
                         textP.style = Paint.Style.FILL
                     } else soft?.let { (r, d, col) -> textP.setShadowLayer(r, 0f, d, col) }
-                    textP.color = color
-                    textP.alpha = (Color.alpha(color) * alpha).roundToInt()
-                    c.drawText(w, x, y, textP)
+                    // hollow letters: only the outline, the said word (and words on a box or marker) filled
+                    if (!ci.hollow || plain || fx.hot) {
+                        textP.color = color
+                        textP.alpha = (Color.alpha(color) * alpha).roundToInt()
+                        val grad = ci.ink2
+                        if (grad != null && !fx.hot && !plain) {
+                            textP.color = Color.WHITE
+                            textP.alpha = (255 * alpha).roundToInt()
+                            textP.shader = android.graphics.LinearGradient(0f, y + fm.ascent * 0.8f, 0f, y + fm.descent * 0.6f, ci.ink, grad,
+                                android.graphics.Shader.TileMode.CLAMP)
+                        }
+                        c.drawText(w, x, y, textP)
+                        textP.shader = null
+                    }
                     textP.clearShadowLayer()
                     c.restore()
                 }

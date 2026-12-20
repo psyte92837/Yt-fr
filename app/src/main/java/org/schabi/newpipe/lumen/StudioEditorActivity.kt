@@ -3046,7 +3046,7 @@ class StudioEditorActivity : LumenBase() {
         bottomSheet(t("🎨 Вид", "🎨 Look")) { dismiss ->
             if (b.kind == "text") {
                 TextStyles.ofLook(b.look)?.let { st -> muted(t("Готовый стиль: ", "Ready style: ") + TextStyles.name(st, I18n.ru)) }
-                button(t("🎨 Готовые стили (100)", "🎨 Ready styles (100)"), style = BtnStyle.TONAL) {
+                button(t("🎨 Готовые стили (210)", "🎨 Ready styles (210)"), style = BtnStyle.TONAL) {
                     dismiss()
                     TplPicker.texts(this@StudioEditorActivity, dir, styleDir, TextStyles.ofLook(b.look)?.id.orEmpty()) { st -> applyTextStyle(b, st) }
                 }

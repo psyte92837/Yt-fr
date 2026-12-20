@@ -13,9 +13,10 @@ import org.junit.Test
 /** The built-in caption styles ([TextStyles]), scheme templates ([SchemeTemplates]) and the word motions. */
 class TemplatesCatalogTest {
     @Test
-    fun hundredCaptionStylesAllClean() {
-        assertEquals(100, TextStyles.ALL.size)
-        assertEquals(100, TextStyles.ALL.map { it.id }.toSet().size)
+    fun captionStylesAllClean() {
+        assertEquals(210, TextStyles.ALL.size)
+        assertEquals(210, TextStyles.ALL.map { it.id }.toSet().size)
+        assertEquals(21, TextStyles.AREAS.size)
         for (a in TextStyles.AREAS) assertEquals(a.id, 10, TextStyles.inArea(a.id).size)
         for (s in TextStyles.ALL) assertTrue("${s.id}: ${TextStyles.problems(s)}", TextStyles.problems(s).isEmpty())
         // every motion is used by some style
@@ -25,6 +26,19 @@ class TemplatesCatalogTest {
         assertFalse(TextStyles.isStyle("plate"))
         assertTrue(TextStyles.search("неон").any { it.id == "game_neon" })
         assertTrue(TextStyles.search("karaoke").size > 10)
+        assertTrue(TextStyles.search("маркетинг").size == 10)
+        // every shadow and every built-in font is used; gradients, double outlines and hollow letters too
+        for (sh in TextStyles.SHADOWS) assertTrue(sh, TextStyles.ALL.any { it.shadow == sh })
+        for (f in LumenFonts.ALL) assertTrue(f.id, TextStyles.ALL.any { it.font == f.value })
+        assertTrue(TextStyles.ALL.count { it.ink2 != null } >= 10)
+        assertTrue(TextStyles.ALL.count { it.stroke2 > 0f } >= 5)
+        assertTrue(TextStyles.ALL.count { it.hollow } >= 3)
+        // the checks catch broken combinations
+        val base = TextStyles.of("viral_yellow")!!
+        assertFalse(TextStyles.problems(base.copy(stroke = 0f, shadow = "none", hollow = true)).isEmpty())
+        assertFalse(TextStyles.problems(base.copy(stroke = 0f, shadow = "drop", stroke2 = 0.1f)).isEmpty())
+        assertFalse(TextStyles.problems(base.copy(stroke = 0.3f, stroke2 = 0.2f)).isEmpty())
+        assertFalse(TextStyles.problems(base.copy(shadow = "sparkle")).isEmpty())
     }
 
     @Test

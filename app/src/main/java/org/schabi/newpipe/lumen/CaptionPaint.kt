@@ -171,8 +171,9 @@ class CaptionPaint(private val face: (String) -> Typeface) {
                 k++
                 val ww = widths[j]
                 val fx = if (motion.isEmpty()) EditCaptions.WordFx()
-                else EditCaptions.fx(motion, i, cur, if (i <= cur) wordMs.getOrNull(i)?.let { ((at - it) / 220f).coerceIn(0f, 1f) } ?: 1f else 0f)
-                var w = w0
+                else EditCaptions.fx(motion, i, cur,
+                    if (i <= cur) wordMs.getOrNull(i)?.let { ((at - it).toFloat() / EditCaptions.inMs(motion)).coerceIn(0f, 1f) } ?: 1f else 0f)
+                var w = EditCaptions.scrambled(w0, fx, i)
                 if (fx.chars < 0.999f) w = w.take(kotlin.math.ceil(w.length * fx.chars).toInt())
                 if (left < w.length) w = w.take(left.coerceAtLeast(0))
                 left -= w0.length + 1
@@ -184,7 +185,22 @@ class CaptionPaint(private val face: (String) -> Typeface) {
                     val cy = y + mid
                     if (fx.dx != 0f || fx.dy != 0f) c.translate(fx.dx * size, fx.dy * size)
                     if (fx.rot != 0f) c.rotate(fx.rot, cx, cy)
-                    if (fx.scale != 1f) c.scale(fx.scale, fx.scale, cx, cy)
+                    if (fx.scale != 1f || fx.sx != 1f || fx.sy != 1f) c.scale(fx.scale * fx.sx, fx.scale * fx.sy, cx, cy)
+                    if (fx.skew != 0f) {
+                        c.translate(cx, cy)
+                        c.skew(fx.skew, 0f)
+                        c.translate(-cx, -cy)
+                    }
+                    // motion blur: fading copies on both sides that close in as the word arrives
+                    if (fx.ghost > 0.01f) {
+                        textP.color = if (fx.hot) ci.hot else ci.ink
+                        for (g in 1..3) {
+                            textP.alpha = (Color.alpha(textP.color) * alpha * fx.ghost * (0.42f - g * 0.1f)).roundToInt().coerceIn(0, 255)
+                            val d = size * 0.16f * g * fx.ghost
+                            c.drawText(w, x - d, y, textP)
+                            c.drawText(w, x + d, y, textP)
+                        }
+                    }
                     val a = (alpha * 255).roundToInt().coerceIn(0, 255)
                     var color = if (fx.hot) ci.hot else ci.ink
                     val pad = size * 0.14f

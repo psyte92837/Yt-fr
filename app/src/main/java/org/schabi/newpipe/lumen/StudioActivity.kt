@@ -2917,7 +2917,7 @@ class StudioActivity : LumenBase() {
             if (StudioPrefs.liveEmoji) emojiDir else null,
             clipScenes, if (task == StudioTask.CARTOON) StudioPrefs.cast else null, motionTpls,
             ov.layers(), ov.overScale(), schemeStyleOf(ov, style), if (style == StudioStyle.VIDEO) ov.schemePlace() else "overlay", "auto",
-            ov.toon, ov.bg, ov.fullMode(), TextStyles.of(ov.subStyle))
+            ov.toon, ov.bg, ov.fullMode(), ov.subCaption())
     }
 
     private val emojiDir get() = File(dir, "emoji")

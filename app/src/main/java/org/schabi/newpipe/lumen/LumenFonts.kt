@@ -122,7 +122,12 @@ object LumenFonts {
         "bounce" to t("⤴ Прыжок", "⤴ Bounce"), "box" to t("▮ Плашка под словом", "▮ Box under the word"), "wave" to t("〰 Волна", "〰 Wave"),
         "pop" to t("✨ Выпрыгивание", "✨ Pop in"), "stamp" to t("💥 Удар", "💥 Stamp"), "marker" to t("🖍 Маркер", "🖍 Highlighter"),
         "type" to t("⌨ Печать", "⌨ Typing"), "slide" to t("➡ Выезд", "➡ Slide in"), "glow" to t("💡 Свечение", "💡 Glow"),
-        "shake" to t("〽 Тряска", "〽 Shake"), "underline" to t("▁ Подчёркивание", "▁ Underline"), "focus" to t("🔍 Фокус", "🔍 Focus")
+        "shake" to t("〽 Тряска", "〽 Shake"), "underline" to t("▁ Подчёркивание", "▁ Underline"), "focus" to t("🔍 Фокус", "🔍 Focus"),
+        "drop" to t("⬇ Падение", "⬇ Drop"), "rise" to t("⬆ Всплытие", "⬆ Rise"), "zoom" to t("🔎 Рост", "🔎 Zoom in"),
+        "blur" to t("💨 Из размытия", "💨 From blur"), "flip" to t("🔃 Переворот", "🔃 Flip"), "spin" to t("🌀 Вращение", "🌀 Spin"),
+        "swing" to t("🔔 Качели", "🔔 Swing"), "elastic" to t("🍮 Желе", "🍮 Jelly"), "squash" to t("🏀 Мячик", "🏀 Squash"),
+        "skew" to t("⚡ Рывок", "⚡ Whoosh"), "scramble" to t("🔐 Расшифровка", "🔐 Decode"), "flicker" to t("💡 Неон-мерцание", "💡 Neon flicker"),
+        "glitch" to t("📺 Глитч", "📺 Glitch"), "unfold" to t("↔ Раскрытие", "↔ Unfold"), "roll" to t("🛞 Качение", "🛞 Roll")
     )
 
     private val cache = HashMap<String, Typeface?>()

@@ -31,8 +31,13 @@ data class StudioOverlay(
     val amount: String = "norm",
     val full: String = FULL,
     /** A built-in caption style for the subtitles ([TextStyles] id), shared with the Editor; "" = the subtitles of the video style. */
-    val subStyle: String = ""
+    val subStyle: String = "",
+    /** How the words of [subStyle] come in ([EditCaptions.MOTIONS]); "" = the style's own motion. */
+    val subMotion: String = ""
 ) {
+    /** The caption style the subtitles wear: [subStyle] with [subMotion] over its own motion (null = none). */
+    fun subCaption(): TextStyle? = TextStyles.of(subStyle)?.let { if (subMotion.isEmpty()) it else it.copy(motion = subMotion) }
+
     val schemes get() = mode == SCHEMES
     val subs get() = mode == SUBS || subsToo
 
@@ -83,7 +88,7 @@ data class StudioOverlay(
     }
 
     fun toJson(): JSONObject = JSONObject().put("v", 1).put("mode", mode).put("subs", subsToo).put("bg", bg).put("look", look)
-        .put("size", size).put("place", place).put("toon", toon).put("amount", amount).put("full", full).put("sub", subStyle)
+        .put("size", size).put("place", place).put("toon", toon).put("amount", amount).put("full", full).put("sub", subStyle).put("subm", subMotion)
 
     /**
      * What a scene that would be a full-screen scheme insert shows under [full]: [insert] — the insert itself
@@ -121,7 +126,8 @@ data class StudioOverlay(
                 size = one(o.optString("size"), SIZES, d.size), place = one(o.optString("place"), PLACES, d.place),
                 toon = one(o.optString("toon"), TOONS, d.toon), amount = one(o.optString("amount"), AMOUNTS, d.amount),
                 full = one(o.optString("full"), FULLS, d.full),
-                subStyle = o.optString("sub").trim().takeIf { TextStyles.of(it) != null }.orEmpty()
+                subStyle = o.optString("sub").trim().takeIf { TextStyles.of(it) != null }.orEmpty(),
+                subMotion = o.optString("subm").takeIf { it in EditCaptions.MOTIONS }.orEmpty()
             )
         }
 

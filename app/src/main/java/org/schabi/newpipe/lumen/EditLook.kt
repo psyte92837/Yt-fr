@@ -397,11 +397,29 @@ object EditCaptions {
      * big), marker (a highlighter runs behind the said words), type (letters typed as said), slide (words slide in from
      * the left), glow (the word being said glows), shake (it shakes), underline (a bar grows under it), focus (it is
      * larger, the rest dimmed).
+     * Entrances as each word is said: drop (falls from above and bounces), rise (springs up from below), zoom (grows
+     * from nothing), blur (swims in from a motion blur), flip (turns over like a card), spin (spins in), swing (swings
+     * down from its top edge), elastic (jelly wobble), squash (lands with squash and stretch), skew (whooshes in from
+     * the right, leaning), scramble (random letters decode into the word), flicker (lights up like a neon tube),
+     * glitch (jitters in and settles), unfold (opens from its middle), roll (rolls in from the left).
      */
-    val MOTIONS = listOf("", "karaoke", "word", "bounce", "box", "wave", "pop", "stamp", "marker", "type", "slide", "glow", "shake", "underline", "focus")
+    val MOTIONS = listOf("", "karaoke", "word", "bounce", "box", "wave", "pop", "stamp", "marker", "type", "slide", "glow", "shake", "underline", "focus",
+        "drop", "rise", "zoom", "blur", "flip", "spin", "swing", "elastic", "squash", "skew", "scramble", "flicker", "glitch", "unfold", "roll")
+
+    /** The entrances added after the first 15 motions (each word comes in on its own). */
+    val ENTRANCES = MOTIONS.drop(15)
 
     /** Motions that make sense with one word a caption. */
-    val SINGLE = setOf("bounce", "pop", "stamp", "type", "slide", "glow", "shake")
+    val SINGLE = setOf("bounce", "pop", "stamp", "type", "slide", "glow", "shake") + ENTRANCES
+
+    /** How long a word's entrance lasts with [motion], ms (the longer ones bounce or wobble). */
+    fun inMs(motion: String): Long = when (motion) {
+        "drop", "squash", "swing" -> 420
+        "elastic", "scramble", "flicker" -> 520
+        "spin", "roll", "rise", "flip", "glitch" -> 380
+        "blur", "unfold", "skew", "zoom" -> 300
+        else -> 220
+    }
 
     /**
      * How one word of a caption looks now: opacity, shift ([dx], [dy] in letter sizes), scale, turn (degrees), in the
@@ -411,8 +429,33 @@ object EditCaptions {
     data class WordFx(
         val alpha: Float = 1f, val dx: Float = 0f, val dy: Float = 0f, val scale: Float = 1f, val rot: Float = 0f,
         val hot: Boolean = false, val box: Boolean = false, val marker: Float = 0f, val underline: Float = 0f,
-        val glow: Boolean = false, val chars: Float = 1f, val pending: Boolean = false
+        val glow: Boolean = false, val chars: Float = 1f, val pending: Boolean = false,
+        /** Horizontal and vertical scale on top of [scale] (flip, squash, unfold). */
+        val sx: Float = 1f, val sy: Float = 1f,
+        /** Lean of the letters (tangent, negative = to the right). */
+        val skew: Float = 0f,
+        /** Motion-blur ghosts left and right, 0..1 (their spread and strength). */
+        val ghost: Float = 0f,
+        /** Share of the letters still shown as random ones (0 = the word), and the step that picks them. */
+        val scramble: Float = 0f, val tick: Int = 0
     )
+
+    private const val SCRAMBLE = "#%&@$*+=?!<>/\\0123456789ABCDEFXYZЖЩЮЯ"
+
+    /**
+     * [word] with the first letters real and the rest random ones while [fx] scrambles (spaces and punctuation kept);
+     * the same [i] and tick give the same letters.
+     */
+    fun scrambled(word: String, fx: WordFx, i: Int): String {
+        if (fx.scramble <= 0.001f || word.isEmpty()) return word
+        val real = ((1f - fx.scramble) * word.length).toInt()
+        val sb = StringBuilder(word.length)
+        for ((j, ch) in word.withIndex()) {
+            sb.append(if (j < real || !ch.isLetterOrDigit()) ch
+            else SCRAMBLE[((i * 131 + j * 31 + fx.tick * 17) and 0x7FFFFFFF) % SCRAMBLE.length])
+        }
+        return sb.toString()
+    }
 
     private fun backOut(p: Float): Float {
         val c1 = 1.70158f
@@ -421,6 +464,25 @@ object EditCaptions {
     }
 
     private fun easeOut(p: Float): Float = 1f - (1f - p) * (1f - p)
+
+    private fun bounceOut(p: Float): Float {
+        val n = 7.5625f
+        val d = 2.75f
+        return when {
+            p < 1f / d -> n * p * p
+            p < 2f / d -> (p - 1.5f / d).let { n * it * it + 0.75f }
+            p < 2.5f / d -> (p - 2.25f / d).let { n * it * it + 0.9375f }
+            else -> (p - 2.625f / d).let { n * it * it + 0.984375f }
+        }
+    }
+
+    /** 0 → 1 overshooting and settling with a few damped wobbles. */
+    private fun elasticOut(p: Float): Float =
+        if (p <= 0f) 0f else if (p >= 1f) 1f
+        else (Math.pow(2.0, -10.0 * p) * kotlin.math.sin((p * 10 - 0.75) * (2 * Math.PI / 3)) + 1).toFloat()
+
+    /** Damped wobble around 0 (starts at 0, ends at 0). */
+    private fun wobble(p: Float, times: Int = 3): Float = (kotlin.math.sin(p * Math.PI * 2 * times) * (1f - p)).toFloat()
 
     /**
      * The look of word [i] with [motion] when word [cur] is being said (−1 = none yet) and [p] (0..1) is how far word
@@ -448,6 +510,49 @@ object EditCaptions {
             "shake" -> if (now) WordFx(rot = 8f * kotlin.math.sin(p * Math.PI * 4).toFloat() * (1f - p), hot = true) else WordFx()
             "underline" -> WordFx(underline = if (now) easeOut(p) else 0f)
             "focus" -> if (now) WordFx(scale = 1f + 0.1f * easeOut(p), hot = true) else WordFx(alpha = 0.4f)
+            "drop" -> if (said) WordFx(alpha = (p * 4f).coerceAtMost(1f), dy = -1.1f * (1f - bounceOut(p)), hot = now) else hidden
+            "rise" -> if (said) WordFx(alpha = (p * 2f).coerceAtMost(1f), dy = 0.9f * (1f - backOut(p)), hot = now) else hidden
+            "zoom" -> if (said) WordFx(alpha = (p * 2f).coerceAtMost(1f), scale = easeOut(p).coerceAtLeast(0.02f), hot = now) else hidden
+            "blur" -> if (said) WordFx(alpha = p, scale = 1.18f - 0.18f * easeOut(p), ghost = 1f - easeOut(p), hot = now) else hidden
+            "flip" -> if (said) WordFx(alpha = (p * 3f).coerceAtMost(1f), sy = backOut(p).coerceAtLeast(0.02f), hot = now) else hidden
+            "spin" -> if (said) WordFx(alpha = (p * 2.5f).coerceAtMost(1f), rot = -200f * (1f - easeOut(p)), scale = 0.3f + 0.7f * backOut(p), hot = now)
+                else hidden
+            "swing" -> if (said) WordFx(alpha = (p * 3f).coerceAtMost(1f), rot = -70f * (1f - p) * kotlin.math.cos(p * Math.PI * 2.5).toFloat(),
+                dy = -0.25f * (1f - easeOut(p)), hot = now) else hidden
+            "elastic" -> if (said) {
+                val e = elasticOut(p)
+                WordFx(alpha = (p * 4f).coerceAtMost(1f), sx = e.coerceAtLeast(0.02f), sy = (2f - e).coerceIn(0.6f, 1.4f), hot = now)
+            } else hidden
+            "squash" -> if (said) {
+                // falls (stretched tall), lands flat, springs back
+                if (p < 0.4f) {
+                    val q = p / 0.4f
+                    WordFx(alpha = (q * 3f).coerceAtMost(1f), dy = -0.9f * (1f - q * q), sx = 0.8f, sy = 1.25f, hot = now)
+                } else {
+                    val w = wobble((p - 0.4f) / 0.6f, 2)
+                    WordFx(sx = 1f + 0.3f * w, sy = 1f - 0.3f * w, hot = now)
+                }
+            } else hidden
+            "skew" -> if (said) WordFx(alpha = (p * 2f).coerceAtMost(1f), dx = 0.9f * (1f - easeOut(p)), skew = -0.45f * (1f - easeOut(p)),
+                ghost = 0.6f * (1f - p), hot = now) else hidden
+            "scramble" -> if (said) WordFx(scramble = (1f - p).coerceIn(0f, 1f), tick = (p * 14).toInt(), hot = now) else hidden
+            "flicker" -> if (said) {
+                // off-on blinks that settle: lit share of the pattern grows
+                val lit = when {
+                    p >= 0.8f -> true
+                    else -> ((p * 20).toInt() * 7 + 3) % 10 < (3 + p * 8).toInt()
+                }
+                WordFx(alpha = if (lit) 1f else 0.12f, glow = lit && p < 0.8f, hot = now)
+            } else hidden
+            "glitch" -> if (said) {
+                val k = (p * 12).toInt()
+                val j = if (p >= 0.85f) 0f else (((i * 37 + k * 53) % 9) - 4) / 4f * (1f - p)
+                WordFx(alpha = if (p < 0.85f && k % 3 == 1) 0.35f else 1f, dx = 0.22f * j, dy = 0.06f * j, skew = 0.25f * j,
+                    sx = 1f + 0.15f * kotlin.math.abs(j), hot = now)
+            } else hidden
+            "unfold" -> if (said) WordFx(alpha = (p * 2f).coerceAtMost(1f), sx = backOut(p).coerceAtLeast(0.02f), hot = now) else hidden
+            "roll" -> if (said) WordFx(alpha = (p * 2f).coerceAtMost(1f), dx = -1.4f * (1f - easeOut(p)), rot = -360f * (1f - easeOut(p)), hot = now)
+                else hidden
             else -> WordFx()
         }
     }
@@ -459,8 +564,8 @@ object EditCaptions {
         return b.wordMs.indexOfLast { it <= at }
     }
 
-    /** How far word [i] of [b] is into its entrance at [tMs] (0..1 over [ms]). */
-    fun wordIn(b: EBlock, i: Int, tMs: Long, ms: Long = 220): Float {
+    /** How far word [i] of [b] is into its entrance at [tMs] (0..1 over [ms], by default as long as its motion's). */
+    fun wordIn(b: EBlock, i: Int, tMs: Long, ms: Long = inMs(b.motion)): Float {
         val s = b.wordMs.getOrNull(i) ?: return 1f
         return ((tMs - b.startMs - s).toFloat() / ms).coerceIn(0f, 1f)
     }

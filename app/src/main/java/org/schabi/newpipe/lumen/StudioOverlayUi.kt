@@ -103,7 +103,7 @@ object StudioOverlayUi {
      * the subtitles of the video style.
      */
     fun subStyleRow(c: Col, host: LumenBase, ov: StudioOverlay, set: (StudioOverlay) -> Unit): Unit = with(c) {
-        val cur = TextStyles.of(ov.subStyle)
+        val cur = ov.subCaption()
         if (cur != null) add(TplPreview(ctx, ctx.cacheDir, StudioEditStore.styleDir(ctx), 2800L) { pw, ph -> TplPicker.textBlock(cur, pw, ph) }, 6)
             .layoutParams.height = ctx.dp(72)
         val pick = btn(ctx, if (cur != null) t("🎨 Сменить стиль субтитров", "🎨 Change the subtitle style") else t("🎨 Стиль субтитров (210 готовых)", "🎨 Subtitle style (210 ready)"),
@@ -111,7 +111,14 @@ object StudioOverlayUi {
             TplPicker.texts(host, ctx.cacheDir, StudioEditStore.styleDir(ctx), ov.subStyle, t("🎨 Стиль субтитров", "🎨 Subtitle style")) { st -> set(ov.copy(subStyle = st.id)) }
         }
         if (cur == null) add(pick, 4)
-        else row(pick, btn(ctx, t("✕ Как в стиле", "✕ As the style"), false, BtnStyle.TEXT) { set(ov.copy(subStyle = "")) })
+        else {
+            row(pick, btn(ctx, t("✕ Как в стиле", "✕ As the style"), false, BtnStyle.TEXT) { set(ov.copy(subStyle = "", subMotion = "")) })
+            // how the words come in: the style's own motion or any of the 29 others
+            muted(t("Появление слов", "How the words come in"))
+            val own = TextStyles.of(ov.subStyle)?.motion.orEmpty()
+            val opts = listOf("" to t("Как в стиле", "As in the style")) + LumenFonts.motions().filter { it.first.isNotEmpty() && it.first != own }
+            add(choiceChips(ctx, opts, ov.subMotion) { set(ov.copy(subMotion = it)) }, 4)
+        }
     }
 
     /** «📚 Готовая схема»: a framework template turned into the wish for the AI that composes the info-blocks ([wish] field). */

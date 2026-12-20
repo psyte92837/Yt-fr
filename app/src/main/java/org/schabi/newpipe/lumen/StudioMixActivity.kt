@@ -1520,7 +1520,7 @@ class StudioMixActivity : LumenBase() {
             style = StudioStyle.VIDEO, accent = StudioPrefs.accent, overlay = ov.overlay(), zooms = false, transitions = false,
             clipScenes = items.indices.toSet(), layers = if (ov.schemes) StudioLayers.ALL else StudioLayers.SUBS, overScale = ov.overScale(),
             schemeStyle = StudioOverlay.schemeLook(ov),
-            schemePlace = ov.schemePlace(), blockBg = ov.bg, fullMode = ov.fullMode(), captionStyle = TextStyles.of(ov.subStyle)
+            schemePlace = ov.schemePlace(), blockBg = ov.bg, fullMode = ov.fullMode(), captionStyle = ov.subCaption()
         )
     }
 

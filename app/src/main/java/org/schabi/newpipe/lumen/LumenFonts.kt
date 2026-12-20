@@ -12,17 +12,21 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Built-in fonts for captions, subtitles and themes (assets/lumen_fonts, SIL OFL 1.1, all with Cyrillic).
+ * Built-in fonts for captions, subtitles and themes (assets/lumen_fonts, all with Cyrillic): Google Fonts and
+ * GitHub projects under SIL OFL 1.1 or MIT, and three own pixel fonts drawn for Lumen (tools/fonts/lumen_pixel.py).
  * A font value "lf:<id>" (see [EditTheme.font], [BlockLook.font]) names one of them; the generic ones
  * (sans, condensed, serif, mono, rounded) and "file:<name>" of a project stay as they were.
  */
 object LumenFonts {
     const val PREFIX = "lf:"
 
-    /** [caps] — the font is all capitals by design; [variable] — a wght axis to set (variable file). */
-    data class LFont(val id: String, val name: String, val kind: String, val kindEn: String, val caps: Boolean = false, val variable: Int = 0) {
+    /** [caps] — the font is all capitals by design; [variable] — a wght axis to set (variable file); [ext] — ttf or otf. */
+    data class LFont(
+        val id: String, val name: String, val kind: String, val kindEn: String, val caps: Boolean = false, val variable: Int = 0,
+        val ext: String = "ttf"
+    ) {
         val value: String get() = PREFIX + id
-        val asset: String get() = "lumen_fonts/$id.ttf"
+        val asset: String get() = "lumen_fonts/$id.$ext"
     }
 
     val ALL = listOf(
@@ -36,7 +40,34 @@ object LumenFonts {
         LFont("yesevaone", "Yeseva One", "антиква", "display serif"),
         LFont("caveat", "Caveat", "рукописный", "handwritten"),
         LFont("amaticsc", "Amatic SC", "маркер", "marker", caps = true),
-        LFont("pressstart2p", "Press Start 2P", "пиксельный", "pixel")
+        LFont("pressstart2p", "Press Start 2P", "пиксельный", "pixel"),
+        // gothic, old Slavonic and calligraphy
+        LFont("ruslandisplay", "Ruslan Display", "старославянский", "Old Slavonic"),
+        LFont("triodion", "Triodion", "церковный устав", "church uncial"),
+        LFont("cormorantsc", "Cormorant SC", "капители", "small caps serif", caps = true),
+        LFont("marckscript", "Marck Script", "каллиграфия", "calligraphy"),
+        LFont("greatvibes", "Great Vibes", "росчерк", "flourish script"),
+        LFont("philosopher", "Philosopher", "мистический", "mystic"),
+        LFont("kurale", "Kurale", "сказочный", "fairy tale"),
+        // games, sci-fi and tech
+        LFont("tektur", "Tektur", "кибер", "cyber"),
+        LFont("exo2", "Exo 2", "космос", "space"),
+        LFont("jura", "Jura", "фантастика", "sci-fi"),
+        LFont("stalinistone", "Stalinist One", "агитплакат", "propaganda poster"),
+        LFont("jetbrainsmono", "JetBrains Mono", "код", "code"),
+        LFont("departuremono", "Departure Mono", "ретро-терминал", "retro terminal", ext = "otf"),
+        LFont("inter", "Inter Black", "современный гротеск", "modern grotesque"),
+        // street, horror and fun
+        LFont("rubikglitch", "Rubik Glitch", "глитч", "glitch"),
+        LFont("rubikbeastly", "Rubik Beastly", "монстры", "monster"),
+        LFont("rubikwetpaint", "Rubik Wet Paint", "кровь и краска", "dripping paint"),
+        LFont("underdog", "Underdog", "трафарет", "stencil"),
+        LFont("pacifico", "Pacifico", "ретро-вывеска", "retro sign"),
+        LFont("rubikbubbles", "Rubik Bubbles", "пузыри", "bubbles"),
+        // own fonts of Lumen
+        LFont("lumenpixel", "Lumen Pixel", "8-бит (свой)", "8-bit (own)", caps = true),
+        LFont("lumenled", "Lumen LED", "табло (свой)", "LED board (own)", caps = true),
+        LFont("lumenscan", "Lumen Scan", "развёртка (свой)", "scanlines (own)", caps = true)
     )
 
     fun isBuiltIn(font: String): Boolean = font.startsWith(PREFIX)
@@ -58,10 +89,10 @@ object LumenFonts {
 
     /** Generic family close to a built-in font, for places that cannot load it (CSS of animations). */
     fun generic(font: String): String = when (of(font)?.id) {
-        "oswald", "amaticsc" -> "condensed"
-        "comfortaa", "daysone" -> "rounded"
-        "yesevaone" -> "serif"
-        "pressstart2p" -> "mono"
+        "oswald", "amaticsc", "tektur", "jura" -> "condensed"
+        "comfortaa", "daysone", "pacifico", "rubikbubbles" -> "rounded"
+        "yesevaone", "ruslandisplay", "triodion", "cormorantsc", "marckscript", "greatvibes", "philosopher", "kurale" -> "serif"
+        "pressstart2p", "jetbrainsmono", "departuremono", "lumenpixel", "lumenled", "lumenscan" -> "mono"
         null -> font
         else -> "sans"
     }

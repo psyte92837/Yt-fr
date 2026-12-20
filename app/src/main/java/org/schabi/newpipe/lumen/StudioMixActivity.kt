@@ -1369,7 +1369,7 @@ class StudioMixActivity : LumenBase() {
             fun styleText() = TextStyles.of(tstyle)?.let { t("Готовый стиль: ", "Ready style: ") + TextStyles.name(it, I18n.ru) + t(" (его шрифт и движение)", " (its font and motion)") }
                 ?: t("Готовый стиль: нет — тема, шрифт и движение выше", "Ready style: none — the theme, font and motion above")
             val info = add(text(ctx, styleText(), 13f, color = Palette.MUTED), 8)
-            add(rowOf(ctx, btn(ctx, t("🎨 Готовые стили (100)", "🎨 Ready styles (100)"), false, BtnStyle.TONAL) {
+            add(rowOf(ctx, btn(ctx, t("🎨 Готовые стили (210)", "🎨 Ready styles (210)"), false, BtnStyle.TONAL) {
                 TplPicker.texts(this@StudioMixActivity, cacheDir, StudioEditStore.styleDir(this@StudioMixActivity), tstyle) { st ->
                     tstyle = st.id
                     info.text = styleText()

@@ -76,19 +76,24 @@ class AssetsContractTest {
         for (code in listOf("ar", "ur")) assertTrue("$code must be rtl = true", Regex("""Lang\("$code"[^)]*rtl = true""").containsMatchIn(src))
     }
 
-    // ---------- fonts (SIL OFL: the licence must travel with the font) ----------
+    // ---------- fonts (SIL OFL or MIT: the licence must travel with the font) ----------
 
     @Test
     fun everyFontIsInTheCatalogueAndHasItsLicence() {
         val src = File(root, "app/src/main/java/org/schabi/newpipe/lumen/LumenFonts.kt").readText()
         val ids = Regex("""LFont\("(\w+)"""").findAll(src).map { it.groupValues[1] }.toList()
         assertTrue(ids.size >= 10)
-        val files = fonts.listFiles { f -> f.extension == "ttf" }.orEmpty().map { it.nameWithoutExtension }.toSet()
-        assertEquals("fonts in the catalogue vs assets/lumen_fonts", ids.toSet(), files)
+        val fontFiles = fonts.listFiles { f -> f.extension == "ttf" || f.extension == "otf" }.orEmpty()
+        val files = fontFiles.map { it.nameWithoutExtension }
+        assertEquals("one file per font", files.size, files.toSet().size)
+        assertEquals("fonts in the catalogue vs assets/lumen_fonts", ids.toSet(), files.toSet())
         for (id in ids) {
-            val lic = File(fonts, "licenses/$id-OFL.txt")
-            assertTrue("no licence for $id", lic.isFile && lic.readText().contains("SIL Open Font License", ignoreCase = true))
-            val ttf = File(fonts, "$id.ttf").readBytes()
+            val ofl = File(fonts, "licenses/$id-OFL.txt")
+            val mit = File(fonts, "licenses/$id-LICENSE.txt")
+            assertTrue("no licence for $id",
+                (ofl.isFile && ofl.readText().contains("SIL Open Font License", ignoreCase = true)) ||
+                    (mit.isFile && mit.readText().contains("Permission is hereby granted, free of charge")))
+            val ttf = fontFiles.first { it.nameWithoutExtension == id }.readBytes()
             val tag = String(ttf, 0, 4, Charsets.ISO_8859_1)
             assertTrue("$id.ttf is not a TrueType/OpenType font", tag == "\u0000\u0001\u0000\u0000" || tag == "OTTO" || tag == "true")
         }

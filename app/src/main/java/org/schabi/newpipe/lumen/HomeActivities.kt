@@ -329,6 +329,13 @@ class LumenActivity : LumenBase() {
             Tile("🌐", t("Браузер", "Browser"), t("Страницы с разбором ИИ", "Pages with AI analysis")) { BrowserActivity.open(this) },
             Tile("🗣", t("Читать вслух", "Read aloud"), t("Текст → голос", "Text → voice")) { TtsActivity.open(this) }
         ))
+        c.h2(t("Расшифровки", "Transcripts"))
+        c.nav("📝", t("Расшифровки по списку ссылок", "Transcripts by a list of links"), t("Ссылки из любого файла или текста → один файл", "Links from any file or text → one file")) {
+            VideoListActivity.open(this)
+        }
+        c.nav("🔎", t("Поиск по слову → расшифровки", "Search by word → transcripts"), t("Найти видео и собрать их текст в файл", "Find videos and gather their text into a file")) {
+            SearchTranscriptsActivity.open(this)
+        }
         c.h2(t("Автоматика", "Automation"))
         val ideas = Ideas.configs()
         val bots = Bots.list()

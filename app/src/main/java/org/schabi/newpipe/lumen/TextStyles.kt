@@ -12,7 +12,10 @@ package org.schabi.newpipe.lumen
  * [plate]: none, box (rounded plate), pill, line (a plate under every line, TikTok style), band (full width strip),
  * outline (a frame), tag (a tilted sticker), under (a marker bar under every line). Colours are ARGB; [hot] null =
  * the accent of the video. [stroke] — outline width, a fraction of the letter size. [shadow]: none, drop, glow,
- * hard (an offset copy), long (a long flat shadow). [spacing] — letter spacing, em. [words] — words in a caption.
+ * hard (an offset copy), long (a long flat shadow), extrude (a solid 3D block), neon (a coloured haze around a tube),
+ * glitch (two colour channels pulled apart: [shadowColor] and the accent), halo (a wide soft dark haze).
+ * [ink2] — bottom colour of a gradient fill; [stroke2] — a second outer outline; [hollow] — only the outline is drawn
+ * (the said word is filled). [spacing] — letter spacing, em. [words] — words in a caption.
  */
 data class TextStyle(
     val id: String, val name: String, val nameEn: String, val area: String,
@@ -22,7 +25,8 @@ data class TextStyle(
     val stroke: Float = 0f, val strokeColor: Int = BLACK,
     val shadow: String = "none", val shadowColor: Int = 0x99000000.toInt(),
     val upper: Boolean = true, val spacing: Float = 0f,
-    val motion: String = "karaoke", val anim: String = "pop", val words: Int = 3, val tilt: Float = 0f
+    val motion: String = "karaoke", val anim: String = "pop", val words: Int = 3, val tilt: Float = 0f,
+    val ink2: Int? = null, val stroke2: Float = 0f, val stroke2Color: Int = BLACK, val hollow: Boolean = false
 ) {
     val look: String get() = TextStyles.LOOK + id
 
@@ -33,8 +37,9 @@ data class TextStyle(
 }
 
 /**
- * The built-in caption styles: 100 looks in 10 areas, made after what works in short videos, podcasts, lessons,
- * news, films, games, lifestyle, business, comedy and calm videos. Rules they follow: the said word is marked by
+ * The built-in caption styles: 210 looks in 21 areas, made after what works in short videos, podcasts, lessons,
+ * news, films, games, lifestyle, business, comedy and calm videos, plus marketing, gothic, arcade, secret, horror,
+ * 80s neon, street, luxury, sci-fi, cute and fantasy looks that combine the fonts with outlines, 3D, neon and glitch. Rules they follow: the said word is marked by
  * colour, size or a plate (word-level motion keeps the eye on the text); 1–6 words a caption; on a live video the text
  * always has an outline, a shadow or a plate; one accent colour; contrast of the text to its plate at least 4.5:1.
  * Pure, no Android.
@@ -42,9 +47,12 @@ data class TextStyle(
 object TextStyles {
     const val LOOK = "ts:"
     val PLATES = listOf("none", "box", "pill", "line", "band", "outline", "tag", "under")
-    val SHADOWS = listOf("none", "drop", "glow", "hard", "long")
+    val SHADOWS = listOf("none", "drop", "glow", "hard", "long", "extrude", "neon", "glitch", "halo")
     /** Ids of the fonts in assets/lumen_fonts ([LumenFonts.ALL]). */
-    private val FONT_IDS = setOf("montserrat", "oswald", "unbounded", "russoone", "rubikmonoone", "daysone", "comfortaa", "yesevaone", "caveat", "amaticsc", "pressstart2p")
+    private val FONT_IDS = setOf("montserrat", "oswald", "unbounded", "russoone", "rubikmonoone", "daysone", "comfortaa", "yesevaone", "caveat", "amaticsc", "pressstart2p",
+        "ruslandisplay", "triodion", "cormorantsc", "marckscript", "greatvibes", "philosopher", "kurale", "tektur", "exo2", "jura", "stalinistone",
+        "jetbrainsmono", "departuremono", "inter", "rubikglitch", "rubikbeastly", "rubikwetpaint", "underdog", "pacifico", "rubikbubbles",
+        "lumenpixel", "lumenled", "lumenscan")
 
     data class Area(val id: String, val name: String, val nameEn: String)
 
@@ -58,7 +66,18 @@ object TextStyles {
         Area("lifestyle", "🌸 Лайфстайл", "🌸 Lifestyle"),
         Area("business", "💼 Бизнес и деньги", "💼 Business & money"),
         Area("fun", "😂 Юмор и мемы", "😂 Comedy & memes"),
-        Area("calm", "🌙 Спокойно и красиво", "🌙 Calm & aesthetic")
+        Area("calm", "🌙 Спокойно и красиво", "🌙 Calm & aesthetic"),
+        Area("marketing", "📣 Маркетинг и продажи", "📣 Marketing & sales"),
+        Area("gothic", "🦇 Готика и средневековье", "🦇 Gothic & medieval"),
+        Area("arcade", "🕹 Аркада и пиксели", "🕹 Arcade & pixels"),
+        Area("secret", "🕵 Тайна и шифр", "🕵 Secret & cipher"),
+        Area("horror", "🩸 Хоррор", "🩸 Horror"),
+        Area("synth", "🌆 Ретро-неон 80-х", "🌆 80s retro neon"),
+        Area("street", "🧱 Улица и граффити", "🧱 Street & graffiti"),
+        Area("luxe", "💎 Люкс и мода", "💎 Luxury & fashion"),
+        Area("scifi", "🛸 Фантастика и кибер", "🛸 Sci-fi & cyber"),
+        Area("cute", "🧸 Мило и детское", "🧸 Cute & kids"),
+        Area("fantasy", "🐉 Фэнтези и сказка", "🐉 Fantasy & fairy tale")
     )
 
     private fun c(v: Long): Int = v.toInt()
@@ -259,7 +278,249 @@ object TextStyles {
         TextStyle("calm_mantra", "Мантра", "Mantra", "calm", font = "lf:amaticsc", hot = c(0xFFFFE0B2), shadow = "glow", shadowColor = c(0x66FFFFFF),
             motion = "wave", anim = "fade"),
         TextStyle("calm_poem", "Стихи", "Poem", "calm", font = "lf:yesevaone", ink = c(0xFFFFF8E1), hot = c(0xFFFFCC80), shadow = "drop", upper = false,
-            motion = "word", anim = "fade", words = 6)
+            motion = "word", anim = "fade", words = 6),
+
+        // ---------- marketing and sales: prices, discounts, calls to action — loud, one accent, a plate or a 3D block ----------
+        TextStyle("mkt_sale", "Распродажа", "Sale", "marketing", font = "lf:inter", plate = "band", plateColor = c(0xF2E11D2E), hot = c(0xFFFFE14D),
+            motion = "stamp", anim = "zoom", words = 2),
+        TextStyle("mkt_price", "Цена 3D", "3D price", "marketing", font = "lf:russoone", ink = c(0xFFFFE14D), stroke = 0.08f, strokeColor = c(0xFF7A1F00),
+            shadow = "extrude", shadowColor = c(0xFFB8360B), hot = c(W), motion = "pop", words = 2),
+        TextStyle("mkt_cta", "Призыв к действию", "Call to action", "marketing", font = "lf:inter", plate = "pill", plateColor = c(0xFF007A4D),
+            ink = c(W), hot = c(0xFFFFF59D), motion = "bounce", words = 3),
+        TextStyle("mkt_discount", "Ценник скидки", "Discount tag", "marketing", font = "lf:unbounded", plate = "tag", plateColor = c(0xFFFFD60A),
+            ink = c(0xFF111111), hot = c(0xFFD50000), motion = "stamp", words = 2, tilt = -6f),
+        TextStyle("mkt_black", "Чёрная пятница", "Black Friday", "marketing", font = "lf:inter", plate = "box", plateColor = c(0xF5000000),
+            hot = c(0xFFFFD60A), spacing = 0.04f, motion = "box", words = 3),
+        TextStyle("mkt_new", "Новинка", "New in", "marketing", font = "lf:exo2", ink = c(0xFFFFFFFF), ink2 = c(0xFFFFC2E2), stroke = 0.1f,
+            strokeColor = c(0xFF5B1050), shadow = "drop", hot = c(0xFFFF4FA3), motion = "pop", words = 3),
+        TextStyle("mkt_promo", "Промокод", "Promo code", "marketing", font = "lf:departuremono", plate = "outline", ink = c(W), stroke = 0.08f,
+            hot = c(0xFF4DFFB8), shadow = "drop", spacing = 0.08f, motion = "type", words = 3),
+        TextStyle("mkt_limited", "Ограничено", "Limited", "marketing", font = "lf:russoone", stroke = 0.1f, strokeColor = c(K), stroke2 = 0.1f,
+            stroke2Color = c(0xFFFF2D2D), hot = c(0xFFFFE14D), motion = "shake", words = 2),
+        TextStyle("mkt_review", "Отзыв клиента", "Customer review", "marketing", font = "lf:inter", plate = "box", plateColor = c(0xF7FFFFFF),
+            ink = c(0xFF1A1A1A), hot = c(0xFF1565C0), upper = false, motion = "marker", anim = "slide", words = 5),
+        TextStyle("mkt_brand", "Бренд-минимал", "Brand minimal", "marketing", font = "lf:inter", shadow = "halo", shadowColor = c(0xAA000000),
+            hot = c(0xFF00E5FF), spacing = 0.18f, motion = "underline", anim = "fade", words = 2),
+
+        // ---------- gothic and medieval: black letter, Old Slavonic, blood red and old gold ----------
+        TextStyle("goth_slav", "Старославянский", "Old Slavonic", "gothic", font = "lf:ruslandisplay", ink = c(0xFFF3E3C3), stroke = 0.08f,
+            strokeColor = c(0xFF2A0A0A), shadow = "drop", hot = c(0xFFD4202A), upper = false, motion = "word", anim = "fade", words = 3),
+        TextStyle("goth_church", "Церковный устав", "Church uncial", "gothic", font = "lf:triodion", plate = "box", plateColor = c(0xF2F1E4C8),
+            ink = c(0xFF2B1608), hot = c(0xFFB71C1C), upper = false, motion = "word", anim = "fade", words = 4),
+        TextStyle("goth_blood", "Кровавая готика", "Blood gothic", "gothic", font = "lf:ruslandisplay", ink = c(0xFFFF3B3B), ink2 = c(0xFF7A0000),
+            stroke = 0.07f, strokeColor = c(K), shadow = "glow", shadowColor = c(0xAA8B0000), hot = c(W), upper = false, motion = "focus", words = 3),
+        TextStyle("goth_gold", "Золото собора", "Cathedral gold", "gothic", font = "lf:cormorantsc", ink = c(0xFFFFE9A8), ink2 = c(0xFFB8860B),
+            stroke = 0.06f, strokeColor = c(0xFF2A1A00), shadow = "drop", hot = c(W), spacing = 0.1f, motion = "glow", anim = "fade", words = 3),
+        TextStyle("goth_vamp", "Вампир", "Vampire", "gothic", font = "lf:marckscript", ink = c(0xFFF5F5F5), shadow = "glow", shadowColor = c(0xCCB00020),
+            hot = c(0xFFFF1744), upper = false, motion = "wave", anim = "fade", words = 4),
+        TextStyle("goth_crypt", "Склеп", "Crypt", "gothic", font = "lf:triodion", ink = c(0xFFCFD8DC), stroke = 0.08f, strokeColor = c(0xFF101418),
+            shadow = "long", shadowColor = c(0xCC000000), hot = c(0xFF9CCC65), upper = false, motion = "word", words = 3),
+        TextStyle("goth_scroll", "Свиток", "Scroll", "gothic", font = "lf:cormorantsc", plate = "band", plateColor = c(0xF2E8D5A9), ink = c(0xFF3B2410),
+            hot = c(0xFF8B0000), spacing = 0.06f, motion = "underline", anim = "slide", words = 5),
+        TextStyle("goth_raven", "Ворон", "Raven", "gothic", font = "lf:ruslandisplay", ink = c(0xFF111111), stroke = 0.1f, strokeColor = c(0xFFE0E0E0),
+            shadow = "halo", shadowColor = c(0x99FFFFFF), hot = c(0xFFB71C1C), upper = false, motion = "stamp", words = 2),
+        TextStyle("goth_knight", "Рыцарь", "Knight", "gothic", font = "lf:cormorantsc", ink = c(0xFFE0E0E0), ink2 = c(0xFF8E9AA5), stroke = 0.07f,
+            strokeColor = c(0xFF1C2228), shadow = "extrude", shadowColor = c(0xFF2E3740), hot = c(0xFFFFC107), motion = "pop", words = 3),
+        TextStyle("goth_rose", "Чёрная роза", "Black rose", "gothic", font = "lf:greatvibes", ink = c(0xFFFFEBEE), shadow = "glow",
+            shadowColor = c(0xCC880E4F), hot = c(0xFFFF4081), upper = false, motion = "word", anim = "fade", words = 4),
+
+        // ---------- arcade and pixels: 8-bit, LED boards, 3D blocks, scanlines ----------
+        TextStyle("arc_8bit", "8 бит", "8-bit", "arcade", font = "lf:lumenpixel", ink = c(W), stroke = 0.08f, shadow = "hard", shadowColor = c(0xFF3A1FB8),
+            hot = c(0xFFFFE14D), motion = "pop", words = 3),
+        TextStyle("arc_led", "LED-табло", "LED board", "arcade", font = "lf:lumenled", plate = "box", plateColor = c(0xF2080808), ink = c(0xFFFFB300),
+            hot = c(0xFFFF3D00), spacing = 0.05f, motion = "type", anim = "none", words = 3),
+        TextStyle("arc_scan", "Развёртка ЭЛТ", "CRT scanlines", "arcade", font = "lf:lumenscan", ink = c(0xFF7CFFB2), shadow = "neon", shadowColor = c(0xCC00C853),
+            hot = c(W), motion = "type", anim = "fade", words = 3),
+        TextStyle("arc_coin", "Вставь монету", "Insert coin", "arcade", font = "lf:pressstart2p", ink = c(0xFFFFE14D), stroke = 0.1f, strokeColor = c(0xFF5D2E00),
+            shadow = "extrude", shadowColor = c(0xFFB25E00), hot = c(W), motion = "bounce", words = 2),
+        TextStyle("arc_hp", "Полоска жизней", "Health bar", "arcade", font = "lf:lumenpixel", plate = "line", plateColor = c(0xF2101010), ink = c(W),
+            hot = c(0xFFFF1744), motion = "box", words = 3),
+        TextStyle("arc_lvl", "Новый уровень", "Level up", "arcade", font = "lf:russoone", ink = c(0xFF00E5FF), ink2 = c(0xFF2962FF), stroke = 0.1f,
+            strokeColor = c(W), stroke2 = 0.08f, stroke2Color = c(0xFF0D1B4D), hot = c(0xFFFFE14D), motion = "stamp", words = 2),
+        TextStyle("arc_boss", "Босс", "Boss fight", "arcade", font = "lf:stalinistone", ink = c(0xFFFF5252), stroke = 0.08f, strokeColor = c(K),
+            shadow = "hard", shadowColor = c(0xFF4A0000), hot = c(0xFFFFE14D), motion = "shake", words = 2),
+        TextStyle("arc_combo", "Комбо", "Combo", "arcade", font = "lf:unbounded", ink = c(0xFFFFF176), ink2 = c(0xFFFF6D00), stroke = 0.1f, strokeColor = c(K),
+            shadow = "drop", hot = c(0xFF00E5FF), motion = "bounce", words = 1, tilt = -4f),
+        TextStyle("arc_retro", "Терминал 80-х", "80s terminal", "arcade", font = "lf:departuremono", ink = c(0xFFFFB000), shadow = "glow",
+            shadowColor = c(0xAAFF8F00), hot = c(W), upper = false, motion = "type", anim = "none", words = 5),
+        TextStyle("arc_pixelpop", "Пиксель-поп", "Pixel pop", "arcade", font = "lf:lumenpixel", plate = "pill", plateColor = c(0xFFC2185B), ink = c(W),
+            hot = c(0xFFFFF59D), motion = "pop", words = 2),
+
+        // ---------- secret and cipher: terminals, redacted files, whispers, codes ----------
+        TextStyle("sec_terminal", "Хакерский терминал", "Hacker terminal", "secret", font = "lf:jetbrainsmono", plate = "box", plateColor = c(0xF0000000),
+            ink = c(0xFF33FF66), hot = c(W), upper = false, motion = "type", anim = "none", words = 5),
+        TextStyle("sec_redacted", "Засекречено", "Redacted", "secret", font = "lf:jetbrainsmono", plate = "under", plateColor = c(0xFF000000), ink = c(W),
+            stroke = 0.08f, hot = c(0xFFFF1744), motion = "marker", words = 4),
+        TextStyle("sec_stamp", "Совершенно секретно", "Top secret", "secret", font = "lf:underdog", plate = "outline", ink = c(0xFFFF1744), stroke = 0.06f,
+            strokeColor = c(0xFF3A0000), shadow = "drop", hot = c(W), spacing = 0.08f, motion = "stamp", words = 2, tilt = -8f),
+        TextStyle("sec_whisper", "Шёпот", "Whisper", "secret", font = "lf:philosopher", ink = c(0xCCFFFFFF), shadow = "halo", shadowColor = c(0xCC000000),
+            hot = c(W), upper = false, motion = "focus", anim = "fade", words = 3),
+        TextStyle("sec_cipher", "Шифр", "Cipher", "secret", font = "lf:departuremono", ink = c(0xFF00E5FF), shadow = "glitch", shadowColor = c(0xFFFF1744),
+            hot = c(0xFFFFF59D), spacing = 0.12f, motion = "type", words = 3),
+        TextStyle("sec_dossier", "Досье", "Dossier", "secret", font = "lf:underdog", plate = "box", plateColor = c(0xF7E6D3A3), ink = c(0xFF2B1D0E),
+            hot = c(0xFFB71C1C), upper = false, motion = "underline", anim = "slide", words = 5),
+        TextStyle("sec_spy", "Шпион", "Spy", "secret", font = "lf:inter", ink = c(W), stroke = 0.06f, shadow = "long", shadowColor = c(0xCC000000),
+            hot = c(0xFFFFC400), spacing = 0.22f, motion = "slide", anim = "fade", words = 2),
+        TextStyle("sec_uv", "Невидимые чернила", "Invisible ink", "secret", font = "lf:marckscript", ink = c(0xFFE1BEE7), shadow = "neon", shadowColor = c(0xCC7C4DFF),
+            hot = c(W), upper = false, motion = "glow", anim = "fade", words = 4),
+        TextStyle("sec_hollow", "Контур-тайна", "Hollow mystery", "secret", font = "lf:unbounded", stroke = 0.08f, strokeColor = c(W), hollow = true,
+            shadow = "drop", hot = c(0xFFFFD60A), motion = "word", words = 2),
+        TextStyle("sec_matrix", "Код матрицы", "Matrix code", "secret", font = "lf:lumenscan", ink = c(0xFF00FF66), ink2 = c(0xFF006622), shadow = "glow",
+            shadowColor = c(0xAA00FF66), hot = c(W), motion = "type", anim = "none", words = 3),
+
+        // ---------- horror: dripping, monsters, cold light, a jump scare ----------
+        TextStyle("hor_drip", "Стекающая кровь", "Dripping blood", "horror", font = "lf:rubikwetpaint", ink = c(0xFFE00000), ink2 = c(0xFF6A0000),
+            stroke = 0.05f, strokeColor = c(K), shadow = "drop", hot = c(W), motion = "focus", words = 2),
+        TextStyle("hor_beast", "Монстр", "Monster", "horror", font = "lf:rubikbeastly", ink = c(0xFF76FF03), stroke = 0.06f, strokeColor = c(K),
+            shadow = "glow", shadowColor = c(0xAA1B5E20), hot = c(0xFFFF1744), motion = "shake", words = 2),
+        TextStyle("hor_scream", "Крик", "Scream", "horror", font = "lf:rubikglitch", ink = c(W), shadow = "glitch", shadowColor = c(0xFFFF1744),
+            hot = c(0xFFFF1744), stroke = 0.04f, motion = "stamp", words = 1),
+        TextStyle("hor_ghost", "Призрак", "Ghost", "horror", font = "lf:philosopher", ink = c(0xDDE0F7FA), shadow = "neon", shadowColor = c(0xAA80DEEA),
+            hot = c(W), upper = false, motion = "wave", anim = "fade", words = 3),
+        TextStyle("hor_cold", "Холодный свет", "Cold light", "horror", font = "lf:oswald", ink = c(0xFFCFD8DC), stroke = 0.08f, strokeColor = c(0xFF0B1A24),
+            shadow = "halo", shadowColor = c(0xDD000000), hot = c(0xFF00B0FF), spacing = 0.15f, motion = "word", anim = "fade", words = 3),
+        TextStyle("hor_note", "Записка маньяка", "Killer's note", "horror", font = "lf:caveat", plate = "box", plateColor = c(0xF5ECE6D6), ink = c(0xFF2A0000),
+            hot = c(0xFFC62828), upper = false, motion = "type", words = 4, tilt = 3f),
+        TextStyle("hor_tape", "Найденная плёнка", "Found footage", "horror", font = "lf:departuremono", ink = c(W), shadow = "glitch", shadowColor = c(0xFF00E5FF),
+            hot = c(0xFFFF1744), stroke = 0.04f, motion = "type", anim = "none", words = 4),
+        TextStyle("hor_toxic", "Токсичный", "Toxic", "horror", font = "lf:rubikwetpaint", ink = c(0xFFC6FF00), ink2 = c(0xFF33691E), stroke = 0.05f,
+            strokeColor = c(K), shadow = "neon", shadowColor = c(0xAA76FF03), hot = c(W), motion = "bounce", words = 2),
+        TextStyle("hor_curse", "Проклятие", "Curse", "horror", font = "lf:triodion", ink = c(0xFFB0BEC5), stroke = 0.07f, strokeColor = c(K), stroke2 = 0.06f,
+            stroke2Color = c(0xFF5D0000), hot = c(0xFFFF5252), upper = false, motion = "focus", anim = "fade", words = 3),
+        TextStyle("hor_jump", "Скример", "Jump scare", "horror", font = "lf:rubikbeastly", ink = c(0xFFFF1744), stroke = 0.08f, strokeColor = c(W),
+            shadow = "drop", hot = c(W), motion = "stamp", anim = "zoom", words = 1),
+
+        // ---------- 80s retro neon: chrome, sunset gradients, tubes, VHS ----------
+        TextStyle("syn_chrome", "Хром", "Chrome", "synth", font = "lf:exo2", ink = c(0xFFFFFFFF), ink2 = c(0xFF5C6BC0), stroke = 0.07f, strokeColor = c(0xFF1A0B3D),
+            shadow = "extrude", shadowColor = c(0xFFFF2E97), hot = c(0xFFFFF59D), motion = "pop", words = 2),
+        TextStyle("syn_sunset", "Закат", "Sunset", "synth", font = "lf:unbounded", ink = c(0xFFFFE14D), ink2 = c(0xFFFF2E97), stroke = 0.08f,
+            strokeColor = c(0xFF2A0845), shadow = "glow", shadowColor = c(0xAAFF2E97), hot = c(W), motion = "word", words = 2),
+        TextStyle("syn_tube", "Неоновая трубка", "Neon tube", "synth", font = "lf:pacifico", ink = c(0xFFFFE6F5), shadow = "neon", shadowColor = c(0xEEFF2E97),
+            hot = c(0xFF00E5FF), upper = false, motion = "glow", anim = "fade", words = 3),
+        TextStyle("syn_blue", "Голубой неон", "Blue neon", "synth", font = "lf:jura", ink = c(0xFFE0FFFF), shadow = "neon", shadowColor = c(0xEE00B8FF),
+            hot = c(0xFFFF4FD8), spacing = 0.08f, motion = "glow", words = 3),
+        TextStyle("syn_vhs", "VHS", "VHS", "synth", font = "lf:lumenscan", ink = c(W), shadow = "glitch", shadowColor = c(0xFF00E5FF), hot = c(0xFFFF2E97),
+            stroke = 0.04f, motion = "type", anim = "none", words = 3),
+        TextStyle("syn_drive", "Ночная трасса", "Night drive", "synth", font = "lf:tektur", ink = c(0xFFFF4FD8), ink2 = c(0xFF7C4DFF), stroke = 0.06f,
+            strokeColor = c(0xFF0D0221), shadow = "long", shadowColor = c(0xCC0D0221), hot = c(0xFF00E5FF), motion = "slide", words = 2, tilt = -5f),
+        TextStyle("syn_arcade", "Зал игровых автоматов", "Arcade hall", "synth", font = "lf:russoone", ink = c(0xFF00E5FF), hollow = true, stroke = 0.08f,
+            strokeColor = c(0xFF00E5FF), shadow = "neon", shadowColor = c(0xCC00B8FF), hot = c(0xFFFF4FD8), motion = "word", words = 2),
+        TextStyle("syn_cassette", "Кассета", "Cassette", "synth", font = "lf:pacifico", plate = "tag", plateColor = c(0xFF1A0B3D), ink = c(0xFFFFE14D),
+            hot = c(0xFFFF4FD8), upper = false, motion = "pop", words = 3, tilt = -3f),
+        TextStyle("syn_grid", "Сетка горизонта", "Horizon grid", "synth", font = "lf:exo2", ink = c(0xFFFF4FD8), stroke = 0.07f, strokeColor = c(W), stroke2 = 0.07f,
+            stroke2Color = c(0xFF7C4DFF), hot = c(0xFFFFE14D), motion = "stamp", words = 2),
+        TextStyle("syn_miami", "Майами", "Miami", "synth", font = "lf:greatvibes", ink = c(0xFF4DFFE6), shadow = "neon", shadowColor = c(0xEEFF2E97),
+            hot = c(W), upper = false, motion = "wave", anim = "fade", words = 3),
+
+        // ---------- street and graffiti: stencils, stickers, thick outlines, spray paint ----------
+        TextStyle("str_tag", "Тег", "Tag", "street", font = "lf:rubikwetpaint", ink = c(0xFFFF4FA3), stroke = 0.08f, strokeColor = c(K), shadow = "hard",
+            shadowColor = c(0xFF00E5FF), hot = c(0xFFFFE14D), motion = "bounce", words = 2, tilt = -4f),
+        TextStyle("str_stencil", "Трафарет", "Stencil", "street", font = "lf:underdog", ink = c(W), stroke = 0.08f, shadow = "drop", hot = c(0xFFFF6D00),
+            spacing = 0.06f, motion = "stamp", words = 3),
+        TextStyle("str_sticker", "Стикер", "Sticker", "street", font = "lf:daysone", plate = "tag", plateColor = c(0xFFFFE14D), ink = c(0xFF111111),
+            hot = c(0xFFE91E63), motion = "pop", words = 2, tilt = 5f),
+        TextStyle("str_bubble", "Пузырь-граффити", "Bubble graffiti", "street", font = "lf:rubikbubbles", ink = c(0xFF76FF03), stroke = 0.08f, strokeColor = c(K),
+            stroke2 = 0.08f, stroke2Color = c(W), hot = c(0xFFFF4FA3), motion = "bounce", words = 2),
+        TextStyle("str_poster", "Агитплакат", "Agit poster", "street", font = "lf:stalinistone", plate = "band", plateColor = c(0xF5C62828), ink = c(W),
+            hot = c(0xFFFFE14D), motion = "stamp", anim = "slide", words = 2),
+        TextStyle("str_hiphop", "Хип-хоп", "Hip-hop", "street", font = "lf:rubikmonoone", ink = c(0xFFFFD60A), stroke = 0.1f, strokeColor = c(K),
+            shadow = "extrude", shadowColor = c(0xFF3E2723), hot = c(W), motion = "bounce", words = 2),
+        TextStyle("str_wall", "Кирпичная стена", "Brick wall", "street", font = "lf:oswald", plate = "box", plateColor = c(0xF2212121), ink = c(W),
+            hot = c(0xFF76FF03), spacing = 0.05f, motion = "box", words = 3),
+        TextStyle("str_skate", "Скейт", "Skate", "street", font = "lf:inter", ink = c(W), stroke = 0.08f, shadow = "long", shadowColor = c(0xCCE91E63),
+            hot = c(0xFF00E5FF), motion = "slide", words = 2, tilt = -7f),
+        TextStyle("str_spray", "Баллончик", "Spray can", "street", font = "lf:rubikwetpaint", ink = c(0xFF00E5FF), ink2 = c(0xFF7C4DFF), stroke = 0.05f,
+            strokeColor = c(K), shadow = "glow", shadowColor = c(0x9900E5FF), hot = c(0xFFFFE14D), motion = "word", words = 2),
+        TextStyle("str_punk", "Панк-коллаж", "Punk collage", "street", font = "lf:underdog", plate = "tag", plateColor = c(0xFFFF4FA3), ink = c(0xFF111111),
+            hot = c(W), motion = "shake", words = 2, tilt = -6f),
+
+        // ---------- luxury and fashion: thin capitals, wide spacing, gold, black and pearl ----------
+        TextStyle("lux_gold", "Золото", "Gold", "luxe", font = "lf:cormorantsc", ink = c(0xFFFFF1C1), ink2 = c(0xFFC9A227), shadow = "halo",
+            shadowColor = c(0xAA000000), hot = c(W), spacing = 0.2f, motion = "glow", anim = "fade", words = 3),
+        TextStyle("lux_vogue", "Обложка журнала", "Magazine cover", "luxe", font = "lf:yesevaone", ink = c(W), shadow = "drop", hot = c(0xFFFF1744),
+            spacing = 0.06f, motion = "focus", anim = "fade", words = 2),
+        TextStyle("lux_black", "Чёрный бархат", "Black velvet", "luxe", font = "lf:cormorantsc", plate = "band", plateColor = c(0xF0000000),
+            ink = c(0xFFF5E6C8), hot = c(0xFFD4AF37), spacing = 0.25f, motion = "underline", anim = "fade", words = 3),
+        TextStyle("lux_pearl", "Жемчуг", "Pearl", "luxe", font = "lf:greatvibes", ink = c(0xFFFFFDF7), shadow = "halo", shadowColor = c(0x99000000),
+            hot = c(0xFFF8BBD0), upper = false, motion = "word", anim = "fade", words = 4),
+        TextStyle("lux_minimal", "Минимал-люкс", "Minimal luxe", "luxe", font = "lf:inter", ink = c(W), shadow = "drop", hot = c(0xFFD4AF37), spacing = 0.35f,
+            motion = "slide", anim = "fade", words = 2),
+        TextStyle("lux_champagne", "Шампанское", "Champagne", "luxe", font = "lf:marckscript", plate = "pill", plateColor = c(0xF2F7E7CE), ink = c(0xFF3E2C10),
+            hot = c(0xFF9C6B00), upper = false, motion = "word", anim = "fade", words = 4),
+        TextStyle("lux_outline", "Тонкий контур", "Fine outline", "luxe", font = "lf:cormorantsc", stroke = 0.05f, strokeColor = c(0xFFFFE9A8), hollow = true,
+            shadow = "drop", hot = c(0xFFFFE9A8), spacing = 0.2f, motion = "word", anim = "fade", words = 2),
+        TextStyle("lux_rose", "Розовое золото", "Rose gold", "luxe", font = "lf:philosopher", ink = c(0xFFFFE0D6), ink2 = c(0xFFE8A598), shadow = "halo",
+            shadowColor = c(0x99000000), hot = c(W), spacing = 0.1f, upper = false, motion = "glow", anim = "fade", words = 3),
+        TextStyle("lux_runway", "Подиум", "Runway", "luxe", font = "lf:oswald", plate = "line", plateColor = c(0xF7FFFFFF), ink = c(0xFF111111),
+            hot = c(0xFFB8860B), spacing = 0.2f, motion = "", anim = "slide", words = 3),
+        TextStyle("lux_emerald", "Изумруд", "Emerald", "luxe", font = "lf:yesevaone", ink = c(0xFFE8F5E9), ink2 = c(0xFF66BB6A), stroke = 0.05f,
+            strokeColor = c(0xFF0B2E13), shadow = "glow", shadowColor = c(0x8800C853), hot = c(0xFFFFE9A8), upper = false, motion = "word", anim = "fade", words = 3),
+
+        // ---------- sci-fi and cyber: HUD, holograms, glitches, space ----------
+        TextStyle("sf_hud", "Интерфейс HUD", "HUD", "scifi", font = "lf:tektur", plate = "outline", ink = c(0xFF00E5FF), stroke = 0.04f, strokeColor = c(0xFF001A24),
+            shadow = "neon", shadowColor = c(0xAA00B8FF), hot = c(W), spacing = 0.1f, motion = "type", words = 3),
+        TextStyle("sf_holo", "Голограмма", "Hologram", "scifi", font = "lf:jura", ink = c(0xDDB3F5FF), shadow = "neon", shadowColor = c(0xCC00E5FF),
+            hot = c(0xFFFF4FD8), spacing = 0.12f, motion = "glow", anim = "fade", words = 3),
+        TextStyle("sf_cyber", "Киберпанк", "Cyberpunk", "scifi", font = "lf:tektur", ink = c(0xFFFFEE00), stroke = 0.06f, strokeColor = c(K), shadow = "glitch",
+            shadowColor = c(0xFF00E5FF), hot = c(0xFFFF1744), motion = "shake", words = 2, tilt = -3f),
+        TextStyle("sf_space", "Космос", "Outer space", "scifi", font = "lf:exo2", ink = c(W), ink2 = c(0xFF90CAF9), shadow = "halo", shadowColor = c(0xCC000022),
+            hot = c(0xFFFFD740), spacing = 0.15f, motion = "slide", anim = "fade", words = 3),
+        TextStyle("sf_alert", "Тревога системы", "System alert", "scifi", font = "lf:jetbrainsmono", plate = "band", plateColor = c(0xF2B71C1C), ink = c(W),
+            hot = c(0xFFFFEB3B), motion = "type", anim = "none", words = 4),
+        TextStyle("sf_android", "Андроид", "Android", "scifi", font = "lf:jura", plate = "box", plateColor = c(0xE6101828), ink = c(0xFFB3E5FC),
+            hot = c(0xFF76FF03), upper = false, motion = "word", anim = "fade", words = 5),
+        TextStyle("sf_laser", "Лазер", "Laser", "scifi", font = "lf:russoone", ink = c(0xFFFF1744), hollow = true, stroke = 0.07f, strokeColor = c(0xFFFF8A80),
+            shadow = "neon", shadowColor = c(0xEEFF1744), hot = c(W), motion = "word", words = 2),
+        TextStyle("sf_planet", "Чужая планета", "Alien planet", "scifi", font = "lf:stalinistone", ink = c(0xFFB9F6CA), ink2 = c(0xFF00BFA5), stroke = 0.06f,
+            strokeColor = c(0xFF00251A), shadow = "extrude", shadowColor = c(0xFF004D40), hot = c(0xFFFFEB3B), motion = "pop", words = 2),
+        TextStyle("sf_ai", "Голос ИИ", "AI voice", "scifi", font = "lf:departuremono", ink = c(W), shadow = "glow", shadowColor = c(0x997C4DFF), hot = c(0xFFB388FF),
+            upper = false, motion = "type", anim = "none", words = 5),
+        TextStyle("sf_warp", "Варп-прыжок", "Warp jump", "scifi", font = "lf:exo2", ink = c(0xFF84FFFF), stroke = 0.06f, strokeColor = c(0xFF00121A),
+            shadow = "long", shadowColor = c(0xCC2962FF), hot = c(W), motion = "slide", anim = "zoom", words = 2, tilt = -4f),
+
+        // ---------- cute and kids: round letters, candy colours, bubbles, stickers ----------
+        TextStyle("cute_candy", "Конфетка", "Candy", "cute", font = "lf:rubikbubbles", ink = c(0xFFFF80AB), stroke = 0.08f, strokeColor = c(W), stroke2 = 0.06f,
+            stroke2Color = c(0xFF880E4F), hot = c(0xFFFFF59D), motion = "bounce", words = 2),
+        TextStyle("cute_cloud", "Облачко", "Cloud", "cute", font = "lf:comfortaa", plate = "pill", plateColor = c(0xFAFFFFFF), ink = c(0xFF3949AB),
+            hot = c(0xFFE91E63), upper = false, motion = "bounce", words = 3),
+        TextStyle("cute_rainbow", "Радуга", "Rainbow", "cute", font = "lf:daysone", ink = c(0xFFFFEB3B), ink2 = c(0xFFFF4081), stroke = 0.09f,
+            strokeColor = c(0xFF4A148C), shadow = "drop", hot = c(0xFF00E5FF), motion = "wave", words = 3),
+        TextStyle("cute_jelly", "Мармелад", "Jelly", "cute", font = "lf:rubikbubbles", ink = c(0xFF69F0AE), stroke = 0.07f, strokeColor = c(0xFF1B5E20),
+            shadow = "extrude", shadowColor = c(0xFF2E7D32), hot = c(0xFFFFEB3B), motion = "pop", words = 2),
+        TextStyle("cute_kawaii", "Каваи", "Kawaii", "cute", font = "lf:pacifico", plate = "tag", plateColor = c(0xFFFFC1E3), ink = c(0xFF6A1B4D),
+            hot = c(0xFFD500F9), upper = false, motion = "pop", words = 3, tilt = -3f),
+        TextStyle("cute_toy", "Игрушка", "Toy", "cute", font = "lf:russoone", ink = c(0xFFFFEB3B), stroke = 0.1f, strokeColor = c(0xFF0D47A1), shadow = "hard",
+            shadowColor = c(0xFFE53935), hot = c(W), motion = "bounce", words = 2),
+        TextStyle("cute_chalk", "Мелки", "Crayons", "cute", font = "lf:amaticsc", ink = c(W), stroke = 0.06f, strokeColor = c(0xFF263238), shadow = "drop",
+            hot = c(0xFFFFEB3B), motion = "word", words = 4),
+        TextStyle("cute_milk", "Молочный коктейль", "Milkshake", "cute", font = "lf:comfortaa", ink = c(0xFFFFF3E0), ink2 = c(0xFFFFCCBC), stroke = 0.08f,
+            strokeColor = c(0xFF8D6E63), shadow = "drop", hot = c(0xFFFF80AB), upper = false, motion = "bounce", words = 3),
+        TextStyle("cute_pixel", "Пиксель-питомец", "Pixel pet", "cute", font = "lf:lumenpixel", plate = "pill", plateColor = c(0xFFFFFFFF), ink = c(0xFF5E35B1),
+            hot = c(0xFFFF4081), motion = "bounce", words = 2),
+        TextStyle("cute_star", "Звёздочка", "Little star", "cute", font = "lf:daysone", ink = c(0xFFFFF59D), shadow = "neon", shadowColor = c(0xCCFFD600),
+            hot = c(W), upper = false, motion = "glow", anim = "fade", words = 3),
+
+        // ---------- fantasy and fairy tale: runes, scrolls, magic glow, enchanted gold ----------
+        TextStyle("fan_rune", "Руны", "Runes", "fantasy", font = "lf:triodion", ink = c(0xFF80D8FF), shadow = "neon", shadowColor = c(0xCC2979FF), hot = c(W),
+            upper = false, spacing = 0.08f, motion = "glow", anim = "fade", words = 3),
+        TextStyle("fan_tale", "Сказка", "Fairy tale", "fantasy", font = "lf:kurale", ink = c(0xFFFFF8E1), stroke = 0.06f, strokeColor = c(0xFF3E2723),
+            shadow = "drop", hot = c(0xFFFFB300), upper = false, motion = "word", anim = "fade", words = 5),
+        TextStyle("fan_magic", "Магия", "Magic", "fantasy", font = "lf:philosopher", ink = c(0xFFEA80FC), ink2 = c(0xFF7C4DFF), shadow = "neon",
+            shadowColor = c(0xCCAA00FF), hot = c(W), upper = false, motion = "wave", anim = "fade", words = 3),
+        TextStyle("fan_dragon", "Драконий огонь", "Dragon fire", "fantasy", font = "lf:ruslandisplay", ink = c(0xFFFFEB3B), ink2 = c(0xFFFF3D00), stroke = 0.06f,
+            strokeColor = c(0xFF3E0000), shadow = "glow", shadowColor = c(0xCCFF6D00), hot = c(W), upper = false, motion = "shake", words = 2),
+        TextStyle("fan_scroll", "Пергамент", "Parchment", "fantasy", font = "lf:kurale", plate = "box", plateColor = c(0xF5EED9B0), ink = c(0xFF3B2410),
+            hot = c(0xFF8B0000), upper = false, motion = "type", anim = "fade", words = 5),
+        TextStyle("fan_elf", "Эльфийский", "Elvish", "fantasy", font = "lf:greatvibes", ink = c(0xFFE8F5E9), shadow = "glow", shadowColor = c(0xAA69F0AE),
+            hot = c(0xFFFFF59D), upper = false, motion = "word", anim = "fade", words = 4),
+        TextStyle("fan_quest", "Квест", "Quest", "fantasy", font = "lf:cormorantsc", ink = c(0xFFFFE082), stroke = 0.07f, strokeColor = c(0xFF2E1B00),
+            shadow = "extrude", shadowColor = c(0xFF5D4037), hot = c(W), spacing = 0.06f, motion = "pop", words = 3),
+        TextStyle("fan_ice", "Ледяное королевство", "Ice kingdom", "fantasy", font = "lf:cormorantsc", ink = c(W), ink2 = c(0xFF81D4FA), stroke = 0.05f,
+            strokeColor = c(0xFF01579B), shadow = "neon", shadowColor = c(0xAA40C4FF), hot = c(0xFFE1F5FE), spacing = 0.12f, motion = "glow", anim = "fade", words = 3),
+        TextStyle("fan_witch", "Ведьма", "Witch", "fantasy", font = "lf:marckscript", ink = c(0xFFB9F6CA), shadow = "glow", shadowColor = c(0xCC6200EA),
+            hot = c(0xFFFFAB00), upper = false, motion = "wave", anim = "fade", words = 4),
+        TextStyle("fan_epic", "Эпос", "Epic saga", "fantasy", font = "lf:ruslandisplay", ink = c(0xFFFFF3E0), stroke = 0.07f, strokeColor = c(K), stroke2 = 0.06f,
+            stroke2Color = c(0xFFC9A227), hot = c(0xFFFFD54F), upper = false, motion = "stamp", anim = "zoom", words = 2)
     )
 
     private val byId: Map<String, TextStyle> by lazy { ALL.associateBy { it.id } }
@@ -301,6 +562,9 @@ object TextStyles {
             val surf = SchemeStyles.over(s.plateColor, 0xFF404040.toInt())
             if (SchemeStyles.contrast(s.ink, surf) < 4.5) out += "contrast ink/plate ${"%.1f".format(SchemeStyles.contrast(s.ink, surf))}"
         } else if (s.stroke <= 0f && s.shadow == "none") out += "bare text without an outline or a shadow"
+        if (s.hollow && s.stroke <= 0f) out += "hollow text without an outline"
+        if (s.stroke2 > 0f && s.stroke <= 0f) out += "outer outline without the inner one"
+        if (s.stroke + s.stroke2 > 0.4f) out += "outlines too thick"
         return out
     }
 }

@@ -359,6 +359,8 @@ dependencies {
     // Lumen Studio: Lottie for animated emoji in the videos
     implementation(libs.lottie)
     implementation(libs.jump3r)
+    implementation(libs.openbone.runtime)
+    implementation(libs.androidsvg)
     // Lumen: Android AppFunctions (on-device agents, Android 16+); KSP generates LumenAgentService + XML
     implementation(libs.androidx.appfunctions)
     ksp(libs.androidx.appfunctions.compiler)

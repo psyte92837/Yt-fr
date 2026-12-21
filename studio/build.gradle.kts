@@ -140,5 +140,7 @@ dependencies {
     implementation(libs.squareup.okhttp)
     implementation(libs.lottie)
     implementation(libs.jump3r)
+    implementation(libs.openbone.runtime)
+    implementation(libs.androidsvg)
     implementation(libs.mlkit.translate)
 }

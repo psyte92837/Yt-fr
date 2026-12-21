@@ -105,3 +105,8 @@ AudioEngine.kt
 AudioEditorActivity.kt
 AudioAmb.kt
 AudioMp3.kt
+StudioBones.kt
+StudioBonesRig.kt
+StudioBonesPack.kt
+StudioBonesPaint.kt
+StudioBonesActivity.kt

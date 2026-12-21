@@ -282,9 +282,11 @@ class StudioActivity : LumenBase() {
         const val TASKS_TAB = 8
         /** "🎧 Audio editor": its own screen — in both apps. */
         const val AUDIO_TAB = 9
+        /** "🦴 Bones": skeletal animation (OpenBone), its own screen — in both apps. */
+        const val BONES_TAB = 10
 
         /** Items of the panel by place: Lumen — the five tasks and the Mix; Lumen Studio — without Clips and Mix. */
-        private val tabIds get() = if (Flavor.STUDIO) listOf(0, 1, 2, 4, EDITOR_TAB, LAYER_TAB, TASKS_TAB, AUDIO_TAB) else (0..5).toList() + TASKS_TAB + AUDIO_TAB
+        private val tabIds get() = if (Flavor.STUDIO) listOf(0, 1, 2, 4, EDITOR_TAB, LAYER_TAB, TASKS_TAB, AUDIO_TAB, BONES_TAB) else (0..5).toList() + TASKS_TAB + AUDIO_TAB + BONES_TAB
 
         /**
          * The Studio panel: the five tasks and the Mix, in two rows of three so the names fit on a phone
@@ -293,13 +295,13 @@ class StudioActivity : LumenBase() {
         fun tabs(ctx: Context, selected: Int, onSelect: (Int) -> Unit): View {
             val all = listOf("📱 Shorts", t("🎬 Видео", "🎬 Video"), t("🎙 Озвучка", "🎙 Voice-over"),
                 t("🎞 Клипы", "🎞 Clips"), t("🎨 Анимация", "🎨 Animation"), t("🔀 Микс", "🔀 Mix"), t("✏️ Редактор", "✏️ Editor"), t("🎛 Слой ИИ", "🎛 AI layer"),
-                t("📋 Задачи", "📋 Tasks"), t("🎧 Аудиоредактор", "🎧 Audio editor"))
+                t("📋 Задачи", "📋 Tasks"), t("🎧 Аудиоредактор", "🎧 Audio editor"), t("🦴 Кости", "🦴 Bones"))
             val ids = tabIds
             val labels = ids.map { all[it] }
             val at = ids.indexOf(selected)
             return LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                // rows of three; the rest (Tasks, Audio editor) share the last row
+                // rows of three; the rest (Tasks, Audio editor, Bones) share the last row
                 for (r in 0..(labels.size - 1) / 3) {
                     val from = r * 3
                     val to = minOf(from + 3, labels.size)
@@ -317,6 +319,7 @@ class StudioActivity : LumenBase() {
                 LAYER_TAB -> WebLayerActivity.open(ctx, null, false)
                 TASKS_TAB -> BoardActivity.open(ctx)
                 AUDIO_TAB -> AudioEditorActivity.open(ctx)
+                BONES_TAB -> StudioBonesActivity.open(ctx)
                 else -> openTask(ctx, StudioTask.entries[i])
             }
         }
@@ -678,6 +681,7 @@ class StudioActivity : LumenBase() {
                 LAYER_TAB -> WebLayerActivity.open(this, null, false)
                 TASKS_TAB -> BoardActivity.open(this)
                 AUDIO_TAB -> AudioEditorActivity.open(this)
+                BONES_TAB -> StudioBonesActivity.open(this)
                 else -> switchTask(StudioTask.entries[i])
             }
         }, 0)
@@ -3537,24 +3541,6 @@ class StudioActivity : LumenBase() {
         stats = Studio.stats(take.ms, speech, w.size)
     }
 
-    /** Pieces of a scene saved by [storeScene]: "<key>_<k>.mp3" + "<key>_<k>.json" (words); null if incomplete. */
-    private fun cachedScene(dir: File, key: String): List<Pair<ByteArray, List<SWord>>>? {
-        val n = File(dir, "${key}_n").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: return null
-        return (0 until n).map { k ->
-            val mp3 = File(dir, "${key}_$k.mp3").takeIf { it.exists() }?.readBytes() ?: return null
-            val ws = File(dir, "${key}_$k.json").takeIf { it.exists() }?.readText()?.let { StudioTtsCache.parseWords(it) } ?: return null
-            mp3 to ws
-        }
-    }
-
-    private fun storeScene(dir: File, key: String, pieces: List<Pair<ByteArray, List<SWord>>>) = runCatching {
-        pieces.forEachIndexed { k, (mp3, ws) ->
-            File(dir, "${key}_$k.mp3").writeBytes(mp3)
-            File(dir, "${key}_$k.json").writeText(StudioTtsCache.wordsJson(ws))
-        }
-        File(dir, "${key}_n").writeText(pieces.size.toString())
-    }
-
     private fun analyseEdge(sc: SScript) {
         val voice = StudioPrefs.voice.takeIf { v -> voices.any { it.shortName == v } && v.startsWith(lang(), true) }
             ?: EdgeTts.pickVoice(voices, lang(), TtsPrefs.voiceFor(lang()))?.shortName ?: TtsPrefs.voice
@@ -3576,9 +3562,9 @@ class StudioActivity : LumenBase() {
             val so = if (ci >= 0) TtsOptions(castVoices[ci], StudioToon.rateOf(cast[ci], StudioPrefs.rate), StudioToon.pitchOf(cast[ci])) else o
             // a scene voiced in an earlier, interrupted attempt is taken from disk
             val key = StudioTtsCache.key(scene.say, so)
-            val cached = cachedScene(tmp, key)
+            val cached = StudioTtsCache.load(tmp, key)
             val pieces = cached ?: (EdgeTts.synthesizeWords(scene.say, so) { cancel } ?: throw java.util.concurrent.CancellationException())
-            if (cached == null) storeScene(tmp, key, pieces)
+            if (cached == null) StudioTtsCache.store(tmp, key, pieces)
             val out = pieces.mapIndexed { k, (mp3, ws) ->
                 val f = File(tmp, "dec_${key}_$k.mp3").apply { writeBytes(mp3) }
                 StudioAudio.decode(f).also { f.delete() } to ws

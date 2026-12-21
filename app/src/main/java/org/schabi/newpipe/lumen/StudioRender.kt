@@ -92,7 +92,9 @@ class StudioPlan(
     /** What the scenes show that would cover the video with a full-screen scheme ([StudioOverlay.FULLS]). */
     val fullMode: String = StudioOverlay.FULL,
     /** A built-in caption style ([TextStyles]) for the subtitles of every video style; null = the style's own subtitles. */
-    val captionStyle: TextStyle? = null
+    val captionStyle: TextStyle? = null,
+    /** "Bones" section: the skeleton animation that is the whole picture (null = the usual graphics). */
+    val bones: BonesShow? = null
 ) {
     val subs get() = layers.subs
     val graphics get() = layers.graphics
@@ -581,8 +583,11 @@ class StudioPainter(private val w: Int, private val h: Int, private val plan: St
         c.restore()
     }
 
+    private val bones = plan.bones?.let { BonesPainter(w, h, it, plan) }
+
     fun draw(c: Canvas, tMs: Long) {
         nowMs = tMs
+        if (bones != null) return bones.draw(c, tMs)
         val i = Studio.sceneAt(plan.times, tMs)
         if (plan.style == StudioStyle.VIDEO) {
             if (i >= 0) drawOnVideo(c, i, tMs)

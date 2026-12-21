@@ -1345,6 +1345,28 @@ val STUDIO_PROMPTS = linkedMapOf(
             "Верни строго JSON: {\"title\":\"...\",\"scenes\":[{\"who\":\"Имя\",\"mood\":\"surprise\",\"say\":\"текст реплики\",\"kind\":\"big\",\"title\":\"\"," +
             "\"items\":[{\"icon\":\"🔍\",\"label\":\"подпись\"}]}]}"
         ),
+    "studio_bones" to (
+        "Ты режиссёр коротких анимаций. На сцене один герой — маленький робот с лампочкой на антенне, он идёт по дороге через лес. " +
+            "Кости, шаги, губы, камеру и свет строит программа; ты пишешь только короткий план сцен.\n" +
+            "Тема: \"{topic}\". Длительность около {seconds} секунд: {scenes} сцен, всего примерно {words} слов озвучки. Язык текста: {lang}.\n" +
+            "Поля сцены (кроме say, пропускай то, что не нужно):\n" +
+            "say — реплика диктора, 1 предложение, до 14 слов, разговорно;\n" +
+            "mood — calm, happy, think, surprise, sad, explain;\n" +
+            "do — 0-2 действия по порядку: {\"act\":\"walk\",\"to\":60} (место на дороге 0-100, герой стоит на 10, за сцену проходит до 35), jump, wave, reach (тянется), look (смотрит вверх), dance;\n" +
+            "set — смена времени: night или dawn (рассвет, распускаются цветы); первой сцене укажи обязательно;\n" +
+            "cam — wide, mid, close;\n" +
+            "star — fall (рядом падает звезда) или light (звезда поднимается и зажигает лампочку; только после fall);\n" +
+            "show — карточка рядом с героем: {\"icon\":\"одно эмодзи\",\"text\":\"до 4 слов\"}, для главных мыслей и цифр.\n" +
+            "Первая сцена цепляет, последняя — вывод. Действия подходят к словам, соседние сцены не повторяют друг друга. Звезду бери, только если она служит истории. Факты должны быть верными.\n" +
+            "Верни строго JSON без пояснений: {\"title\":\"...\",\"scenes\":[{\"say\":\"...\",\"mood\":\"calm\",\"do\":[{\"act\":\"walk\",\"to\":40}],\"set\":\"night\",\"cam\":\"wide\"}]}"
+        ),
+    "studio_bones_scene" to (
+        "Ты режиссёр коротких анимаций с роботом. Ниже план ролика в JSON и просьба автора к сцене номер {n}. Перепиши только эту сцену. Язык текста: {lang}.\n" +
+            "Допустимо: mood calm|happy|think|surprise|sad|explain; do — до 2 действий {\"act\":\"walk\",\"to\":0-100}, jump, wave, reach, look, dance; set night|dawn; cam wide|mid|close; " +
+            "star fall|light; show {\"icon\":\"эмодзи\",\"text\":\"до 4 слов\"}. say — 1 предложение до 14 слов.\n" +
+            "Просьба: {ask}\n" +
+            "Верни строго JSON одной сцены: {\"scenes\":[{...}]}\n\nПлан:\n{plan}"
+        ),
     "studio_char" to (
         "Ты художник персонажей для познавательных мультфильмов Lumen Studio. Герой собирается из готовых деталей " +
             "(тело, уши, волосы, глаза, нос, хвост, аксессуары, цвета, пропорции), потом он говорит, моргает и жестикулирует.\n" +
@@ -1636,5 +1658,24 @@ object StudioTtsCache {
         (0 until a.length()).map { i -> a.getJSONArray(i).let { SWord(it.getString(0), it.getLong(1), it.getLong(2)) } }
     } catch (e: Exception) {
         null
+    }
+
+    /** Pieces of a scene saved by [store]: "<key>_<k>.mp3" + "<key>_<k>.json" (words); null if incomplete. */
+    fun load(dir: java.io.File, key: String): List<Pair<ByteArray, List<SWord>>>? {
+        val n = java.io.File(dir, "${key}_n").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: return null
+        return (0 until n).map { k ->
+            val mp3 = java.io.File(dir, "${key}_$k.mp3").takeIf { it.exists() }?.readBytes() ?: return null
+            val ws = java.io.File(dir, "${key}_$k.json").takeIf { it.exists() }?.readText()?.let { parseWords(it) } ?: return null
+            mp3 to ws
+        }
+    }
+
+    /** Keeps the voiced [pieces] of a scene in [dir]. */
+    fun store(dir: java.io.File, key: String, pieces: List<Pair<ByteArray, List<SWord>>>) = runCatching {
+        pieces.forEachIndexed { k, (mp3, ws) ->
+            java.io.File(dir, "${key}_$k.mp3").writeBytes(mp3)
+            java.io.File(dir, "${key}_$k.json").writeText(wordsJson(ws))
+        }
+        java.io.File(dir, "${key}_n").writeText(pieces.size.toString())
     }
 }

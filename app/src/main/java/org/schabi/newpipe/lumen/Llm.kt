@@ -203,7 +203,11 @@ object Llm {
         val file = out.fileUri
         try {
             val r = if (p == Provider.FREE) free(model, system, sent, json, file, maxTokens, lowMedia, image, imageMime, opts) { raw = it }
-            else busyAware(p, model) { m -> completeRaw(endpoint(p), m, system, sent, json, file, maxTokens, lowMedia, image, imageMime, opts) { raw = it } }
+            else busyAware(p, model) { m ->
+                if (p == Provider.GEMINI) GeminiPool.run(p.apiKey) { k ->
+                    completeRaw(endpoint(p).copy(key = k), m, system, sent, json, file, maxTokens, lowMedia, image, imageMime, opts) { raw = it }
+                } else completeRaw(endpoint(p), m, system, sent, json, file, maxTokens, lowMedia, image, imageMime, opts) { raw = it }
+            }
             AiJournal.record(pid, task, p.name, r.model, system, sent, r.text, raw ?: "", r.inTokens, r.outTokens,
                 if (r.truncated) "truncated" else "ok", null, System.currentTimeMillis() - started, file, r.thoughtTokens, r.cachedTokens)
             // stopped while waiting for the answer: the answer stays in the journal, the task ends here
@@ -425,7 +429,8 @@ object Llm {
         var last: Exception? = null
         for ((i, m) in chain.withIndex()) {
             try {
-                return speechOne(e, m, text, voice, style, task, pid, started).also { if (chain.size > 1) speechOk = m }
+                return GeminiPool.run(key) { k -> speechOne(e.copy(key = k), m, text, voice, style, task, pid, started) }
+                    .also { if (chain.size > 1) speechOk = m }
             } catch (x: LlmException) {
                 last = x
                 if (i == chain.lastIndex || !GeminiVoice.tryNext(x.code, x.raw.ifBlank { x.message.orEmpty() })) throw x
@@ -434,6 +439,10 @@ object Llm {
         }
         throw last ?: LlmException("Gemini returned no audio")
     }
+
+    /** Checks one Gemini key by listing models (nothing of the user's goes out): the number of models. */
+    fun geminiKeyTest(key: String): Int =
+        LlmParse.models(http("${Provider.GEMINI.baseUrl}/models", "GET", authHeaders(LlmEndpoint(ApiKind.GEMINI, Provider.GEMINI.baseUrl, key)), null), true).size
 
     /** Voice model that answered last ("Auto" starts with it). */
     @Volatile private var speechOk: String? = null
@@ -645,4 +654,74 @@ object Prompts {
     }
 
     const val SYSTEM = "You are a precise research analyst. Use only the provided data. Never invent facts."
+}
+
+/**
+ * The Gemini keys a call may use: the provider's key, then the extra ones; on a limit or a rejected key the next one
+ * ([GeminiKeys]). Extra keys live in [KeyVault] like the main one; resting times are kept by key hash only.
+ */
+object GeminiPool {
+    private const val MORE = "GEMINI_MORE"
+    private const val REST = "gemini_key_rest"
+    @Volatile private var lastGood: String? = null
+    private val lock = Any()
+
+    fun extra(): List<String> = KeyVault.get(MORE)?.let { GeminiKeys.parse(it) }.orEmpty()
+
+    fun setExtra(keys: List<String>) = KeyVault.put(MORE, keys.distinct().take(GeminiKeys.MAX).joinToString("\n"))
+
+    /** Main key first (the Gemini provider's, or the one given), then the extra ones. */
+    fun all(primary: String? = Provider.GEMINI.apiKey): List<String> =
+        (listOfNotNull(primary?.takeIf { it.isNotBlank() }) + extra()).distinct()
+
+    fun resting(now: Long = System.currentTimeMillis()): Map<String, Long> = GeminiKeys.parseRest(Lumen.prefs.getString(REST, null), now)
+
+    private fun setRest(id: String, until: Long?) = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        val m = resting(now).toMutableMap()
+        if (until == null) m.remove(id) else m[id] = until
+        Lumen.prefs.edit().putString(REST, GeminiKeys.restText(m, now)).apply()
+    }
+
+    fun clearRest() = Lumen.prefs.edit().remove(REST).apply()
+
+    fun <T> run(primary: String?, call: (String) -> T): T {
+        val keys = all(primary)
+        if (keys.size < 2 || !Settings.geminiRotate) return call(keys.firstOrNull() ?: primary.orEmpty())
+        val byId = keys.associateBy { GeminiKeys.id(it) }
+        val rest = resting()
+        val order = GeminiKeys.order(byId.keys.toList(), rest, System.currentTimeMillis(), lastGood)
+        var first: LlmException? = null
+        for (id in order) {
+            BgTasks.checkpoint()
+            try {
+                return call(byId.getValue(id)).also {
+                    lastGood = id
+                    if (rest.containsKey(id)) setRest(id, null)
+                }
+            } catch (e: LlmException) {
+                val why = GeminiKeys.why(e.code, e.raw.ifBlank { e.message.orEmpty() }) ?: throw e
+                setRest(id, GeminiKeys.until(why, System.currentTimeMillis()))
+                L.w("llm", "gemini key ${keys.indexOf(byId[id]) + 1}/${keys.size} → $why (${e.code}), next key")
+                if (first == null) first = e
+            }
+        }
+        val e = first ?: LlmException("?")
+        throw LlmException(t("Все ключи Gemini (", "All Gemini keys (") + keys.size + t(") на лимите или не приняты. ", ") are at a limit or rejected. ") +
+            e.message.orEmpty(), e.raw, e.code)
+    }
+
+    /** One line per key for the settings: mask and state. */
+    fun status(primary: String? = Provider.GEMINI.apiKey): List<Pair<String, String>> {
+        val now = System.currentTimeMillis()
+        val rest = resting(now)
+        val fmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
+        return all(primary).map { k ->
+            val until = rest[GeminiKeys.id(k)]
+            k to when {
+                until == null -> if (GeminiKeys.id(k) == lastGood) t("✓ отвечал последним", "✓ answered last") else t("готов", "ready")
+                else -> t("отдыхает до ", "resting until ") + fmt.format(java.util.Date(until))
+            }
+        }
+    }
 }

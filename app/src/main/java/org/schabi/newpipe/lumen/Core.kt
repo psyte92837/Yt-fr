@@ -106,6 +106,11 @@ object Settings {
         set(v) = p.edit().putBoolean("report_ch_links", v).apply()
 
     /** On-device AI agents (Gemini via Android AppFunctions, Android 16+) may read projects. */
+    /** Several Gemini keys: switch to the next one on a limit or a rejected key ([GeminiPool]). */
+    var geminiRotate: Boolean
+        get() = p.getBoolean("gemini_rotate", true)
+        set(v) = p.edit().putBoolean("gemini_rotate", v).apply()
+
     var agentAccess: Boolean
         get() = p.getBoolean("agent_access", true)
         set(v) = p.edit().putBoolean("agent_access", v).apply()

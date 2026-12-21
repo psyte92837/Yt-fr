@@ -123,6 +123,8 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
                 ), 0)
                 if (p == Provider.FREE) muted(t("Ключей: ", "Keys: ") + FreeAiStore.usable().size + t(" · модель выбирается сама, при лимите — следующая", " · the model is picked per call, the next one on a limit"))
                 else muted(p.baseUrl)
+                if (p == Provider.GEMINI && GeminiPool.extra().isNotEmpty()) muted(t("Ключей: ", "Keys: ") + GeminiPool.all().size +
+                    (if (Settings.geminiRotate) t(" · при лимите или ошибке — следующий", " · the next one on a limit or an error") else t(" · переключение выкл", " · switching off")))
                 if (configured && p != Provider.FREE) muted(p.fastModel + " / " + p.smartModel)
             }
             card.setOnClickListener {
@@ -234,6 +236,13 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
         } else {
             null
         }
+        if (p == Provider.GEMINI) {
+            c.button("🔑 " + t("Ещё ключи Gemini и автопереключение (", "More Gemini keys and auto-switch (") + GeminiPool.extra().size + ")",
+                style = BtnStyle.OUTLINED) {
+                key?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { KeyVault.put(p.name, it) }
+                geminiKeys()
+            }
+        }
         c.muted("Base URL")
         val base = c.edit("https://…", p.baseUrl)
         if (p == Provider.OLLAMA) c.muted(t("Адрес компьютера в локальной сети, где запущен Ollama/LM Studio (OLLAMA_HOST=0.0.0.0).", "LAN address of the computer running Ollama/LM Studio (OLLAMA_HOST=0.0.0.0)."))
@@ -285,6 +294,73 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
             .setNegativeButton(t("Отмена", "Cancel"), null)
             .create()
         dlg.show()
+    }}
+
+    /** Extra Gemini keys: a call moves to the next key on a limit, a used-up daily quota or a rejected key. */
+    private fun geminiKeys() { with(a) {
+        bottomSheet(t("Ключи Gemini", "Gemini keys")) { close ->
+            fun reopen() { close(); geminiKeys() }
+            muted(t("Добавьте ключи с других аккаунтов Google (aistudio.google.com → Get API key). Если ключ упрётся в лимит в минуту, в дневную квоту " +
+                "или не будет принят, запрос сразу уйдёт со следующим ключом, а этот отдохнёт: минуту, до сброса квоты (полночь по Калифорнии) или 6 часов. " +
+                "Ключи шифруются на устройстве и не попадают в экспорт.",
+                "Add keys from other Google accounts (aistudio.google.com → Get API key). When a key hits the per-minute limit, the daily quota " +
+                    "or is rejected, the request goes straight on with the next key, and that one rests: a minute, until the quota resets (midnight California time) or 6 hours. " +
+                    "Keys are encrypted on the device and never exported."))
+            check(t("Автопереключение между ключами при ошибках и лимитах", "Switch between keys on errors and limits"), Settings.geminiRotate) {
+                Settings.geminiRotate = it
+                rerender()
+            }
+            val st = GeminiPool.status()
+            val main = Provider.GEMINI.apiKey?.takeIf { it.isNotBlank() }
+            if (st.isEmpty()) muted(t("Ключей пока нет.", "No keys yet."))
+            st.forEachIndexed { i, (k, state) ->
+                val label = (if (k == main) t("Основной · ", "Main · ") else "${i + 1}. ") + GeminiKeys.mask(k)
+                card {
+                    add(rowOf(ctx, text(ctx, label, Type.BODY, bold = true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) },
+                        text(ctx, state, 12f, color = if (state.startsWith("✓")) Palette.ACCENT else Palette.MUTED)), 0)
+                    if (k != main) button("✕ " + t("Убрать", "Remove"), style = BtnStyle.TEXT) {
+                        val before = GeminiPool.extra()
+                        GeminiPool.setExtra(before - k)
+                        reopen()
+                        snack(t("Ключ убран", "Key removed"), t("Отменить", "Undo")) { GeminiPool.setExtra(before); rerender() }
+                    }
+                }
+            }
+            val field = edit(t("Новые ключи — по одному в строке", "New keys — one per line"), multiline = true)
+            fun addKeys(text: String) {
+                val got = GeminiKeys.parse(text).filter { it !in GeminiPool.all() }
+                if (got.isEmpty()) return toast(t("Ключей не найдено (или уже добавлены)", "No new keys found"))
+                GeminiPool.setExtra(GeminiPool.extra() + got)
+                toast(t("Добавлено: ", "Added: ") + got.size)
+                rerender()
+                reopen()
+            }
+            button("＋ " + t("Добавить", "Add"), primary = true) { addKeys(field.text.toString()) }
+            button("📋 " + t("Добавить из буфера", "Add from clipboard"), style = BtnStyle.TONAL) {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                addKeys(cm?.primaryClip?.getItemAt(0)?.coerceToText(this@with)?.toString().orEmpty())
+            }
+            if (st.size > 1 || st.isNotEmpty()) button("🔎 " + t("Проверить все ключи", "Check all keys"), style = BtnStyle.OUTLINED) {
+                toast(t("Проверяю…", "Checking…"))
+                val keys = st.map { it.first }
+                Lumen.async({
+                    keys.mapIndexed { i, k ->
+                        "${i + 1}. " + GeminiKeys.mask(k) + " — " + try {
+                            t("✓ работает, моделей ", "✓ works, models ") + Llm.geminiKeyTest(k)
+                        } catch (e: Exception) {
+                            "✗ " + (e.message ?: e.javaClass.simpleName).take(160)
+                        }
+                    }.joinToString("\n")
+                }, { err(it) }) { report ->
+                    AlertDialog.Builder(this@with).setTitle(t("Ключи Gemini", "Gemini keys")).setMessage(report)
+                        .setPositiveButton("OK", null).show()
+                }
+            }
+            if (GeminiPool.resting().isNotEmpty()) button(t("Снять отдых со всех ключей", "Clear resting of all keys"), style = BtnStyle.TEXT) {
+                GeminiPool.clearRest()
+                reopen()
+            }
+        }
     }}
 
     /** A readable name of a prompt without its own label: its group by the key prefix and the key. */

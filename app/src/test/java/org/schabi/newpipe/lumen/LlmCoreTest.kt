@@ -222,4 +222,37 @@ class LlmCoreTest {
         assertNull(LlmErrors.fatal(400, "Invalid JSON payload: unknown field responseSchema"))
         assertNull(LlmErrors.fatal(503, "overloaded"))
     }
+
+    @Test
+    fun geminiKeysSwitchOnLimitsAndRejectedKeys() {
+        val a = "AIzaSyA" + "a".repeat(32)
+        val b = "AIzaSyB" + "b".repeat(32)
+        assertEquals(listOf(a, b), GeminiKeys.parse("$a\n x-goog-api-key: $b , $a\nshort"))
+        assertEquals(GeminiKeys.Why.RATE, GeminiKeys.why(429, "Resource has been exhausted (e.g. check quota)."))
+        assertEquals(GeminiKeys.Why.DAILY, GeminiKeys.why(429, "Quota exceeded for metric GenerateRequestsPerDayPerProjectPerModel-FreeTier"))
+        assertEquals(GeminiKeys.Why.KEY, GeminiKeys.why(400, "API key not valid. Please pass a valid API key. API_KEY_INVALID"))
+        assertEquals(GeminiKeys.Why.KEY, GeminiKeys.why(403, "Your API key was reported as leaked."))
+        assertNull(GeminiKeys.why(400, "User location is not supported for the API use."))
+        assertNull(GeminiKeys.why(503, "The model is overloaded."))
+        assertNull(GeminiKeys.why(400, "Invalid JSON payload"))
+
+        val now = 1_766_300_000_000L // 2025-12-21 06:53 UTC = 22:53 Pacific of the 20th
+        assertEquals(now + GeminiKeys.RATE_MS, GeminiKeys.until(GeminiKeys.Why.RATE, now))
+        val daily = GeminiKeys.until(GeminiKeys.Why.DAILY, now)
+        assertTrue(daily > now && daily - now <= 24 * 3_600_000L)
+        assertEquals(0L, (daily / 1000 - 8 * 3600) % 86_400) // midnight in winter Pacific time (UTC−8)
+
+        val ids = listOf("k1", "k2", "k3")
+        assertEquals(ids, GeminiKeys.order(ids, emptyMap(), now, null))
+        assertEquals(listOf("k2", "k1", "k3"), GeminiKeys.order(ids, emptyMap(), now, "k2"))
+        assertEquals(listOf("k3", "k2", "k1"), GeminiKeys.order(ids, mapOf("k1" to now + 900, "k2" to now + 100), now, "k1"))
+        assertEquals(listOf("k1", "k2", "k3"), GeminiKeys.order(ids, mapOf("k1" to now - 1), now, null))
+
+        val rest = mapOf("k1" to now + 5, "k2" to now - 5)
+        assertEquals(mapOf("k1" to now + 5), GeminiKeys.parseRest(GeminiKeys.restText(rest, now), now))
+        assertEquals(emptyMap<String, Long>(), GeminiKeys.parseRest("junk,:5,x:y", now))
+        assertEquals(10, GeminiKeys.id(a).length)
+        assertTrue(GeminiKeys.id(a) != GeminiKeys.id(b))
+        assertEquals("AIza…aaaa", GeminiKeys.mask(a))
+    }
 }

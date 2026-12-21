@@ -487,3 +487,67 @@ object VocCore {
         m.groupValues[1] + "«" + text + "» ♥" + src.likes + " (" + ids.joinToString(", ") + ")"
     }
 }
+
+/**
+ * Several Gemini keys (Settings → AI → Google Gemini → more keys): on a per-minute limit, a daily quota or a rejected
+ * key the call goes to the next key; that key rests ([until]). The key that answered last is tried first next time.
+ * Keys are known here only by a short [id] (a hash), so resting times can be stored without the keys themselves.
+ */
+object GeminiKeys {
+    enum class Why { RATE, DAILY, KEY }
+
+    const val MAX = 20
+    const val RATE_MS = 60_000L
+    const val KEY_MS = 6 * 3_600_000L
+
+    /** Keys pasted one per line (or separated by spaces, commas), cleaned like a key field, without repeats. */
+    fun parse(text: String): List<String> =
+        text.split(Regex("[\\s,;]+")).map { KeyText.clean(it) }.filter { it.length >= 20 }.distinct().take(MAX)
+
+    /** Why another key may help; null = the same for every key (region, bad request, server) — no switching. */
+    fun why(code: Int, raw: String): Why? {
+        val m = raw.lowercase()
+        return when (LlmErrors.fatal(code, raw)) {
+            LlmErrors.Kind.REGION -> null
+            LlmErrors.Kind.KEY -> Why.KEY
+            LlmErrors.Kind.DAILY -> Why.DAILY
+            null -> when {
+                code == 403 && Regex("permission|leaked|suspended|api key|consumer|billing").containsMatchIn(m) -> Why.KEY
+                code == 400 && (m.contains("api key expired") || m.contains("api_key")) -> Why.KEY
+                code == 429 -> Why.RATE
+                else -> null
+            }
+        }
+    }
+
+    /** Until when a key rests: a minute, until the daily quota resets (midnight Pacific time), or 6 hours for a rejected key. */
+    fun until(why: Why, now: Long): Long = when (why) {
+        Why.RATE -> now + RATE_MS
+        Why.KEY -> now + KEY_MS
+        Why.DAILY -> {
+            val zone = java.time.ZoneId.of("America/Los_Angeles")
+            java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        }
+    }
+
+    /** Order of keys: ready ones first (the last good one leading, then as listed), resting ones last, the soonest free first. */
+    fun order(ids: List<String>, restingUntil: Map<String, Long>, now: Long, lastGood: String?): List<String> {
+        val (rest, ready) = ids.distinct().partition { (restingUntil[it] ?: 0L) > now }
+        val lead = ready.sortedBy { if (it == lastGood) 0 else 1 }
+        return lead + rest.sortedBy { restingUntil[it] ?: 0L }
+    }
+
+    fun id(key: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).take(5).joinToString("") { "%02x".format(it) }
+
+    /** The key as shown in settings: its first and last characters. */
+    fun mask(key: String): String = if (key.length <= 10) "••••" else key.take(4) + "…" + key.takeLast(4)
+
+    /** Resting times as stored in prefs: "id:until,id:until", expired ones dropped. */
+    fun restText(m: Map<String, Long>, now: Long): String = m.filter { it.value > now }.entries.joinToString(",") { it.key + ":" + it.value }
+
+    fun parseRest(s: String?, now: Long): Map<String, Long> = s.orEmpty().split(',').mapNotNull { p ->
+        val i = p.indexOf(':')
+        if (i <= 0) null else p.substring(i + 1).toLongOrNull()?.takeIf { it > now }?.let { p.substring(0, i) to it }
+    }.toMap()
+}

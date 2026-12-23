@@ -276,6 +276,9 @@ class RemakeActivity : LumenBase() {
         check(t("🎙 Озвучка", "🎙 Voice-over"), o.voice) { set(o.copy(voice = it)) }
         if (full) spinner(t("Голос", "Voice"), GeminiVoice.VOICES.map { it.name to voiceLabel(it) }, o.voiceName) { set(o.copy(voiceName = it)) }
         if (full) check(t("✍ Вычитка текста вторым запросом", "✍ Proofread the text with a second request"), o.proof) { set(o.copy(proof = it)) }
+        if (o.voice || full) spinner(t("Ускорять озвучку, чтобы фраза уложилась в свой кадр", "Speed the voice up so a line fits its shot"), tempoChoices(), o.maxTempo.toString()) {
+            set(o.copy(maxTempo = it.toDoubleOrNull() ?: Remake.TEMPO))
+        }
         val lvl = add(text(ctx, "", 14f, bold = true), 12)
         fun show(v: Int) { lvl.text = t("Звук и музыка оригинала: ", "Original sound and music: ") + if (v == 0) t("выключены", "off") else "$v%" }
         show(o.original)
@@ -421,6 +424,15 @@ class RemakeActivity : LumenBase() {
         fill()
     }
 
+    private fun tempoChoices() = Remake.TEMPOS.map { k ->
+        k.toString() to when (k) {
+            1.0 -> t("Не ускорять никогда (обычная скорость)", "Never (normal speed)")
+            Remake.TEMPO -> t("Чуть-чуть, до 1.1× (по умолчанию)", "A little, up to 1.1× (default)")
+            1.25 -> t("До 1.25×", "Up to 1.25×")
+            else -> t("Сколько нужно, до 2× (как в прошлых сборках)", "As much as needed, up to 2× (as in earlier builds)")
+        }
+    }
+
     /** The author's own templates ("⭐ Mine"). */
     private var myTemplates: List<RTemplate>
         get() = RemakeTemplates.mineFrom(Lumen.prefs.getString("remake_my_templates", "[]"))
@@ -435,7 +447,16 @@ class RemakeActivity : LumenBase() {
         own.addTextChangedListener(changed { s -> val m = s.trim(); if (m.startsWith("gemini-")) { opt = opt.copy(model = m); RemakePrefs.opt = opt } })
         muted(t("По умолчанию 3.5 Flash: на проверке точнее всех попала в склейки и связно написала по-татарски. Если модель перегружена, ответит запасная.",
             "3.5 Flash by default: in our check it hit the cuts best and wrote coherent Tatar. When it is overloaded a spare model answers."))
+        h2(t("🎯 Синхрон с картинкой", "🎯 Sync with the picture"))
         check(t("Привязывать реплики к кадрам (точнее совпадают с видео)", "Put the lines on their shots (closer to the picture)"), opt.byShot) { opt = opt.copy(byShot = it); RemakePrefs.opt = opt }
+        check(t("…и в «Своём контенте» (по промпту и готовый текст)", "…in \"own content\" too (by prompt and ready text)"), opt.byShotOwn) { opt = opt.copy(byShotOwn = it); RemakePrefs.opt = opt }
+        muted(t("Обычно выключено: в своём контенте текст не про видео, и привязка к коротким кадрам заставляет ускорять голос.",
+            "Off by default: own content is not about the video, and short shots would make the voice faster."))
+        spinner(t("Ускорять озвучку, чтобы фраза уложилась в свой кадр", "Speed the voice up so a line fits its shot"), tempoChoices(), opt.maxTempo.toString()) {
+            opt = opt.copy(maxTempo = it.toDoubleOrNull() ?: Remake.TEMPO); RemakePrefs.opt = opt
+        }
+        muted(t("«Не ускорять никогда» — голос всегда обычной скорости: если фраза не успевает, следующая сдвигается позже. Это же можно менять в «⬛ Быстрый редактор» у готового ролика — без нового запроса к Gemini.",
+            "\"Never\" — the voice keeps its normal speed: a line that does not fit pushes the next one later. Also in \"⬛ Quick editor\" of a made video — no new request to Gemini."))
         muted(t("Gemini называет кадр каждой реплики, а Lumen ставит её на начало этого кадра — вместо секунд, которые модель часто ставит наугад. Выключите, чтобы брать время из ответа Gemini как есть.",
             "Gemini names the shot of every line and Lumen puts it on the start of that shot — instead of the seconds a model often guesses. Turn off to take Gemini's times as they are."))
         h2(t("✍ Вычитка", "✍ Proofreading"))
@@ -784,7 +805,7 @@ class RemakeActivity : LumenBase() {
                 url = i.url
                 // the settings of the section (proofreading, shots) stay as they are now, not as they were then
                 val now = RemakePrefs.opt
-                opt = i.opt.copy(clip = if (RemakePrefs.hasClip) i.opt.clip else "", proof = now.proof, proofSec = now.proofSec, byShot = now.byShot, shiftMs = 0)
+                opt = i.opt.copy(clip = if (RemakePrefs.hasClip) i.opt.clip else "", proof = now.proof, proofSec = now.proofSec, byShot = now.byShot, byShotOwn = now.byShotOwn, maxTempo = now.maxTempo, shiftMs = 0)
                 RemakePrefs.opt = opt
                 prompt = i.prompt
                 shown = ""

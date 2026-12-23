@@ -83,6 +83,38 @@ class RemakeSyncTest {
     }
 
     @Test
+    fun theReadingSpeedHasALimitThatCanBeOff() {
+        // two lines 0.5 s apart, each 2 s of speech
+        val lines = listOf(RLine(0, 500, "раз"), RLine(500, 3_000, "два"))
+        val lens = listOf(2_000L, 2_000L)
+        // never faster: normal speed, the second line moves later
+        val off = Remake.place(lines, lens, 10_000, 1.0)
+        assertTrue(off.all { it.tempo == 1.0 })
+        assertTrue(off[1].startMs >= off[0].startMs + 2_000)
+        // the default barely speeds up
+        assertTrue(Remake.place(lines, lens, 10_000, Remake.TEMPO).all { it.tempo <= Remake.TEMPO + 1e-9 })
+        // as in earlier builds: up to 2×
+        assertTrue(Remake.place(lines, lens, 10_000, 2.0).maxOf { it.tempo } > 1.1)
+        // too long even at normal speed: one after another from the start
+        val long = Remake.place(lines, listOf(6_000L, 6_000L), 8_000, 1.0)
+        assertEquals(0L, long[0].startMs)
+        assertTrue(long.all { it.tempo == 1.0 })
+    }
+
+    @Test
+    fun ownContentIsNotPutOnShotsUnlessAsked() {
+        assertTrue(ROptions(mode = Remake.BY_VIDEO).shots)
+        assertFalse(ROptions(mode = Remake.BY_TOPIC).shots)
+        assertTrue(ROptions(mode = Remake.BY_TOPIC, byShotOwn = true).shots)
+        assertFalse(ROptions(mode = Remake.BY_VIDEO, byShot = false, byShotOwn = true).shots)
+        val back = Remake.itemFrom(Remake.itemJson(RItem("r", "u", 0, "p", ROptions(maxTempo = 1.0, byShotOwn = true))))!!
+        assertEquals(1.0, back.opt.maxTempo, 0.0)
+        assertTrue(back.opt.byShotOwn)
+        // a video of an older version keeps the speed it was made with
+        assertEquals(2.0, Remake.itemFrom(JSONObject(Remake.itemJson(back).toString()).apply { remove("maxTempo") })!!.opt.maxTempo, 0.0)
+    }
+
+    @Test
     fun theAuthorKeepsOwnTemplates() {
         val a = RemakeTemplates.addMine(emptyList(), "Мой обзор", "Расскажи про [товар] весело", "m1")
         val b = RemakeTemplates.addMine(a, "", "Коротко и смешно", "m2")

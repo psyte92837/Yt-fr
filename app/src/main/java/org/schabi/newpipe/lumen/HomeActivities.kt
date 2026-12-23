@@ -266,13 +266,15 @@ class LumenActivity : LumenBase() {
             footer = bottomNav(this, listOf(
                 Ic.HOME to t("Проекты", "Projects"), Ic.WEB to t("Браузер", "Browser"),
                 Ic.SPEAKER to t("Озвучка", "Read aloud"), Ic.MOVIE to t("Студия", "Studio"),
+                Ic.CLIP to t("Ролики", "Clips"),
                 Ic.SETTINGS to t("Настройки", "Settings")
             ), 0) {
                 when (it) {
                     1 -> BrowserActivity.open(this)
                     2 -> TtsActivity.open(this)
                     3 -> StudioActivity.open(this)
-                    4 -> startActivity(Intent(this, SettingsActivity::class.java))
+                    4 -> RemakeActivity.open(this)
+                    5 -> startActivity(Intent(this, SettingsActivity::class.java))
                     else -> Unit
                 }
             }
@@ -359,7 +361,6 @@ class LumenActivity : LumenBase() {
         val trashed = runCatching { Store.trashed().size }.getOrDefault(0)
         if (trashed > 0) items.add(t("🗑 Корзина ($trashed)", "🗑 Trash ($trashed)") to { trashSheet() })
         items.add(t("🔍 Поиск по приложению", "🔍 Search the app") to { SearchActivity.open(this) })
-        items.add(t("🎬 Ролик на основе видео", "🎬 Video from a video") to { RemakeActivity.open(this) })
         items.add(t("✂ Откусить видео или аудио", "✂ Bite a video or audio") to { BiteActivity.open(this) })
         items.add(t("Восстановить из резервной копии…", "Restore from a backup…") to {
             @Suppress("DEPRECATION")

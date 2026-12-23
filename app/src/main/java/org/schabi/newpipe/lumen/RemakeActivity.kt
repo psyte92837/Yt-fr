@@ -55,6 +55,8 @@ class RemakeActivity : LumenBase() {
 
     /** The video of the history being looked at, "" = the main screen. */
     private var shown = ""
+    /** Tab of the section: 0 — a new video, 1 — the ones made before. */
+    private var tab = 0
     /** Areas being edited (quick editor), null = closed. */
     private var areas: MutableList<RArea>? = null
     private var picked = -1
@@ -90,6 +92,7 @@ class RemakeActivity : LumenBase() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         url = savedInstanceState?.getString("url").orEmpty()
+        tab = savedInstanceState?.getInt("tab") ?: 0
         opt = RemakePrefs.opt
         hadTasks = BgTasks.running().count { it.key.startsWith(RemakeJob.PREFIX) }
         BgTasks.watchers += watcher
@@ -100,6 +103,7 @@ class RemakeActivity : LumenBase() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("url", url)
+        outState.putInt("tab", tab)
     }
 
     override fun onPause() {
@@ -116,7 +120,7 @@ class RemakeActivity : LumenBase() {
     }
 
     private fun take(i: Intent) {
-        i.getStringExtra("url")?.let { YtLink.extractUrl(it) ?: it }?.takeIf { it.isNotBlank() }?.let { url = it; shown = ""; areas = null }
+        i.getStringExtra("url")?.let { YtLink.extractUrl(it) ?: it }?.takeIf { it.isNotBlank() }?.let { url = it; shown = ""; areas = null; tab = 0 }
         i.getStringExtra("item")?.let { shown = it; areas = null }
     }
 
@@ -152,6 +156,13 @@ class RemakeActivity : LumenBase() {
 
     private fun main() {
         val c = Col(this)
+        val made = RemakeJob.list().size
+        c.add(segBar(this, listOf(t("＋ Новый ролик", "＋ New video"), t("Мои ролики", "My videos") + if (made > 0) " · $made" else ""), tab) { keepTyped { tab = it; render() } }, 0)
+        if (tab == 1) history(c) else form(c)
+        page(t("🎬 Ролики", "🎬 Clips"), c.root, actions = listOf("⚙" to { settings() }), keepScroll = true)
+    }
+
+    private fun form(c: Col) {
         c.muted(t("Gemini смотрит ролик по ссылке и пишет реплики по смыслу каждого кадра с таймкодами. Lumen озвучивает их, ставит субтитры и собирает новый ролик.",
             "Gemini watches the video by its link and writes lines by the meaning of every shot with timecodes. Lumen voices them, puts the subtitles and builds a new video."))
         c.card {
@@ -193,8 +204,6 @@ class RemakeActivity : LumenBase() {
             options(opt, full = true) { opt = it; RemakePrefs.opt = it }
         }
         c.button(t("🎬 Создать ролик", "🎬 Create the video"), primary = true) { start() }
-        history(c)
-        page(t("🎬 Ролик на основе видео", "🎬 Video from a video"), c.root, actions = listOf("⚙" to { settings() }), keepScroll = true)
     }
 
     private fun changed(f: (String) -> Unit) = object : TextWatcher {
@@ -288,6 +297,7 @@ class RemakeActivity : LumenBase() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             runCatching { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1) }
         }
+        tab = 1 // Back from the new video leads to the list
         shown = RemakeJob.create(this, link, text, opt, ::ended).id
         render()
     }
@@ -421,8 +431,11 @@ class RemakeActivity : LumenBase() {
 
     private fun history(c: Col) {
         val l = RemakeJob.list()
-        if (l.isEmpty()) return
-        c.h2(t("История", "History") + " · ${l.size}")
+        if (l.isEmpty()) {
+            c.empty(t("Пока нет роликов", "No videos yet"), t("Здесь появятся готовые ролики со своим промптом, репликами и данными.", "Finished videos appear here with their prompt, lines and details."),
+                t("Создать ролик", "Create a video")) { tab = 0; render() }
+            return
+        }
         val day = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
         for (i in l) c.card {
             val tv = text(ctx, stateLabel(i), 13f, color = Palette.MUTED)
@@ -493,6 +506,7 @@ class RemakeActivity : LumenBase() {
                 RemakePrefs.opt = opt
                 prompt = i.prompt
                 shown = ""
+                tab = 0
                 render()
             },
             btn(this, t("🗑 Удалить", "🗑 Delete"), style = BtnStyle.TEXT) {

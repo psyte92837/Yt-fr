@@ -96,8 +96,8 @@ object Help {
                 t("Каждый ответ AI сохраняется в журнале «Ответы AI».", "Every AI answer is kept in the \"AI answers\" journal.")
             )),
         HelpTopic("home", t("Главный экран", "Home"),
-            t("Список проектов-тем и переход к основным разделам через нижнюю панель: Проекты, Браузер, Озвучка, Студия, Настройки.",
-                "The list of topic projects and the main sections in the bottom bar: Projects, Browser, Read aloud, Studio, Settings."),
+            t("Список проектов-тем и переход к основным разделам через нижнюю панель: Проекты, Браузер, Озвучка, Студия, Ролики, Настройки.",
+                "The list of topic projects and the main sections in the bottom bar: Projects, Browser, Read aloud, Studio, Clips, Settings."),
             listOf(
                 t("«＋ Новый проект» — создать тему.", "\"＋ New project\" creates a topic."),
                 t("Нажмите на проект, чтобы открыть его; ⋮ на карточке — переименовать, дублировать, архив, закрепить, удалить.", "Tap a project to open it; ⋮ on the card renames, duplicates, archives, pins or deletes."),
@@ -458,16 +458,16 @@ object Help {
             t("Новый ролик на картинке чужого видео: Gemini смотрит его по ссылке, пишет реплики по смыслу кадров с таймкодами и переводом, Lumen озвучивает их, ставит субтитры и собирает файл.",
                 "A new video on the picture of another one: Gemini watches it by the link and writes lines by the meaning of the shots with timecodes and a translation; Lumen voices them, puts the subtitles and builds the file."),
             listOf(
-                t("Вход: YouTube → «Поделиться» → «Создать ролик на этой основе», или «Поделиться → Lumen» → «🎬 Создать ролик на этой основе», или меню ⋮ на главной.",
-                    "Entry: YouTube → \"Share\" → \"Create a video from this one\", or \"Share → Lumen\" → \"🎬 Create a video from this one\", or the ⋮ menu on Home."),
+                t("Вход: раздел «Ролики» в нижней панели главной, YouTube → «Поделиться» → «Создать ролик на этой основе», или «Поделиться → Lumen» → «🎬 Создать ролик на этой основе».",
+                    "Entry: \"Clips\" in the bottom bar of Home, YouTube → \"Share\" → \"Create a video from this one\", or \"Share → Lumen\" → \"🎬 Create a video from this one\"."),
                 t("Выберите вариант. «🎞 По смыслу видео» — текст рождается из самого видео. «✍ Свой контент» — ваш готовый текст слово в слово (Gemini только раскладывает фразы по подходящим кадрам) или текст на вашу тему по промпту, а видео служит картинкой.",
                     "Choose the variant. \"🎞 By the video\" — the text comes from the video itself. \"✍ My content\" — your ready text word for word (Gemini only lays the phrases over fitting shots) or a text on your topic by a prompt, with the video as the picture."),
                 t("Напишите, что сделать, или откройте «📚 100 готовых промптов»: реклама, сторис, новости, шутки, обучение… То, что в [скобках], впишите сами.",
                     "Type what to make or open \"📚 100 ready prompts\": ads, Stories, news, jokes, education… Fill in what is in [brackets]."),
                 t("Выберите язык («По промпту» — как написано в запросе), качество, голос, громкость оригинала (0 — выключить), субтитры и их стиль. «🎬 Создать ролик» — дальше всё в фоне, готовое придёт уведомлением и в Фильмы/Lumen.",
                     "Choose the language (\"As in the prompt\" — as your request says), quality, voice, loudness of the original (0 — off), subtitles and their style. \"🎬 Create the video\" — the rest runs in the background; the result comes as a notification and to Movies/Lumen."),
-                t("История хранит каждый ролик: реплики с переводом, кадры, модель, ваш промпт и весь отправленный текст. «⬛ Быстрый редактор» — заблюрить области кадра на нужное время, поменять звук и субтитры; «✏ Реплики и голос» — поправить текст и переозвучить.",
-                    "The history keeps every video: lines with the translation, shots, the model, your prompt and the whole text that was sent. \"⬛ Quick editor\" — blur areas of the frame for a chosen time, change the sound and subtitles; \"✏ Lines and voice\" — correct the text and voice it again."),
+                t("Вкладка «Мои ролики» хранит каждый ролик: реплики с переводом, кадры, модель, ваш промпт и весь отправленный текст. «⬛ Быстрый редактор» — заблюрить области кадра на нужное время, поменять звук и субтитры; «✏ Реплики и голос» — поправить текст и переозвучить.",
+                    "The \"My videos\" tab keeps every video: lines with the translation, shots, the model, your prompt and the whole text that was sent. \"⬛ Quick editor\" — blur areas of the frame for a chosen time, change the sound and subtitles; \"✏ Lines and voice\" — correct the text and voice it again."),
                 t("⚙ справа сверху — настройки только этого раздела: модель Gemini, модель голоса, промпт и «Мой ролик»: ваше видео, которое само вклеивается в конец, начало или указанный момент каждого ролика. Не выбрано — без склейки.",
                     "⚙ at the top right — settings of this section only: Gemini model, voice model, prompt and \"My clip\": your video that is glued into the end, the start or a chosen moment of every video. Nothing picked — no gluing.")
             ),

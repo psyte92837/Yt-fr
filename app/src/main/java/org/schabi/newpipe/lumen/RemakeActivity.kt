@@ -38,6 +38,8 @@ class RemakeActivity : LumenBase() {
     companion object {
         private const val REQ_CLIP = 7461
         private const val MANNER = "Как подать:"
+        /** The link of [start] for a batch: the ticked videos go instead. */
+        private const val BATCH = "batch"
 
         fun intent(ctx: Context, item: String = ""): Intent = Intent(ctx, RemakeActivity::class.java).apply { if (item.isNotEmpty()) putExtra("item", item) }
 
@@ -55,8 +57,24 @@ class RemakeActivity : LumenBase() {
 
     /** The video of the history being looked at, "" = the main screen. */
     private var shown = ""
-    /** Tab of the section: 0 — a new video, 1 — the ones made before. */
+    /** Tab of the section: 0 — a new video, 1 — a batch, 2 — the ones made before. */
     private var tab = 0
+    /** The batch tab: the prompt for Gemini and a link to a similar video. */
+    private var batchReq: String
+        get() = Lumen.prefs.getString("remake_batch_req", "") ?: ""
+        set(v) = Lumen.prefs.edit().putString("remake_batch_req", v).apply()
+    private var batchSrc: String
+        get() = Lumen.prefs.getString("remake_batch_src", "") ?: ""
+        set(v) = Lumen.prefs.edit().putString("remake_batch_src", v).apply()
+    private var batchEdit: EditText? = null
+    private var batchCount: Int
+        get() = Lumen.prefs.getInt("remake_batch_count", RemakeFind.COUNT)
+        set(v) = Lumen.prefs.edit().putInt("remake_batch_count", v).apply()
+    private var batchMax: Int
+        get() = Lumen.prefs.getInt("remake_batch_max", RemakeFind.MAX_SEC)
+        set(v) = Lumen.prefs.edit().putInt("remake_batch_max", v).apply()
+    /** The button that makes the ticked videos: its text follows the ticks. */
+    private var makeBtn: TextView? = null
     /** The "skip the proofreading" button is on the screen. */
     private var proofShown = false
     /** Areas being edited (quick editor), null = closed. */
@@ -90,6 +108,7 @@ class RemakeActivity : LumenBase() {
 
     private fun keepTyped(f: () -> Unit) {
         promptEdit?.let { prompt = it.text.toString() }
+        batchEdit?.let { batchReq = it.text.toString() }
         f()
     }
 
@@ -102,6 +121,12 @@ class RemakeActivity : LumenBase() {
         BgTasks.watchers += watcher
         take(intent)
         render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // the line goes on after a restart of the app
+        RemakeBatch.kick(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -148,6 +173,8 @@ class RemakeActivity : LumenBase() {
     private fun render() {
         status = null
         promptEdit = null
+        batchEdit = null
+        makeBtn = null
         val i = if (shown.isEmpty()) null else RemakeJob.get(shown)
         when {
             i != null && areas != null -> editor(i)
@@ -161,19 +188,30 @@ class RemakeActivity : LumenBase() {
     private fun main() {
         val c = Col(this)
         val made = RemakeJob.list().size
-        c.add(segBar(this, listOf(t("＋ Новый ролик", "＋ New video"), t("Мои ролики", "My videos") + if (made > 0) " · $made" else ""), tab) { keepTyped { tab = it; render() } }, 0)
-        if (tab == 1) history(c) else form(c)
+        c.add(segBar(this, listOf(t("＋ Ролик", "＋ Video"), t("📦 Пачка", "📦 Batch"), t("Мои", "Mine") + if (made > 0) " · $made" else ""), tab) { keepTyped { tab = it; render() } }, 0)
+        when (tab) {
+            2 -> { queueCard(c); history(c) }
+            1 -> batch(c)
+            else -> form(c)
+        }
         page(t("🎬 Ролики", "🎬 Clips"), c.root, actions = listOf("🐞" to { RemakeLog.share(this, null) }, "⚙" to { settings() }), keepScroll = true)
     }
 
-    private fun form(c: Col) {
-        c.muted(t("Gemini смотрит ролик по ссылке и пишет реплики по смыслу каждого кадра с таймкодами. Lumen озвучивает их, ставит субтитры и собирает новый ролик.",
+    /** The form of a video; [batch] — the same for every ticked video of a batch, without a link. */
+    private fun form(c: Col, batch: Boolean = false) {
+        if (!batch) c.muted(t("Gemini смотрит ролик по ссылке и пишет реплики по смыслу каждого кадра с таймкодами. Lumen озвучивает их, ставит субтитры и собирает новый ролик.",
             "Gemini watches the video by its link and writes lines by the meaning of every shot with timecodes. Lumen voices them, puts the subtitles and builds a new video."))
         c.card {
-            h2(t("1. Видео", "1. Video"))
-            val u = edit(t("Ссылка на видео YouTube", "YouTube video link"), url)
-            u.addTextChangedListener(changed { url = it.trim() })
-            h2(t("2. Что озвучить", "2. What to say"))
+            if (batch) {
+                h2(t("3. Что озвучить — одно для всех", "3. What to say — the same for all"))
+                muted(t("Промпт, язык и настройки общие, а реплики и озвучка у каждого ролика свои: Gemini смотрит каждое видео отдельно.",
+                    "The prompt, language and choices are shared; every video gets its own lines and voice: Gemini watches each one."))
+            } else {
+                h2(t("1. Видео", "1. Video"))
+                val u = edit(t("Ссылка на видео YouTube", "YouTube video link"), url)
+                u.addTextChangedListener(changed { url = it.trim() })
+                h2(t("2. Что озвучить", "2. What to say"))
+            }
             fun mode(m: String) = keepTyped { opt = opt.copy(mode = m); RemakePrefs.opt = opt; render() }
             val own = opt.mode != Remake.BY_VIDEO
             add(segBar(ctx, listOf(t("🎞 По смыслу видео", "🎞 By the video"), t("✍ Свой контент", "✍ My content")), if (own) 1 else 0) { mode(if (it == 0) Remake.BY_VIDEO else Remake.BY_TEXT) }, 4)
@@ -204,10 +242,11 @@ class RemakeActivity : LumenBase() {
             }
         }
         c.card {
-            h2(t("3. Как", "3. How"))
+            h2(if (batch) t("4. Как", "4. How") else t("3. Как", "3. How"))
             options(opt, full = true) { opt = it; RemakePrefs.opt = it }
         }
-        c.button(t("🎬 Создать ролик", "🎬 Create the video"), primary = true) { start() }
+        if (batch) makeBtn = c.button(makeLabel(), primary = true) { start(true) } as? TextView
+        else c.button(t("🎬 Создать ролик", "🎬 Create the video"), primary = true) { start() }
     }
 
     private fun changed(f: (String) -> Unit) = object : TextWatcher {
@@ -272,11 +311,12 @@ class RemakeActivity : LumenBase() {
         })
     }
 
-    private fun start() {
+    private fun start(batch: Boolean = false) {
         val text = promptEdit?.text?.toString()?.trim().orEmpty()
         prompt = text
-        val link = YtLink.extractUrl(url) ?: url
-        if (YtQuery.videoIdFromUrl(link) == null) return toast(t("Вставьте ссылку на видео YouTube", "Paste a YouTube video link"))
+        val link0 = YtLink.extractUrl(url) ?: url
+        if (!batch && YtQuery.videoIdFromUrl(link0) == null) return toast(t("Вставьте ссылку на видео YouTube", "Paste a YouTube video link"))
+        val link = if (batch) BATCH else link0
         if (text.none { it.isLetterOrDigit() }) return when (opt.mode) {
             Remake.BY_TEXT -> toast(t("Вставьте свой текст", "Paste your text"))
             Remake.BY_TOPIC -> toast(t("Напишите, о чём рассказать", "Write what to tell about"))
@@ -297,11 +337,12 @@ class RemakeActivity : LumenBase() {
     }
 
     private fun launch(link: String, text: String) {
+        if (link == BATCH) return launchBatch(text)
         RemakePrefs.setDraft(opt.mode, prompt)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             runCatching { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1) }
         }
-        tab = 1 // Back from the new video leads to the list
+        tab = 2 // Back from the new video leads to the list
         shown = RemakeJob.create(this, link, text, opt, ::ended).id
         render()
     }
@@ -378,6 +419,15 @@ class RemakeActivity : LumenBase() {
                 "Pick your own video — it will be glued into every video at the end of the editing. Nothing picked — no gluing."))
             button(t("＋ Выбрать видео…", "＋ Pick a video…"), style = BtnStyle.TONAL) { pickClip(dismiss) }
         }
+        h2(t("📦 Пачка", "📦 Batch"))
+        spinner(t("Кто ищет видео для пачки", "Who finds videos for a batch"), listOf("" to t("Та же модель, что пишет текст", "The model that writes the text")) + modelChoices().filter { it.first != opt.model } +
+            listOf("gemini-4-hydrogen", "gemini-4-helium", "gemini-helium", "gemini-3.1-flash-lite").filter { m -> m != opt.model && Remake.MODELS.none { it.first == m } }.map { it to it }, RemakeBatch.model) { RemakeBatch.model = it }
+        promptEditor(t("Промпт поиска", "The search prompt"), "remake_find",
+            t("Ваш промпт встаёт в {request}, ссылка на похожее видео — в {source} (в самом начале), число — в {count}, длина — в {length}.",
+                "Your prompt goes to {request}, the link of a similar video to {source} (at the very start), the number to {count}, the length to {length}."))
+        promptEditor(t("Промпт выбора лучших", "The prompt that picks the best"), "remake_pick",
+            t("Когда ссылок Gemini мало, Lumen ищет на YouTube сам, а Gemini выбирает лучшие из найденного: {list} — список, {count} — сколько выбрать.",
+                "When Gemini's links are few, Lumen searches YouTube itself and Gemini picks the best of the found: {list} — the list, {count} — how many."))
         val key = Remake.promptKey(opt.mode)
         h2(t("Промпт · ", "Prompt · ") + Remake.modeName(opt.mode))
         muted(t("Задание для Gemini целиком. Поля в фигурных скобках Lumen заполнит сам. Пусто — как было. У каждого варианта свой промпт.", "The whole task for Gemini. Lumen fills the fields in braces. Empty — the default. Every variant has its own prompt."))
@@ -430,9 +480,170 @@ class RemakeActivity : LumenBase() {
 
     // ---------- history ----------
 
+    // ---------- batch ----------
+
+    private fun picked(): List<RFound> = RemakeBatch.search.let { s -> s.found.filter { it.id in s.picked } }
+
+    private fun makeLabel(): String = picked().size.let { n -> if (n == 0) t("Отметьте видео выше", "Tick videos above") else t("🎬 Сделать отмеченные ($n)", "🎬 Make the ticked ($n)") }
+
+    private fun batch(c: Col) {
+        val s = RemakeBatch.search
+        val task = RemakeBatch.findTask()
+        c.muted(t("Gemini по вашему промпту присылает ссылки на видео, Lumen проверяет каждую на YouTube. Вы смотрите и отмечаете нужные, а ролики делаются по очереди, как один, с общими промптом и настройками.",
+            "Gemini sends video links by your prompt, Lumen checks every one on YouTube. You look and tick, and the videos are made one after another like a single one, with a shared prompt and choices."))
+        c.card {
+            h2(t("1. Что найти", "1. What to find"))
+            val src = edit(t("Ссылка на похожее видео (необязательно)", "Link to a similar video (optional)"), batchSrc)
+            src.addTextChangedListener(changed { batchSrc = it.trim() })
+            val e = edit(t("Промпт для Gemini, например: Найди шортсы про автомобили", "Prompt for Gemini, e.g.: Find shorts about cars"), batchReq, multiline = true)
+            e.minLines = 2
+            batchEdit = e
+            e.addTextChangedListener(changed { batchReq = it })
+            spinner(t("Сколько ссылок", "How many links"), RemakeFind.COUNTS.map { it.toString() to it.toString() }, batchCount.toString()) { batchCount = it.toIntOrNull() ?: RemakeFind.COUNT }
+            spinner(t("Длина видео", "Video length"), RemakeFind.LENGTHS.map { sec -> sec.toString() to if (sec <= 60) t("Шортсы, до 1 мин", "Shorts, up to 1 min") else t("до ${sec / 60} мин", "up to ${sec / 60} min") },
+                batchMax.toString()) { batchMax = it.toIntOrNull() ?: RemakeFind.MAX_SEC }
+            if (task != null) {
+                val (tv, _) = working(task.message.ifBlank { t("Ищу…", "Searching…") })
+                status = RemakeBatch.FIND to tv
+                button(t("■ Остановить", "■ Stop"), style = BtnStyle.TEXT) { BgTasks.stop(task) }
+            } else button(t("🔎 Найти", "🔎 Find"), primary = true) {
+                val req = e.text.toString().trim()
+                batchReq = req
+                val link = batchSrc.let { YtLink.extractUrl(it) ?: it }.trim()
+                if (link.isNotEmpty() && YtQuery.videoIdFromUrl(link) == null) return@button toast(t("Это не ссылка на видео YouTube", "This is not a YouTube video link"))
+                if (req.none { it.isLetterOrDigit() } && link.isEmpty()) return@button toast(t("Напишите промпт или вставьте ссылку на похожее видео", "Write a prompt or paste a link to a similar video"))
+                RemakeBatch.find(this@RemakeActivity, req, link, batchCount, batchMax) { err ->
+                    if (isDestroyed) return@find
+                    if (err != null && err !is java.util.concurrent.CancellationException) toast(err.message ?: t("Не получилось", "Failed"))
+                    keepTyped { render() }
+                }
+                keepTyped { render() }
+            }
+        }
+        if (s.found.isEmpty() || task != null) return
+        c.card {
+            h2(t("2. Найдено ${s.found.size} · отмечено ${s.picked.size}", "2. Found ${s.found.size} · ticked ${s.picked.size}"))
+            val fromGemini = s.found.count { it.gemini }
+            muted((if (s.links == 0) t("Gemini не прислал ни одной ссылки.", "Gemini sent no links.")
+                else t("Gemini прислал ссылок: ${s.links}, открылись на YouTube: ${s.links - s.fake}", "Gemini sent links: ${s.links}, open on YouTube: ${s.links - s.fake}") +
+                    (if (s.fake > 0) t(", не существуют: ${s.fake}", ", do not exist: ${s.fake}") else "") + ".") +
+                (if (s.found.size > fromGemini) t(" Ещё ${s.found.size - fromGemini} Lumen нашёл поиском на YouTube по запросам Gemini.", " ${s.found.size - fromGemini} more Lumen found by searching YouTube with Gemini's queries.") else ""))
+            row(
+                btn(ctx, t("Отметить все", "Tick all"), style = BtnStyle.TEXT) { RemakeBatch.search = s.copy(picked = s.found.map { it.id }.toSet()); keepTyped { render() } },
+                btn(ctx, t("Снять все", "Untick all"), style = BtnStyle.TEXT) { RemakeBatch.search = s.copy(picked = emptySet()); keepTyped { render() } },
+                btn(ctx, t("Ответ Gemini", "Gemini's answer"), style = BtnStyle.TEXT) { answer(s) }
+            )
+        }
+        for (f in s.found) c.card { foundRow(this, f, f.id in s.picked) }
+        if (s.found.isNotEmpty()) form(c, batch = true)
+    }
+
+    private fun foundRow(c: Col, f: RFound, on: Boolean) = with(c) {
+        val box = android.widget.CheckBox(ctx).apply { isChecked = on }
+        fun set(v: Boolean) {
+            val cur = RemakeBatch.search
+            RemakeBatch.search = cur.copy(picked = if (v) cur.picked + f.id else cur.picked - f.id)
+            makeBtn?.text = makeLabel()
+        }
+        box.setOnCheckedChangeListener { _, v -> set(v) }
+        add(LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(box)
+            addView(ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(0xFF202020.toInt())
+                Thumbs.load(this, "https://i.ytimg.com/vi/${f.id}/mqdefault.jpg")
+                setOnClickListener { preview(f) { v -> box.isChecked = v } }
+            }, LinearLayout.LayoutParams(dp(96), dp(54)).apply { rightMargin = dp(10) })
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text(ctx, f.title.ifBlank { f.id }, 14f, bold = true).apply { maxLines = 2 })
+                addView(text(ctx, listOfNotNull(f.channel.ifBlank { null }, StudioEdit.clock(f.durMs), if (f.views > 0) "👁 " + Fmt.num(f.views) else null,
+                    if (f.gemini) t("🔗 от Gemini", "🔗 from Gemini") else t("🔎 поиск", "🔎 search")).joinToString(" · "), 12f, color = Palette.MUTED).apply { maxLines = 2 })
+                setOnClickListener { preview(f) { v -> box.isChecked = v } }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }, 0)
+    }
+
+    /** Quick look at a found video: a big picture, its data, to watch it in the player, to tick it. */
+    private fun preview(f: RFound, tick: (Boolean) -> Unit) = bottomSheet(f.title.ifBlank { f.id }.take(80)) { dismiss ->
+        add(ImageView(ctx).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(0xFF202020.toInt())
+            Thumbs.load(this, "https://i.ytimg.com/vi/${f.id}/hqdefault.jpg")
+        }, 0).layoutParams.height = dp(200)
+        muted(listOfNotNull(f.channel.ifBlank { null }, StudioEdit.clock(f.durMs), if (f.views > 0) t("${Fmt.num(f.views)} просмотров", "${Fmt.num(f.views)} views") else null,
+            f.upload.ifBlank { null }).joinToString(" · ") + "\n" + f.url + "\n" + if (f.gemini) t("Ссылку прислал Gemini, она открывается на YouTube", "Gemini sent the link, it opens on YouTube") else t("Найдено поиском Lumen по запросам Gemini", "Found by Lumen's search with Gemini's queries"))
+        button(t("▶ Смотреть", "▶ Watch"), style = BtnStyle.TONAL) { PlayerActivity.open(this@RemakeActivity, f.url) }
+        val on = f.id in RemakeBatch.search.picked
+        button(if (on) t("Убрать из пачки", "Take out of the batch") else t("✓ Взять в пачку", "✓ Take into the batch"), primary = !on) { tick(!on); dismiss() }
+    }
+
+    private fun answer(s: RSearch) = bottomSheet(t("Ответ Gemini", "Gemini's answer")) { _ ->
+        muted(t("Как есть, для проверки. Запросы поиска: ", "As is, to check. Search queries: ") + s.queries.joinToString(" · ").ifBlank { "—" })
+        add(text(ctx, s.answer.ifBlank { t("Пусто", "Empty") }, 13f).apply { setTextIsSelectable(true) }, 8)
+    }
+
+    private fun launchBatch(text: String) {
+        val list = picked()
+        if (list.isEmpty()) return toast(t("Отметьте видео в списке", "Tick videos in the list"))
+        android.app.AlertDialog.Builder(this).setTitle(t("Сделать ${list.size} роликов?", "Make ${list.size} videos?"))
+            .setMessage(t("Ролики делаются по очереди, по одному. На каждый уходит 2–3 запроса Gemini. Бесплатный ключ даёт около 20 запросов в сутки на модель: когда лимит кончится, очередь встанет на паузу, её можно продолжить позже во вкладке «Мои».",
+                "The videos are made one by one. Each takes 2–3 Gemini requests. A free key gives about 20 requests a day per model: when the limit is spent the line pauses; continue it later on the Mine tab."))
+            .setPositiveButton(t("Сделать", "Make")) { _, _ ->
+                RemakePrefs.setDraft(opt.mode, prompt)
+                if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    runCatching { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1) }
+                RemakeBatch.add(this, list, text, opt)
+                RemakeBatch.search = RemakeBatch.search.copy(picked = emptySet())
+                tab = 2
+                keepTyped { render() }
+            }.setNegativeButton(t("Отмена", "Cancel"), null).show()
+    }
+
+    private fun queueCard(c: Col) {
+        val items = RemakeJob.list().associateBy { it.id }
+        val left = RemakeBatch.queue.filter { items[it]?.done == false }
+        if (left.isEmpty()) return
+        c.card {
+            h2(t("📦 Очередь пачки: осталось ${left.size}", "📦 Batch line: ${left.size} left"))
+            val why = RemakeBatch.paused
+            if (why.isNotEmpty()) {
+                muted("⏸ " + why)
+                row(
+                    btn(ctx, t("▶ Продолжить", "▶ Continue"), primary = true) { RemakeBatch.resume(this@RemakeActivity); keepTyped { render() } },
+                    btn(ctx, t("✕ Убрать очередь", "✕ Drop the line"), style = BtnStyle.TEXT) { RemakeBatch.clear(); keepTyped { render() } }
+                )
+            } else {
+                muted(t("Ролики делаются по одному. Экран можно закрыть: каждый готовый придёт уведомлением.", "The videos are made one by one. You can close the screen: each ready one comes as a notification."))
+                row(
+                    btn(ctx, t("⏸ Пауза после текущего", "⏸ Pause after the current one"), style = BtnStyle.TONAL) { RemakeBatch.pauseLine(); keepTyped { render() } },
+                    btn(ctx, t("✕ Убрать очередь", "✕ Drop the line"), style = BtnStyle.TEXT) { RemakeBatch.clear(); keepTyped { render() } }
+                )
+            }
+        }
+    }
+
+    private fun Col.promptEditor(title: String, key: String, hint: String) {
+        h2(title)
+        muted(hint)
+        val pr = edit("", Prompts.get(key), multiline = true)
+        pr.maxLines = 8
+        row(
+            btn(ctx, t("Сохранить", "Save"), style = BtnStyle.TONAL) {
+                val v = pr.text.toString()
+                Prompts.set(key, if (v.trim() == Prompts.defaults[key]?.trim()) "" else v)
+                toast(t("Сохранено", "Saved"))
+            },
+            btn(ctx, t("Вернуть исходный", "Restore the default"), style = BtnStyle.TEXT) { Prompts.set(key, ""); pr.setText(Prompts.get(key)) }
+        )
+    }
+
     private fun stateLabel(i: RItem): String = when {
         RemakeJob.task(i.id) != null -> "⏳ " + (RemakeJob.task(i.id)?.message?.ifBlank { null } ?: t("Делаю…", "Working…"))
         i.done -> "✓ " + t("готово", "ready")
+        i.id in RemakeBatch.queue -> "📦 " + t("в очереди пачки", "waiting in the batch line")
         i.error.isNotEmpty() -> "✗ " + i.error.take(120)
         else -> "⏸ " + t("прервано — можно продолжить", "interrupted — can be continued")
     }
@@ -460,7 +671,7 @@ class RemakeActivity : LumenBase() {
                     addView(tv)
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             }, 0)
-            muted(day.format(Date(i.at)) + (i.plan?.lang?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (if (i.w > 0) " · ${i.w}×${i.h}" else "") + (if (i.opt.mode == Remake.BY_VIDEO) "" else " · " + Remake.modeName(i.opt.mode)) + "\n" + i.prompt.take(160))
+            muted(day.format(Date(i.at)) + (i.plan?.lang?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (if (i.w > 0) " · ${i.w}×${i.h}" else "") + (if (i.opt.mode == Remake.BY_VIDEO) "" else " · " + Remake.modeName(i.opt.mode)) + (if (i.batch.isEmpty()) "" else " · 📦") + "\n" + i.prompt.take(160))
             root.isClickable = true
             root.setOnClickListener { keepTyped { shown = i.id; render() } }
         }

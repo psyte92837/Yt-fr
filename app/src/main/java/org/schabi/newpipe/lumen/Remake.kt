@@ -65,6 +65,16 @@ val REMAKE_PROMPTS = linkedMapOf(
             "2. На фразу нужно не меньше (число знаков / 14) секунд; указано в скобках. Фразы не пересекаются и занимают всё видео, а не только начало; последняя кончается за 0.5 с до конца.\n" +
             "3. {rule}"
         ),
+    "remake_find" to (
+        "{source}{request}\nПришли до {count} ссылок на такие видео YouTube{length}. " +
+            "Если каких-то ссылок не знаешь, добавь поисковые запросы для YouTube и каналы, где такие видео выходят.\n" +
+            "Верни JSON: links — ссылки на видео, queries — поисковые запросы, channels — названия каналов."
+        ),
+    "remake_pick" to (
+        "Человек ищет исходники для роликов: {request}\nНайденные видео YouTube (номер. название — канал — длина — просмотры):\n{list}\n\n" +
+            "Выбери до {count} лучших по смыслу запроса, самые подходящие первыми. Пропусти то, что не по теме, повторы одного ролика, " +
+            "сборники и компиляции, если запрос их не просит. Верни JSON: picked — номера в порядке от лучшего."
+        ),
     "remake_proof" to (
         "Реплики озвучки короткого ролика, язык — {lang}. Запрос автора: «{request}». О чём видео: {summary}\n\n" +
             "Проверь каждую реплику как придирчивый носитель и верни их все в том же порядке: n — номер, text — готовая реплика, tr — точный перевод готовой реплики на язык {ui}.\n" +
@@ -129,7 +139,9 @@ data class RItem(
     val plan: RPlan? = null,
     val project: String = "", val file: String = "", val saved: String = "",
     val w: Int = 0, val h: Int = 0, val bytes: Long = 0, val tookMs: Long = 0,
-    val areas: List<RArea> = emptyList()
+    val areas: List<RArea> = emptyList(),
+    /** The batch the video was made in ("" — made alone). */
+    val batch: String = ""
 ) {
     val done: Boolean get() = state == "done"
     val name: String get() = plan?.title?.ifBlank { null } ?: srcTitle.ifBlank { url }
@@ -752,7 +764,7 @@ object Remake {
         .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit).put("proofSec", i.opt.proofSec)
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
-        .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs)
+        .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs).put("batch", i.batch)
         .put("areas", JSONArray().apply {
             i.areas.forEach { a -> put(JSONObject().put("box", JSONArray(listOf(a.l, a.t, a.r, a.b).map { it.toDouble() })).put("from", a.fromMs).put("to", a.toMs).put("k", a.k.toDouble())) }
         })
@@ -772,7 +784,7 @@ object Remake {
                 val b = a.optJSONArray("box")?.takeIf { it.length() == 4 } ?: return@mapNotNull null
                 fun f(k: Int) = b.optDouble(k, 0.0).toFloat()
                 RArea(f(0), f(1), f(2), f(3), a.optLong("from"), a.optLong("to"), a.optDouble("k", 0.7).toFloat())
-            })
+            }, o.optString("batch"))
     }
 
     fun toJson(list: List<RItem>): String = JSONObject().put("protocol", PROTOCOL).put("items", JSONArray().apply { list.forEach { put(itemJson(it)) } }).toString()

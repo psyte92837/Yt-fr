@@ -155,10 +155,12 @@ object RemakeJob {
             get(id)?.let { put(it.copy(error = if (stopped) t("Остановлено", "Stopped") else (e.message ?: e.javaClass.simpleName).take(500))) }
             if (!stopped) note(app, id, "✗ $label", (e.message ?: e.javaClass.simpleName).take(300), null)
             onEnd(null, e)
+            RemakeBatch.ended(app, id, e)
         }) { i ->
             RemakeLog.i(id, "done · ${i.w}×${i.h} · ${i.bytes} B · took ${RemakeLog.took(i.tookMs)} · ${i.saved}")
             note(app, id, "✓ 🎬 " + i.name, if (i.saved.isNotEmpty()) t("Сохранено: ", "Saved: ") + i.saved else t("Ролик готов", "The video is ready"), output(i))
             onEnd(i, null)
+            RemakeBatch.ended(app, id, null)
         }
         task.ownReport = true
     }
@@ -276,7 +278,7 @@ object RemakeJob {
         return save { it.copy(state = "done", error = "", file = id + "/" + out.name, saved = saved, w = pr.w, h = pr.h, bytes = out.length(), tookMs = it.tookMs + System.currentTimeMillis() - started) }
     }
 
-    private fun <T> ask(id: String, what: String, models: List<String>, call: (String) -> T): T {
+    fun <T> ask(id: String, what: String, models: List<String>, call: (String) -> T): T {
         var first: LlmException? = null
         for (m in models) {
             BgTasks.checkpoint()

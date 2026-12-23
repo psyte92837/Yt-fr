@@ -615,8 +615,8 @@ class WizardActivity : LumenBase() {
             }
             "look" -> {
                 c.title(t("Оформление", "Appearance"))
-                c.p(t("Нажмите на готовую градиентную тему — она применится сразу.", "Tap a ready-made gradient theme — it applies right away."))
-                c.h2(t("Светлые", "Light"))
+                c.p(t("Нажмите на тему — она применится сразу.", "Tap a theme — it applies right away."))
+                c.h2(t("Белая", "White"))
                 themeTiles(c, Palette.lightGradients)
                 c.h2(t("Тёмные", "Dark"))
                 themeTiles(c, Palette.darkGradients)
@@ -694,17 +694,17 @@ class WizardActivity : LumenBase() {
     }
 
     private fun themeTile(key: String, label: String): android.view.View {
-        val selected = Settings.style == key
+        // "none" is the plain white theme here: white whatever the system says
+        val selected = Settings.style == key && (key != "none" || Settings.theme == "light")
         val prev = Palette.gradientPreview(key)
-        val night = isNight()
         val bg = if (prev != null) {
             android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, prev.first)
         } else {
-            android.graphics.drawable.GradientDrawable().apply { setColor(if (night) 0xFF1D1B20.toInt() else 0xFFF7F2FA.toInt()) }
+            android.graphics.drawable.GradientDrawable().apply { setColor(0xFFFFFFFF.toInt()) }
         }
         bg.cornerRadius = dp(16).toFloat()
         bg.setStroke(dp(if (selected) 3 else 1), if (selected) Palette.ACCENT else Palette.OUTLINE)
-        val dark = prev?.second ?: night
+        val dark = prev?.second ?: false
         val onTile = if (dark) 0xFFFFFFFF.toInt() else 0xFF1D1B20.toInt()
         return text(this, (if (selected) "✓ " else "") + label, Type.BODY, bold = true, color = onTile).apply {
             gravity = Gravity.BOTTOM or Gravity.START
@@ -714,8 +714,9 @@ class WizardActivity : LumenBase() {
             isClickable = true
             contentDescription = label
             setOnClickListener {
-                if (Settings.style != key) {
+                if (!selected) {
                     Settings.style = key
+                    if (key == "none") Settings.theme = "light"
                     recreate()
                 }
             }

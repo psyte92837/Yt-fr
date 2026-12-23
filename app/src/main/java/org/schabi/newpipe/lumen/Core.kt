@@ -141,7 +141,10 @@ object Settings {
 
     /** "none" or a gradient theme name (overrides theme and accent). */
     var style: String
-        get() = p.getString("style", "none") ?: "none"
+        get() = (p.getString("style", "none") ?: "none").let { v ->
+            // the light gradient themes are gone: the plain white theme instead
+            if (v in Palette.REMOVED_LIGHT) { p.edit().putString("style", "none").putString("theme", "light").apply(); "none" } else v
+        }
         set(v) = p.edit().putString("style", v).apply()
 
     /** Text scale in percent. */

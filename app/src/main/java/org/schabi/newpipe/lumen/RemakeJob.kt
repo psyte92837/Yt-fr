@@ -38,13 +38,14 @@ object RemakePrefs {
                 p.getFloat("remake_sub_y", d.subY), p.getString("remake_model", d.model)?.ifBlank { null } ?: d.model,
                 if (hasClip) p.getString("remake_clip", "end") ?: "end" else "", p.getLong("remake_clip_at", 0),
                 p.getBoolean("remake_proofread", true), p.getString("remake_mode", Remake.BY_VIDEO) ?: Remake.BY_VIDEO, p.getBoolean("remake_fit", false),
-                p.getInt("remake_proof_sec", Remake.PROOF_SEC)
+                p.getInt("remake_proof_sec", Remake.PROOF_SEC), p.getBoolean("remake_by_shot", true), 0L, p.getString("remake_tail", "") ?: ""
             )
         }
         set(v) {
             p.edit().putString("remake_lang", v.lang).putInt("remake_quality", v.quality).putBoolean("remake_voice", v.voice).putString("remake_voice_name", v.voiceName)
                 .putString("remake_voice_model", v.voiceModel).putInt("remake_original", v.original).putString("remake_subs", v.subs).putString("remake_style", v.style)
                 .putFloat("remake_sub_y", v.subY).putString("remake_model", v.model).putBoolean("remake_proofread", v.proof).putString("remake_mode", v.mode).putBoolean("remake_fit", v.fit).putInt("remake_proof_sec", v.proofSec)
+                .putBoolean("remake_by_shot", v.byShot).putString("remake_tail", v.tail)
                 .apply { if (hasClip) putString("remake_clip", v.clip).putLong("remake_clip_at", v.clipAtMs) }.apply()
         }
 
@@ -349,7 +350,16 @@ object RemakeJob {
         throw first ?: LlmException("?")
     }
 
+    /** Gemini's lines, proofread, with the author's ending at the end (said as typed, never proofread). */
     private fun analyse(i: RItem, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
+        val made = analyseLines(i, save, say)
+        if (i.opt.tail.isBlank() || i.opt.mode == Remake.BY_TEXT) return made
+        val p = made.plan ?: return made
+        RemakeLog.i(i.id, "author's ending at ${Remake.tailMs(i.opt.tail, i.durMs)} ms before the end: ${i.opt.tail.take(80)}")
+        return save { it.copy(plan = Remake.withTail(p, i.opt.tail, i.durMs)) }
+    }
+
+    private fun analyseLines(i: RItem, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
         if (Llm.geminiKey() == null) error(t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini.", "A Gemini key is needed: Settings → AI → Google Gemini."))
         val ui = if (Settings.lang == "ru") "Русский" else "Английский"
         val own = i.opt.mode == Remake.BY_TEXT
@@ -360,16 +370,17 @@ object RemakeJob {
         say(if (own) t("Gemini смотрит видео и раскладывает ваш текст по кадрам…", "Gemini is watching the video and laying your text over the shots…")
         else t("Gemini смотрит видео и пишет реплики…", "Gemini is watching the video and writing the lines…"))
         val text = if (own) Remake.placePrompt(Prompts.get(Remake.promptKey(i.opt.mode)), phrases, i.srcTitle, i.durMs, i.opt.lang, shorten, ui)
-        else Remake.prompt(Prompts.get(Remake.promptKey(i.opt.mode)), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui)
+        else Remake.prompt(Prompts.get(Remake.promptKey(i.opt.mode)), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui) +
+            (if (i.opt.byShot) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)
         save { it.copy(sent = text) }
         val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
         val none = t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
         val (r, plan) = ask(i.id, "lines", Remake.models(i.opt.model, false)) { m ->
             val a = Llm.complete(Provider.GEMINI, m, Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
                 media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), neighbours = false,
-                schema = if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else Remake.SCHEMA)
+                schema = if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (i.opt.byShot) Remake.SHOT_SCHEMA else Remake.SCHEMA)
             // an answer without lines is as good as none: the next model is asked
-            val got = if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs)
+            val got = if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs, i.opt.byShot)
             if (got == null) RemakeLog.w(i.id, "no lines in the answer of $m (${a.text.length} chars): ${a.text.take(1500)}")
             a to (got ?: throw LlmException(none, code = 500))
         }

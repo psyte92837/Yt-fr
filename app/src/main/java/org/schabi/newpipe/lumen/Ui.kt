@@ -92,26 +92,17 @@ object Palette {
         "sunset" to Grad(true, intArrayOf(0xFF1E1226.toInt(), 0xFF2E1530.toInt(), 0xFF3D1C2A.toInt()), 0xFFFFB1C4, 0xFF5E1130, 0xFF7B2946, 0xFFFFD9E1),
         "neon" to Grad(true, intArrayOf(0xFF16132C.toInt(), 0xFF1F1A3D.toInt(), 0xFF2A1C47.toInt()), 0xFFD0BCFF, 0xFF381E72, 0xFF4F378B, 0xFFEADDFF),
         "ocean" to Grad(true, intArrayOf(0xFF0A1726.toInt(), 0xFF0C2338.toInt(), 0xFF0D3047.toInt()), 0xFF9ECAFF, 0xFF003258, 0xFF00497D, 0xFFD1E4FF),
-        "candy" to Grad(false, intArrayOf(0xFFFDF0F6.toInt(), 0xFFF5EEFC.toInt(), 0xFFEDEFFD.toInt()), 0xFF6E4FA8, 0xFFFFFFFF, 0xFFEDDCFF, 0xFF26005B),
-        "peach" to Grad(false, intArrayOf(0xFFFFF5EE.toInt(), 0xFFFFEDE4.toInt(), 0xFFFDE7E4.toInt()), 0xFF9C4A26, 0xFFFFFFFF, 0xFFFFDBCC, 0xFF380D00),
-        "mint" to Grad(false, intArrayOf(0xFFF0FAF6.toInt(), 0xFFE6F6F0.toInt(), 0xFFE3F2F2.toInt()), 0xFF006A60, 0xFFFFFFFF, 0xFFB9F0E6, 0xFF00201C),
-        "sky" to Grad(false, intArrayOf(0xFFF2F7FD.toInt(), 0xFFE8F1FC.toInt(), 0xFFE6ECFB.toInt()), 0xFF2C5BA8, 0xFFFFFFFF, 0xFFD8E2FF, 0xFF001A41),
-        "lavender" to Grad(false, intArrayOf(0xFFF7F2FC.toInt(), 0xFFF0EAFB.toInt(), 0xFFF3E9F7.toInt()), 0xFF6750A4, 0xFFFFFFFF, 0xFFEADDFF, 0xFF21005D),
-        "sunrise" to Grad(false, intArrayOf(0xFFFFF9EC.toInt(), 0xFFFFF2DE.toInt(), 0xFFFFEBDA.toInt()), 0xFF7D5700, 0xFFFFFFFF, 0xFFFFDEA6, 0xFF271900),
-        "rose" to Grad(false, intArrayOf(0xFFFFF3F5.toInt(), 0xFFFDEBEF.toInt(), 0xFFF9E9F2.toInt()), 0xFF984061, 0xFFFFFFFF, 0xFFFFD9E2, 0xFF3E001D),
-        "pearl" to Grad(false, intArrayOf(0xFFFAFAFC.toInt(), 0xFFF3F4F8.toInt(), 0xFFECEFF4.toInt()), 0xFF475D7A, 0xFFFFFFFF, 0xFFD6E3F7, 0xFF0B1D33),
         "forest" to Grad(true, intArrayOf(0xFF0F1A13.toInt(), 0xFF15261B.toInt(), 0xFF1C3222.toInt()), 0xFF95D5A3, 0xFF00391A, 0xFF19512D, 0xFFB1F1BE),
         "ember" to Grad(true, intArrayOf(0xFF1C1210.toInt(), 0xFF2A1714.toInt(), 0xFF3A1E16.toInt()), 0xFFFFB59D, 0xFF5D1900, 0xFF73341E, 0xFFFFDBD0)
     )
-    val gradientNames get() = listOf("none" to t("Без градиента", "None"),
-        "candy" to t("Конфетти (светлая)", "Candy (light)"), "peach" to t("Персик (светлая)", "Peach (light)"),
-        "mint" to t("Мята (светлая)", "Mint (light)"), "sky" to t("Небо (светлая)", "Sky (light)"),
-        "lavender" to t("Лаванда (светлая)", "Lavender (light)"), "sunrise" to t("Рассвет (светлая)", "Sunrise (light)"),
-        "rose" to t("Роза (светлая)", "Rose (light)"), "pearl" to t("Жемчуг (светлая)", "Pearl (light)"),
+    val gradientNames get() = listOf("none" to t("Белая", "White"),
         "aurora" to t("Аврора", "Aurora"), "sunset" to t("Закат", "Sunset"), "neon" to t("Неон", "Neon"),
         "ocean" to t("Океан", "Ocean"), "forest" to t("Лес", "Forest"), "ember" to t("Угли", "Ember"))
 
-    /** Keys of light / dark gradient themes, in menu order; "none" goes with the light group. */
+    /** Light gradient themes that were removed: a saved one turns into the plain white theme. */
+    val REMOVED_LIGHT = setOf("candy", "peach", "mint", "sky", "lavender", "sunrise", "rose", "pearl")
+
+    /** Keys of light / dark gradient themes, in menu order; "none" (the plain white theme) is the light group. */
     val lightGradients get() = gradientNames.map { it.first }.filter { gradients[it]?.dark != true }
     val darkGradients get() = gradientNames.map { it.first }.filter { gradients[it]?.dark == true }
 

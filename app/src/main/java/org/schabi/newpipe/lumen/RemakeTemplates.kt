@@ -164,6 +164,37 @@ object RemakeTemplates {
         }
     }
 
+    // ---------- the author's own templates ----------
+
+    const val MINE = "mine"
+    val MINE_GROUP = Group(MINE, "⭐ Мои", "⭐ Mine")
+
+    fun mineJson(list: List<RTemplate>): String = org.json.JSONArray().apply {
+        list.forEach { put(org.json.JSONObject().put("id", it.id).put("name", it.ru).put("prompt", it.prompt)) }
+    }.toString()
+
+    fun mineFrom(s: String?): List<RTemplate> = runCatching {
+        val a = org.json.JSONArray(s ?: "[]")
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o ->
+            val p = o.optString("prompt").trim().ifEmpty { return@mapNotNull null }
+            val n = o.optString("name").trim().ifEmpty { p.take(40) }
+            RTemplate(o.optString("id").ifEmpty { "m" + p.hashCode() }, MINE, "⭐", n, n, p)
+        }
+    }.getOrDefault(emptyList())
+
+    /** [list] with [prompt] saved as a template named [name] (a template with the same text is replaced, the new one first). */
+    fun addMine(list: List<RTemplate>, name: String, prompt: String, id: String): List<RTemplate> {
+        val p = prompt.trim()
+        val n = name.trim().ifEmpty { p.lineSequence().first().take(40) }
+        return listOf(RTemplate(id, MINE, "⭐", n, n, p)) + list.filter { it.prompt.trim() != p }
+    }
+
+    /** Search in [extra] (the author's own) and the ready ones. */
+    fun search(q: String, extra: List<RTemplate>): List<RTemplate> {
+        val words = q.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return extra.filter { r -> words.all { it in "${r.ru} ${r.prompt}".lowercase() } } + search(q)
+    }
+
     /** Places the author has to fill in: "[дата]" → "дата". */
     fun blanks(prompt: String): List<String> = Regex("\\[([^\\[\\]]{2,60})]").findAll(prompt).map { it.groupValues[1] }.toList()
 }

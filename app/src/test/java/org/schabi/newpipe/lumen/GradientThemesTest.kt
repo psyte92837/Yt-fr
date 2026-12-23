@@ -5,6 +5,7 @@
 package org.schabi.newpipe.lumen
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,9 +23,10 @@ class GradientThemesTest {
         val dark = Palette.darkGradients
         assertEquals(Palette.gradientNames.map { it.first }.toSet(), (light + dark).toSet())
         assertTrue(light.intersect(dark.toSet()).isEmpty())
-        assertTrue(light.size >= 8)
-        listOf("mint", "sky", "lavender", "sunrise", "rose", "pearl").forEach { assertTrue(it, it in light) }
-        assertTrue(Palette.gradientPreview("pearl")?.second == false)
+        // all the dark ones and one plain white
+        assertEquals(listOf("none"), light)
+        assertEquals(listOf("aurora", "sunset", "neon", "ocean", "forest", "ember"), dark)
+        Palette.REMOVED_LIGHT.forEach { assertFalse(it, Palette.hasGradient(it)) }
     }
 
     @Test

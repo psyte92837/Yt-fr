@@ -161,6 +161,12 @@ object Remake {
     const val TASK = "remake"
     const val BY_VIDEO = "video"
     const val PROOF_SEC = 90
+    /** How long one model may keep silent before the next one is asked (the last one is waited for). */
+    fun askLimitMs(what: String): Long = when (what) {
+        "lines" -> 150_000L
+        "pick" -> 60_000L
+        else -> 90_000L
+    }
     /** Pauses before trying the download again after YouTube refused it. */
     val LOAD_WAITS = listOf(3_000L, 8_000L, 15_000L)
 

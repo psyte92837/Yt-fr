@@ -305,17 +305,44 @@ object RemakeJob {
         return save { it.copy(state = "done", error = "", file = id + "/" + out.name, saved = saved, w = pr.w, h = pr.h, bytes = out.length(), tookMs = it.tookMs + System.currentTimeMillis() - started) }
     }
 
+    /**
+     * Asks the [models] in turn. A model that answers with an error of its own (limit, overload), drops the connection
+     * or keeps silent longer than [Remake.askLimitMs] gives way to the next one: an overloaded Gemini used to hold a
+     * video for 5 minutes and then fail it.
+     */
     fun <T> ask(id: String, what: String, models: List<String>, call: (String) -> T): T {
-        var first: LlmException? = null
-        for (m in models) {
+        var first: Exception? = null
+        val limit = Remake.askLimitMs(what)
+        for ((k, m) in models.withIndex()) {
             BgTasks.checkpoint()
             val t0 = System.currentTimeMillis()
             RemakeLog.i(id, "→ $what · $m")
+            val owner = BgTasks.current()
+            val f = FutureTask { BgTasks.adopt(owner); call(m) }
+            Thread(f, "lumen-remake-ask").apply { isDaemon = true; start() }
             try {
-                return call(m).also { RemakeLog.i(id, "← $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)}") }
+                while (!f.isDone) {
+                    if (owner?.cancelled == true) { f.cancel(true); throw CancellationException() }
+                    if (k < models.lastIndex && System.currentTimeMillis() - t0 > limit) {
+                        f.cancel(true)
+                        throw java.util.concurrent.TimeoutException(t("нет ответа ${limit / 1000} с", "no answer in ${limit / 1000} s"))
+                    }
+                    Thread.sleep(200)
+                }
+                val r = try { f.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+                RemakeLog.i(id, "← $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
+                return r
             } catch (e: LlmException) {
                 RemakeLog.w(id, "✗ $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)} · HTTP ${e.code}: ${e.message?.take(300)}")
                 if (!Remake.nextModel(e.code)) throw e
+                if (first == null) first = e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: java.util.concurrent.TimeoutException) {
+                RemakeLog.w(id, "✗ $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)} · ${e.message}, next model")
+                if (first == null) first = e
+            } catch (e: java.io.IOException) {
+                RemakeLog.w(id, "✗ $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)} · ${e.javaClass.simpleName}: ${e.message}, next model")
                 if (first == null) first = e
             }
         }

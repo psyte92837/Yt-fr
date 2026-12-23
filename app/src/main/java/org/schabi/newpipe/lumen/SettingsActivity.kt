@@ -19,6 +19,13 @@ class SettingsActivity : LumenBase() {
     private val aiUi = AiSettings(this) { render() }
     private var probeText = ""
     private var probeBusy = false
+    /** "Check for updates": only on the button, nothing is downloaded or installed by itself. */
+    private var updText = ""
+    private var updBusy = false
+    private var updApk = ""
+    private var updBuild = 0
+    /** The update being downloaded: its progress replaces the button. */
+    private var updLoading = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -473,6 +480,74 @@ class SettingsActivity : LumenBase() {
         c.add(View(this), 0).layoutParams = LinearLayout.LayoutParams(1, dp(24))
     }
 
+    private fun checkUpdates() {
+        updBusy = true
+        updApk = ""
+        updText = t("Проверяю…", "Checking…")
+        render()
+        fun get(url: String): String {
+            val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            try {
+                c.connectTimeout = 15_000
+                c.readTimeout = 20_000
+                c.setRequestProperty("Accept", "application/vnd.github+json")
+                c.setRequestProperty("User-Agent", "Lumen")
+                if (c.responseCode == 404) error(t("Сборки не найдены. Если репозиторий стал приватным, проверить обновления без входа нельзя: откройте «Все сборки».",
+                    "No builds found. If the repository became private, updates cannot be checked without signing in: open \"All builds\"."))
+                if (c.responseCode != 200) error("GitHub: HTTP ${c.responseCode}")
+                return c.inputStream.bufferedReader().readText()
+            } finally {
+                c.disconnect()
+            }
+        }
+        Lumen.async({
+            val rel = get(UpdateLogic.RELEASE_API)
+            val apk = UpdateLogic.latestApk(rel) ?: error(t("В релизе нет APK", "The release has no APK"))
+            val news = if (apk.first > Updates.currentBuild && Updates.currentCommit.isNotBlank())
+                runCatching { UpdateLogic.compareSubjects(get(UpdateLogic.compareApi(Updates.currentCommit, UpdateLogic.releaseCommit(rel).ifBlank { UpdateLogic.TAG }))) }.getOrNull()
+            else null
+            Triple(apk, news, Unit)
+        }, onError = {
+            updBusy = false
+            updText = "✗ " + (it.message ?: t("Не получилось проверить", "Could not check"))
+            render()
+        }) { (apk, news, _) ->
+            updBusy = false
+            val (build, url, size) = apk
+            if (build > Updates.currentBuild) {
+                updApk = url
+                updBuild = build
+                updText = t("Есть новая сборка $build", "New build $build") + (UpdateLogic.mb(size).takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") +
+                    t(" (у вас ${Updates.currentBuild}).", " (you have ${Updates.currentBuild}).") +
+                    (news?.takeIf { it.isNotEmpty() }?.let { "\n\n" + t("Что нового:", "What is new:") + "\n" + it.joinToString("\n") { s -> "• $s" } } ?: "") +
+                    "\n\n" + t("Ставится поверх, настройки и ключи сохраняются.", "It installs over this one; settings and keys are kept.")
+            } else updText = t("✓ У вас последняя сборка ($build)", "✓ You have the latest build ($build)")
+            render()
+        }
+    }
+
+    /**
+     * Hands the found APK to the system downloader. Lumen holds no permission to install apps (Play Protect blocks APKs
+     * that ask for it), so Android's own "Download complete" notification opens the installer.
+     */
+    private fun installUpdate() {
+        val dm = getSystemService(android.app.DownloadManager::class.java)
+        val name = "lumen-$updBuild.apk"
+        val ok = runCatching {
+            dm.enqueue(android.app.DownloadManager.Request(Uri.parse(updApk))
+                .setTitle("Lumen $updBuild")
+                .setDescription(t("Нажмите, чтобы установить", "Tap to install"))
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name))
+        }.isSuccess
+        if (!ok) return openUrl(updApk)
+        updLoading = true
+        updText = t("Скачиваю сборку $updBuild в «Загрузки». Когда придёт уведомление «Загрузка завершена», нажмите на него — Android предложит установить поверх, настройки и ключи сохранятся.",
+            "Downloading build $updBuild to Downloads. When the \"Download complete\" notification comes, tap it — Android offers to install over this one; settings and keys are kept.")
+        render()
+    }
+
     /** Version and live YouTube self-test. */
     private fun updates(c: Col) {
         c.h2(t("Версия", "Version"))
@@ -480,6 +555,13 @@ class SettingsActivity : LumenBase() {
         c.muted(org.schabi.newpipe.BuildConfig.VERSION_NAME + " · " + t("сборка ", "build ") + build +
             (if (Updates.currentCommit.isNotBlank()) " · " + UpdateLogic.shortSha(Updates.currentCommit) else "") +
             "\nNewPipeExtractor " + UpdateLogic.extractorLabel(Updates.currentExtractor))
+        if (updText.isNotEmpty()) c.p(updText, 13f)
+        if (updApk.isNotEmpty() && !updLoading) c.button(t("⬇ Установить обновление", "⬇ Install the update"), primary = true) { installUpdate() }
+        if (updLoading) c.button(t("Открыть загрузки", "Open downloads"), style = BtnStyle.TONAL) {
+            runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { toast(it.message ?: "") }
+        }
+        if (!updBusy) c.button(t("🔄 Проверить обновления", "🔄 Check for updates"), style = BtnStyle.TONAL) { checkUpdates() }
+        c.button(t("Все сборки ↗", "All builds ↗"), style = BtnStyle.TEXT) { openUrl(UpdateLogic.PAGE) }
         c.h2(t("Проверка YouTube", "YouTube check"))
         c.muted(t("Поиск, страница видео, потоки, комментарии и канал через NewPipeExtractor. Показывает, что сломалось, если YouTube что-то поменял.",
             "Search, video page, streams, comments and channel through NewPipeExtractor. Shows what broke if YouTube changed something."))

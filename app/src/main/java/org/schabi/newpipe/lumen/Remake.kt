@@ -124,7 +124,13 @@ data class ROptions(
     /** A ready text too long for the video may be shortened. */
     val fit: Boolean = false,
     /** Longest proofreading, seconds; after it the draft goes on (0 — wait as long as it takes). */
-    val proofSec: Int = Remake.PROOF_SEC
+    val proofSec: Int = Remake.PROOF_SEC,
+    /** Gemini names the shot of every line, Lumen puts the line on the start of that shot (not the model's own seconds). */
+    val byShot: Boolean = true,
+    /** Voice and subtitles moved by this much against the picture, ms (quick editor, −3…+3 s). */
+    val shiftMs: Long = 0,
+    /** The author's words said at the very end after Gemini's text (a call to subscribe, to buy…); "" — none. */
+    val tail: String = ""
 )
 
 /** A made video in the history, with everything it was made from. */
@@ -187,6 +193,8 @@ object Remake {
     /** Silence kept between two voiced lines. */
     const val GAP_MS = 120L
     const val TAIL_MS = 200L
+    /** Largest shift of the voice and subtitles against the picture, ms. */
+    const val SHIFT_MAX = 3_000L
 
     /** Models of the feature: id, Russian and English label. */
     val MODELS = listOf(
@@ -391,13 +399,16 @@ object Remake {
     private const val CYRILLIC = "асеорхуАВСЕНКМОРТХһә"
 
     /** The plan in the AI [answer] for a video of [durMs], its times put in order; null when there is nothing to use. */
-    fun parse(answer: String, durMs: Long): RPlan? {
+    fun parse(answer: String, durMs: Long, byShot: Boolean = false): RPlan? {
         val o = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
-        val lines = objects(o.optJSONArray("lines")).mapNotNull { s ->
-            val a = ms(s.opt("from")) ?: return@mapNotNull null
+        val shots = if (byShot) shotsToEnd(scenes(o, durMs), durMs) else emptyList()
+        val raw = objects(o.optJSONArray("lines")).mapNotNull { s ->
             val text = oneScript(s.optString("text")).replace(Regex("\\s+"), " ").trim()
-            if (text.isEmpty()) null else RLine(a, ms(s.opt("to")) ?: (a + 2000), text, s.optString("tr").replace(Regex("\\s+"), " ").trim(), detail = s.optString("detail").trim())
+            val shot = if (s.has("scene")) s.optInt("scene", -1) else -1
+            val a = ms(s.opt("from")) ?: shots.getOrNull(shot)?.fromMs ?: return@mapNotNull null
+            if (text.isEmpty()) null else shot to RLine(a, ms(s.opt("to")) ?: (a + 2000), text, s.optString("tr").replace(Regex("\\s+"), " ").trim(), detail = s.optString("detail").trim())
         }
+        val lines = if (shots.isEmpty()) raw.map { it.second } else onShots(raw, shots)
         val clean = tidy(lines, durMs)
         return if (clean.isEmpty()) null else head(o, durMs, clean)
     }
@@ -406,6 +417,70 @@ object Remake {
     private fun head(o: JSONObject, durMs: Long, lines: List<RLine>): RPlan =
         RPlan(o.optString("title").trim(), o.optString("lang").trim().lowercase().substringBefore('-'), o.optString("summary").trim(),
             o.optBoolean("speech_in_source"), o.optString("source_sound").trim(), scenes(o, durMs), lines)
+
+    /** The shots up to the end of the video: a list that stops early (a light model does so) gets its last shot stretched. */
+    fun shotsToEnd(shots: List<RScene>, durMs: Long): List<RScene> =
+        if (shots.isEmpty() || shots.last().toMs >= durMs - 500) shots else shots.dropLast(1) + shots.last().copy(toMs = durMs)
+
+    /**
+     * Lines on the starts of their shots: the first line of a shot starts [SHOT_LEAD_MS] after its cut, the next ones of
+     * the same shot follow at a calm pace. A line without a known shot keeps the model's time.
+     */
+    fun onShots(lines: List<Pair<Int, RLine>>, shots: List<RScene>): List<RLine> {
+        val out = ArrayList<RLine>()
+        var lastShot = -1
+        var free = 0L
+        // in the order of the shots: two lines of one shot follow each other wherever the model wrote them
+        for ((k, l) in lines.sortedBy { (k, l) -> shots.getOrNull(k)?.fromMs ?: l.fromMs }) {
+            val s = shots.getOrNull(k)
+            if (s == null) { out += l; continue }
+            val start = if (k != lastShot) s.fromMs + SHOT_LEAD_MS else max(free, s.fromMs + SHOT_LEAD_MS)
+            val len = max(1000L, speechMs(l.text))
+            out += l.copy(fromMs = start, toMs = start + len)
+            free = start + len + GAP_MS
+            lastShot = k
+        }
+        return out.sortedBy { it.fromMs }
+    }
+
+    /** How far after its cut a line starts. */
+    const val SHOT_LEAD_MS = 150L
+
+    /** Added to the request when lines go by shots: no seconds of the model's own, the number of the shot instead. */
+    const val SHOT_RULE = "\n\nКАДРЫ И ВРЕМЯ: scenes — все кадры от 0 до самого конца видео, без пропусков; from каждого кадра — точная секунда склейки, " +
+        "когда картинка резко меняется (не через равные промежутки). У каждой реплики scene — номер её кадра в scenes (с 0): реплика " +
+        "прозвучит с начала этого кадра, from и to реплики Lumen поставит сам. Реплика не длиннее, чем можно спокойно произнести за время её кадра; " +
+        "к длинному кадру можно дать две реплики подряд."
+
+    /** The answer of a request with [SHOT_RULE]: lines carry the number of their shot. */
+    val SHOT_SCHEMA: JSONObject get() = SCHEMA.also { s ->
+        val line = s.getJSONObject("properties").getJSONObject("lines").getJSONObject("items")
+        line.getJSONObject("properties").put("scene", JSONObject().put("type", "INTEGER"))
+        line.put("required", JSONArray(listOf("scene", "text", "tr", "detail")))
+        line.put("propertyOrdering", JSONArray(listOf("scene", "from", "to", "detail", "text", "tr")))
+    }
+
+    // ---------- the author's ending ----------
+
+    /** How long the end of the video is kept for the author's ending [tail]: its speech and a breath, at most 40 % of the video. */
+    fun tailMs(tail: String, durMs: Long): Long = if (tail.isBlank()) 0 else min(speechMs(tail) + 700, durMs * 2 / 5)
+
+    /** Added to the request: the last seconds are left for the author's ending, the text leads to it. */
+    fun tailRule(tail: String, durMs: Long): String = if (tail.isBlank()) "" else
+        "\n\nКОНЦОВКА АВТОРА: последние ${String.format(java.util.Locale.US, "%.1f", tailMs(tail, durMs) / 1000.0)} с видео оставь без реплик — " +
+            "там прозвучит концовка автора: ${tail.trim()}\nПодведи текст к ней, не повторяй её своими словами."
+
+    /** [p] with the author's ending as the last line, on the last seconds; lines that reach into them are cut short. */
+    fun withTail(p: RPlan, tail: String, durMs: Long): RPlan {
+        val text = tail.replace(Regex("\\s+"), " ").trim()
+        if (text.isEmpty() || p.lines.any { it.detail == TAIL }) return p
+        val at = max(0L, durMs - tailMs(text, durMs))
+        val kept = p.lines.filter { it.fromMs < at - 700 }.map { if (it.toMs > at - GAP_MS) it.copy(toMs = max(it.fromMs + 700, at - GAP_MS)) else it }
+        return p.copy(lines = kept + RLine(at, max(at + 700, durMs - TAIL_MS), text, text, detail = TAIL))
+    }
+
+    /** [RLine.detail] of the author's ending: it is not proofread and stays the author's own. */
+    const val TAIL = "· концовка автора"
 
     private fun scenes(o: JSONObject, durMs: Long): List<RScene> = objects(o.optJSONArray("scenes")).mapNotNull { s ->
         val a = ms(s.opt("from")) ?: return@mapNotNull null
@@ -751,7 +826,15 @@ object Remake {
         var blocks = p.blocks.filterNot { StudioEdit.isArea(it) || EditCaptions.isSub(it) }
             .map { if (isVoice(it)) it.copy(volume = if (opt.voice) 1f else 0f) else it }
         for (a in areas) blocks = blocks + areaBlock(StudioEdit.nextId(blocks), cleanArea(a, total), fw, fh)
-        val words = subWords(lines, opt.subs, voiced)
+        // the voice and the subtitles moved against the picture: from where the voice was put, so a new shift does not add up
+        val shift = opt.shiftMs.coerceIn(-SHIFT_MAX, SHIFT_MAX)
+        if (shift != 0L || blocks.any { isVoice(it) }) blocks = blocks.map { b ->
+            val li = if (isVoice(b)) Regex("""voice_(\d+)\.wav""").find(b.file)?.groupValues?.get(1)?.toIntOrNull() else null
+            val at = li?.let { lines.getOrNull(it) }?.takeIf { it.atMs >= 0 && it.lenMs > 0 }?.atMs
+            if (at == null) b else b.copy(startMs = (at + shift).coerceIn(0L, max(0L, total - b.durMs)))
+        }
+        val words = subWords(lines.map { it.copy(fromMs = max(0L, it.fromMs + shift), toMs = max(300L, it.toMs + shift), atMs = if (it.atMs >= 0) max(0L, it.atMs + shift) else it.atMs) },
+            opt.subs, voiced.map { w -> val a = max(0L, w.startMs + shift); w.copy(startMs = a, endMs = max(a + 1, w.endMs + shift)) })
         val st = TextStyles.of(opt.style)
         if (words.isNotEmpty()) blocks = EditCaptions.withSubs(blocks, words, st?.words ?: 3, st?.look ?: "shadow", opt.subY.coerceIn(0.1f, 0.92f),
             st?.anim ?: "fade", fw, fh, total, st?.motion.orEmpty(), fontFor(words.joinToString(" ") { it.text }, opt.style))
@@ -776,6 +859,7 @@ object Remake {
     fun itemJson(i: RItem): JSONObject = JSONObject().put("id", i.id).put("url", i.url).put("at", i.at).put("prompt", i.prompt)
         .put("lang", i.opt.lang).put("quality", i.opt.quality).put("voice", i.opt.voice).put("voiceName", i.opt.voiceName).put("voiceModel", i.opt.voiceModel)
         .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit).put("proofSec", i.opt.proofSec)
+        .put("byShot", i.opt.byShot).put("shift", i.opt.shiftMs).put("tail", i.opt.tail)
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
         .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs).put("batch", i.batch)
@@ -790,7 +874,8 @@ object Remake {
         return RItem(id, o.optString("url"), o.optLong("at"), o.optString("prompt"),
             ROptions(o.optString("lang"), o.optInt("quality", d.quality), o.optBoolean("voice", true), o.optString("voiceName", d.voiceName), o.optString("voiceModel", d.voiceModel),
                 o.optInt("original", d.original).coerceIn(0, 100), o.optString("subs"), o.optString("style", d.style), o.optDouble("subY", d.subY.toDouble()).toFloat(), o.optString("model", MODEL),
-                o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true), o.optString("mode", BY_VIDEO), o.optBoolean("fit"), o.optInt("proofSec", PROOF_SEC)),
+                o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true), o.optString("mode", BY_VIDEO), o.optBoolean("fit"), o.optInt("proofSec", PROOF_SEC),
+                o.optBoolean("byShot", false), o.optLong("shift"), o.optString("tail")),
             o.optString("state", "error"), o.optString("error"), o.optString("srcTitle"), o.optString("channel"), o.optLong("dur"),
             o.optString("sent"), o.optString("usedModel"), o.optInt("inTok"), o.optInt("outTok"), o.optJSONObject("plan")?.let { planFrom(it) },
             o.optString("project"), o.optString("file"), o.optString("saved"), o.optInt("w"), o.optInt("h"), o.optLong("bytes"), o.optLong("took"),

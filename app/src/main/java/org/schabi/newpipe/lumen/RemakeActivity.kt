@@ -239,11 +239,19 @@ class RemakeActivity : LumenBase() {
             } else {
                 e.addTextChangedListener(changed { prompt = it })
                 button(if (own) t("📚 Добавить подачу из 100 промптов", "📚 Add a manner from 100 prompts") else t("📚 100 готовых промптов", "📚 100 ready prompts"), style = BtnStyle.TONAL) { templates() }
+                h2(t("Текст в конце", "Text at the end"))
+                muted(t("Прозвучит последним, после текста Gemini, слово в слово — вместе с ним уйдёт на озвучку и в субтитры. Например: «Подписывайтесь на канал!» или «Ссылка на товар в описании». Пусто — без концовки.",
+                    "Said last, after Gemini's text, word for word — voiced and subtitled with it. E.g. \"Subscribe to the channel!\" or \"The link to the product is in the description\". Empty — no ending."))
+                val tl = edit(t("Призыв в конце (необязательно)", "Call at the end (optional)"), opt.tail, multiline = true)
+                tl.addTextChangedListener(changed { s -> opt = opt.copy(tail = s.trim()); RemakePrefs.opt = opt })
+                val sugg = listOf(t("Подписывайтесь на канал!", "Subscribe to the channel!"), t("Ставьте лайк и подписывайтесь!", "Like and subscribe!"),
+                    t("Ссылка на товар — в описании.", "The link to the product is in the description."), t("Пишите в комментариях, что думаете!", "Tell us what you think in the comments!"))
+                add(choiceChips(ctx, sugg.map { it to it }, "") { s -> tl.setText(s) }, 4)
             }
         }
         c.card {
             h2(if (batch) t("4. Как", "4. How") else t("3. Как", "3. How"))
-            options(opt, full = true) { opt = it; RemakePrefs.opt = it }
+            options(opt, full = true) { opt = it.copy(tail = opt.tail); RemakePrefs.opt = opt }
         }
         if (batch) makeBtn = c.button(makeLabel(), primary = true) { start(true) } as? TextView
         else c.button(t("🎬 Создать ролик", "🎬 Create the video"), primary = true) { start() }
@@ -267,6 +275,7 @@ class RemakeActivity : LumenBase() {
         }
         check(t("🎙 Озвучка", "🎙 Voice-over"), o.voice) { set(o.copy(voice = it)) }
         if (full) spinner(t("Голос", "Voice"), GeminiVoice.VOICES.map { it.name to voiceLabel(it) }, o.voiceName) { set(o.copy(voiceName = it)) }
+        if (full) check(t("✍ Вычитка текста вторым запросом", "✍ Proofread the text with a second request"), o.proof) { set(o.copy(proof = it)) }
         val lvl = add(text(ctx, "", 14f, bold = true), 12)
         fun show(v: Int) { lvl.text = t("Звук и музыка оригинала: ", "Original sound and music: ") + if (v == 0) t("выключены", "off") else "$v%" }
         show(o.original)
@@ -359,19 +368,41 @@ class RemakeActivity : LumenBase() {
     private fun templates() = bottomSheet(t("📚 Готовые промпты", "📚 Ready prompts")) { dismiss ->
         muted(t("Нажмите — текст попадёт в поле, там его можно поправить. Язык выбирается отдельно. [В скобках] — то, что нужно вписать.",
             "Tap — the text goes to the field, where you can change it. The language is chosen apart. [Brackets] — what you have to fill in."))
-        var group = Lumen.prefs.getString("remake_tpl_group", null)?.takeIf { g -> RemakeTemplates.GROUPS.any { it.id == g } } ?: RemakeTemplates.GROUPS.first().id
+        var mine = myTemplates
+        val groups = listOf(RemakeTemplates.MINE_GROUP) + RemakeTemplates.GROUPS
+        var group = Lumen.prefs.getString("remake_tpl_group", null)?.takeIf { g -> groups.any { it.id == g } }
+            ?: if (mine.isNotEmpty()) RemakeTemplates.MINE else RemakeTemplates.GROUPS.first().id
+        button(t("＋ Сохранить текущий промпт в «Мои»", "＋ Save the current prompt to Mine"), style = BtnStyle.TONAL) {
+            val cur = promptEdit?.text?.toString()?.trim().orEmpty()
+            if (cur.none { it.isLetterOrDigit() }) return@button toast(t("Сначала напишите промпт в поле", "Write a prompt in the field first"))
+            val name = EditText(ctx).apply { hint = t("Название шаблона", "Template name"); setText(cur.lineSequence().first().take(40)) }
+            android.app.AlertDialog.Builder(ctx).setTitle(t("Сохранить шаблон", "Save the template")).setView(name)
+                .setPositiveButton(t("Сохранить", "Save")) { _, _ ->
+                    myTemplates = RemakeTemplates.addMine(myTemplates, name.text.toString(), cur, "m" + System.currentTimeMillis())
+                    Lumen.prefs.edit().putString("remake_tpl_group", RemakeTemplates.MINE).apply()
+                    toast(t("Сохранено в «⭐ Мои»", "Saved to ⭐ Mine"))
+                    dismiss()
+                }.setNegativeButton(t("Отмена", "Cancel"), null).show()
+        }
         val q = edit(t("🔍 Поиск: реклама, шутка, новости…", "🔍 Search: ad, joke, news…"))
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         fun fill() {
             box.removeAllViews()
             val query = q.text.toString().trim()
-            val list = if (query.isEmpty()) RemakeTemplates.inGroup(group) else RemakeTemplates.search(query)
+            val list = if (query.isNotEmpty()) RemakeTemplates.search(query, mine) else if (group == RemakeTemplates.MINE) mine else RemakeTemplates.inGroup(group)
+            if (query.isEmpty() && group == RemakeTemplates.MINE && mine.isEmpty())
+                box.addView(text(ctx, t("Пока пусто. Напишите промпт в поле и нажмите «＋ Сохранить текущий промпт».", "Empty so far. Write a prompt in the field and tap \"＋ Save the current prompt\"."), 13f, color = Palette.MUTED))
             for (tpl in list) box.addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 background = roundBg(Palette.ACCENT_SOFT, 12f, ctx)
                 addView(text(ctx, tpl.emoji + " " + if (ru) tpl.ru else tpl.en, 15f, bold = true))
                 addView(text(ctx, tpl.prompt, 13f, color = Palette.MUTED).apply { maxLines = 3 })
+                if (tpl.group == RemakeTemplates.MINE) addView(btn(ctx, t("🗑 Удалить шаблон", "🗑 Delete the template"), style = BtnStyle.TEXT) {
+                    myTemplates = myTemplates.filter { it.id != tpl.id }
+                    mine = myTemplates
+                    fill()
+                })
                 isClickable = true
                 setOnClickListener {
                     Lumen.prefs.edit().putString("remake_tpl_group", tpl.group).apply()
@@ -384,11 +415,16 @@ class RemakeActivity : LumenBase() {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
             if (list.isEmpty()) box.addView(text(ctx, t("Ничего не нашлось", "Nothing found"), 13f, color = Palette.MUTED))
         }
-        add(choiceChips(ctx, RemakeTemplates.GROUPS.map { it.id to if (ru) it.ru else it.en }, group) { group = it; q.setText(""); fill() }, 4)
+        add(choiceChips(ctx, groups.map { it.id to if (ru) it.ru else it.en }, group) { group = it; Lumen.prefs.edit().putString("remake_tpl_group", it).apply(); q.setText(""); fill() }, 4)
         q.addTextChangedListener(changed { fill() })
         add(box, 4)
         fill()
     }
+
+    /** The author's own templates ("⭐ Mine"). */
+    private var myTemplates: List<RTemplate>
+        get() = RemakeTemplates.mineFrom(Lumen.prefs.getString("remake_my_templates", "[]"))
+        set(v) = Lumen.prefs.edit().putString("remake_my_templates", RemakeTemplates.mineJson(v)).apply()
 
     // ---------- settings of the feature ----------
 
@@ -399,7 +435,11 @@ class RemakeActivity : LumenBase() {
         own.addTextChangedListener(changed { s -> val m = s.trim(); if (m.startsWith("gemini-")) { opt = opt.copy(model = m); RemakePrefs.opt = opt } })
         muted(t("По умолчанию 3.5 Flash: на проверке точнее всех попала в склейки и связно написала по-татарски. Если модель перегружена, ответит запасная.",
             "3.5 Flash by default: in our check it hit the cuts best and wrote coherent Tatar. When it is overloaded a spare model answers."))
+        check(t("Привязывать реплики к кадрам (точнее совпадают с видео)", "Put the lines on their shots (closer to the picture)"), opt.byShot) { opt = opt.copy(byShot = it); RemakePrefs.opt = opt }
+        muted(t("Gemini называет кадр каждой реплики, а Lumen ставит её на начало этого кадра — вместо секунд, которые модель часто ставит наугад. Выключите, чтобы брать время из ответа Gemini как есть.",
+            "Gemini names the shot of every line and Lumen puts it on the start of that shot — instead of the seconds a model often guesses. Turn off to take Gemini's times as they are."))
         check(t("Вычитывать текст вторым запросом (грамотнее, +10–30 с)", "Proofread the text with a second request (better language, +10–30 s)"), opt.proof) { opt = opt.copy(proof = it); RemakePrefs.opt = opt }
+        muted(t("Снимите галочку — вычитки не будет совсем: текст Gemini идёт на озвучку сразу.", "Untick — no proofreading at all: Gemini's text goes to the voice right away."))
         spinner(t("Вычитка: ждать не дольше", "Proofreading: wait no longer than"), Remake.PROOF_LIMITS.map { sec ->
             sec.toString() to if (sec == 0) t("без ограничения", "no limit") else if (sec < 60) t("$sec с", "$sec s") else t("${sec / 60} мин", "${sec / 60} min") + if (sec % 60 != 0) t(" ${sec % 60} с", " ${sec % 60} s") else ""
         }, opt.proofSec.toString()) { opt = opt.copy(proofSec = it.toIntOrNull() ?: Remake.PROOF_SEC); RemakePrefs.opt = opt }
@@ -845,7 +885,23 @@ class RemakeActivity : LumenBase() {
         controls()
         c.card {
             h2(t("Звук и субтитры", "Sound and subtitles"))
-            options(edited, full = false) { edited = it }
+            options(edited, full = false) { edited = it.copy(shiftMs = edited.shiftMs) }
+            val sh = add(text(ctx, "", 14f, bold = true), 12)
+            fun showShift(ms: Long) {
+                sh.text = t("Сдвиг голоса и субтитров: ", "Shift of the voice and subtitles: ") + when {
+                    ms == 0L -> t("нет", "none")
+                    ms < 0 -> t("раньше на ", "earlier by ") + String.format(Locale.US, "%.1f", -ms / 1000.0) + t(" с", " s")
+                    else -> t("позже на ", "later by ") + String.format(Locale.US, "%.1f", ms / 1000.0) + t(" с", " s")
+                }
+            }
+            showShift(edited.shiftMs)
+            val steps = (Remake.SHIFT_MAX / 100).toInt()
+            add(bar(steps * 2, (edited.shiftMs / 100).toInt() + steps, sh.text.toString()) { v, up ->
+                val ms = (v - steps) * 100L
+                showShift(ms)
+                if (up) edited = edited.copy(shiftMs = ms)
+            }, 4)
+            muted(t("Если голос и субтитры отстают от картинки — двигайте влево. Gemini заново не спрашивается.", "If the voice and subtitles lag behind the picture — move left. Gemini is not asked again."))
         }
         c.button(t("🎬 Собрать заново", "🎬 Build again"), primary = true) {
             val done = list.map { Remake.cleanArea(it, dur) }

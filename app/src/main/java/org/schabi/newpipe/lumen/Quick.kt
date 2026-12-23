@@ -574,10 +574,6 @@ class LinkActivity : LumenBase() {
             // share target "Lumen: comments": collect and summarise this video's comments right away, no menu
             QuickAnalysis.start(this, text, CommentDigest.MODE)
             finish()
-        } else if (intent.component?.className?.endsWith(".RemakeLink") == true) {
-            // share target "Lumen: create a video": straight to the prompt
-            Nav.show(this, RemakeActivity.newIntent(this, text))
-            finish()
         } else {
             // a video link: choose analysis or video style
             chooseLinkAction(text) { finish() }

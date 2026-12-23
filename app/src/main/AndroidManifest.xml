@@ -224,18 +224,21 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity-alias>
-        <!-- Share a YouTube video → "Create a video from this one" right away -->
-        <activity-alias
-            android:name=".lumen.RemakeLink"
+        <!-- Share a YouTube video → "Create a video from this one" right away.
+             An activity of its own, not an alias: some share sheets show an alias under its target's label. -->
+        <activity
+            android:name=".lumen.RemakeShareActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="true"
             android:label="@string/lumen_remake_share"
-            android:targetActivity=".lumen.LinkActivity">
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-        </activity-alias>
+        </activity>
         <!-- Focused collection from Share: each result opens as its own task in Recents -->
         <activity
             android:name=".lumen.HarvestActivity"

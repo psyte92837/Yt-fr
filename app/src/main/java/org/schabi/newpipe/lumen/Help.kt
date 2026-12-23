@@ -50,6 +50,7 @@ object HelpMap {
         "BiteActivity" to "bite",
         "BiteShareActivity" to "bite",
         "RemakeActivity" to "remake",
+        "RemakeShareActivity" to "remake",
         "PlayerActivity" to "player",
         "StudioEditorActivity" to "studio",
         "WebLayerActivity" to "montage",

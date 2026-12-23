@@ -766,3 +766,15 @@ class RemakeActivity : LumenBase() {
         }
     }
 }
+
+/** Share target "Create a video from this one": straight to the form of the section with the shared link. */
+class RemakeShareActivity : LumenBase() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.dataString ?: ""
+        L.i("remake", "shared: ${text.take(200)}")
+        if (!Settings.wizardDone) Settings.wizardDone = true
+        Nav.show(this, RemakeActivity.newIntent(this, text))
+        finish()
+    }
+}

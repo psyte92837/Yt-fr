@@ -460,6 +460,8 @@ object Help {
             listOf(
                 t("Вход: YouTube → «Поделиться» → «Создать ролик на этой основе», или «Поделиться → Lumen» → «🎬 Создать ролик на этой основе», или меню ⋮ на главной.",
                     "Entry: YouTube → \"Share\" → \"Create a video from this one\", or \"Share → Lumen\" → \"🎬 Create a video from this one\", or the ⋮ menu on Home."),
+                t("Выберите вариант. «🎞 По смыслу видео» — текст рождается из самого видео. «✍ Свой контент» — ваш готовый текст слово в слово (Gemini только раскладывает фразы по подходящим кадрам) или текст на вашу тему по промпту, а видео служит картинкой.",
+                    "Choose the variant. \"🎞 By the video\" — the text comes from the video itself. \"✍ My content\" — your ready text word for word (Gemini only lays the phrases over fitting shots) or a text on your topic by a prompt, with the video as the picture."),
                 t("Напишите, что сделать, или откройте «📚 100 готовых промптов»: реклама, сторис, новости, шутки, обучение… То, что в [скобках], впишите сами.",
                     "Type what to make or open \"📚 100 ready prompts\": ads, Stories, news, jokes, education… Fill in what is in [brackets]."),
                 t("Выберите язык («По промпту» — как написано в запросе), качество, голос, громкость оригинала (0 — выключить), субтитры и их стиль. «🎬 Создать ролик» — дальше всё в фоне, готовое придёт уведомлением и в Фильмы/Lumen.",

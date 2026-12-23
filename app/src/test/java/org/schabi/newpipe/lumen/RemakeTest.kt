@@ -91,6 +91,77 @@ class RemakeTest {
         assertEquals(p, Remake.proofread(p, "ошибка"))
     }
 
+    // ---------- the author's own content ----------
+
+    @Test
+    fun readyTextIsCutWithoutLosingAWord() {
+        val s = "Привет! Меня зовут Анна, т. е. Аня. Открываю курсы английского для взрослых: занятия проходят вечером, группы маленькие, преподаватели терпеливые, а первый урок бесплатный.\n\n- Запись в Telegram.\n***\nЖду вас"
+        val p = Remake.phrases(s)
+        fun words(x: String) = Regex("[\\p{L}\\d]+").findAll(x).map { it.value }.toList()
+        assertEquals(words(s), p.flatMap { words(it) })
+        assertTrue("$p", p.all { it.length <= 100 } && p.first() == "Привет! Меня зовут Анна, т. е. Аня." && p.last() == "Жду вас")
+        assertEquals(200, Remake.phrases("слово ".repeat(200)).sumOf { words(it).size })
+        assertTrue(Remake.phrases(" \n — \n").isEmpty())
+        assertTrue(Remake.tooLong("а".repeat(1400), 60_000) && !Remake.tooLong("а".repeat(700), 60_000))
+    }
+
+    @Test
+    fun readyTextStaysTheAuthorsOwn() {
+        val ph = listOf("Первая фраза.", "Вторая фраза.", "Третья фраза.", "Четвёртая.")
+        // the AI changed words, forgot the third, mixed up the time of the last
+        val a = """{"title":"T","lang":"ru","source_lang":"ru","scenes":[{"from":0,"to":5,"what":"к","text_on_screen":""}],
+            "lines":[{"n":1,"from":0.2,"to":2,"text":"Другое","tr":"First"},{"n":2,"from":3,"to":5,"tr":"Second"},{"n":4,"from":2,"to":9,"tr":"Fourth"},{"n":9,"from":1,"to":2}]}"""
+        for (lang in listOf("", "ru")) {
+            val p = Remake.parsePlaced(a, ph, 6_000, lang, false)!!
+            assertEquals(ph, p.lines.map { it.text })
+            assertEquals(200L, p.lines[0].fromMs)
+            assertEquals(3000L, p.lines[1].fromMs)
+            p.lines.zipWithNext { x, y -> assertTrue("${p.lines}", x.toMs <= y.fromMs) }
+            assertTrue(p.lines.last().toMs <= 6_000)
+            assertEquals("Second", p.lines[1].tr)
+        }
+        // a translation with a hole is refused, a shortened text may skip phrases
+        assertNull(Remake.parsePlaced(a, ph, 10_000, "tt", false))
+        assertEquals(listOf("Другое"), Remake.parsePlaced(a, ph, 10_000, "", true)!!.lines.map { it.text })
+        assertNull(Remake.parsePlaced("{}", ph, 10_000, "", false))
+    }
+
+    @Test
+    fun readyTextFillsTheVideo() {
+        // as the light model answered: six phrases in the first half of 43 s
+        val at = listOf(300L, 4700L, 9300L, 12_900L, 17_500L, 19_300L)
+        val cuts = listOf(0L, 3200L, 6200L, 11_000L, 14_900L, 20_000L, 26_200L, 29_600L, 36_500L)
+        val s = Remake.spread(at, 3300, cuts, 43_470)
+        assertEquals(300L, s.first())
+        assertTrue("$s", s.last() in 34_000..39_800 && s.zipWithNext().all { (a, b) -> b - a > 2000 })
+        assertEquals("to the cut nearby", 26_350L, s[3])
+        // already over the whole video, or too short to be spread
+        assertEquals(listOf(300L, 20_000L, 38_000L), Remake.spread(listOf(300L, 20_000L, 38_000L), 3000, cuts, 43_470))
+        assertEquals(listOf(300L, 5000L), Remake.spread(listOf(300L, 5000L), 3000, cuts, 43_470))
+        assertTrue(Remake.spread(emptyList(), 0, cuts, 43_470).isEmpty())
+    }
+
+    @Test
+    fun ownContentHasItsOwnRequests() {
+        val tpl = REMAKE_PROMPTS.getValue("remake_place")
+        val s = Remake.placePrompt(tpl, listOf("Скидка {ui} 20%", "Ждём"), "Видео", 30_000, "", false, "Русский")
+        assertTrue("1. (1.1 с) Скидка {ui} 20%\n2. (0.3 с) Ждём" in s && "Слова автора не меняй" in s)
+        assertFalse(Regex("\\{(fields|rule|dur|title|request)}").containsMatchIn(s))
+        assertTrue("Переведи фразы на татарский" in Remake.placePrompt(tpl, listOf("а"), "", 30_000, "tt", false, "Русский"))
+        assertTrue("сократи его" in Remake.placePrompt(tpl, listOf("а"), "", 30_000, "", true, "Русский"))
+        fun keys(exact: Boolean) = Remake.placeSchema(exact, 3).getJSONObject("properties").getJSONObject("lines").getJSONObject("items").getJSONObject("properties")
+        assertFalse(keys(true).has("text"))
+        assertTrue(keys(false).has("text") && keys(false).has("n"))
+        assertEquals(3, Remake.placeSchema(true, 3).getJSONObject("properties").getJSONObject("lines").getInt("minItems"))
+        assertFalse(Remake.SCHEMA.getJSONObject("properties").has("source_lang"))
+        val o = Remake.prompt(REMAKE_PROMPTS.getValue("remake_own"), "мои курсы", "V", "", 30_000, "", "Русский")
+        assertTrue("«мои курсы»" in o && !Regex("\\{[a-z]+}").containsMatchIn(o))
+        val i = RItem("r1", "u", 1, "текст", ROptions(mode = Remake.BY_TEXT, fit = true))
+        assertEquals(i, Remake.fromJson(Remake.toJson(listOf(i))).single())
+        // videos made before the variants existed
+        assertEquals(Remake.BY_VIDEO, Remake.itemFrom(JSONObject().put("id", "r2"))!!.opt.mode)
+    }
+
     // ---------- the voice ----------
 
     @Test

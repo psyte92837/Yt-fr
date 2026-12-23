@@ -35,6 +35,36 @@ val REMAKE_PROMPTS = linkedMapOf(
             "5. Если в исходнике говорят, опирайся на смысл сказанного.\n" +
             "6. Не выдумывай характеристики, цены и факты, которых нет в видео, названии и запросе."
         ),
+    "remake_own" to (
+        "ЗАДАНИЕ АВТОРА (главное — тема, факты, тон и призыв берутся отсюда):\n«{request}»\n\n" +
+            "Напиши по нему текст озвучки и наложи его на чужое видео. Видео — только картинка под текст: говори о теме задания, а не о видео. " +
+            "Длина {dur} с. Посмотри её целиком, кадр за кадром. Язык озвучки и субтитров: {lang}.\n\n" +
+            "Верни JSON:\n" +
+            "title — название нового ролика на языке озвучки; lang — код языка озвучки (ru, tt, en…); summary — 2–3 предложения на языке {ui}: что в видео;\n" +
+            "speech_in_source — есть ли в исходнике речь; source_sound — что слышно в исходнике (на языке {ui});\n" +
+            "scenes — все кадры подряд: from и to — секунды точной склейки с десятыми, what — что видно (на языке {ui}), text_on_screen — надписи в кадре;\n" +
+            "lines — озвучка и субтитры: from и to — секунды с десятыми, detail — чем кадр подходит к реплике (действие, настроение, образ), text — на языке озвучки, tr — точный перевод на язык {ui}.\n\n" +
+            "ПРАВИЛА ДЛЯ lines:\n" +
+            "1. Каждая мысль стоит на кадре, который подходит ей по смыслу: действие к действию, образ к образу, итог к финалу; реплика начинается не позже 0.3 с после склейки своего кадра.\n" +
+            "2. Вместе реплики — один связный текст: зацепка в первые 2 секунды, развитие, финал или призыв из задания. Реплик {count}, без речи не дольше 4 секунд подряд.\n" +
+            "3. Законченная фраза 3–12 слов; знаков в text не больше (to−from)×13. Реплики не пересекаются; последняя кончается за 0.5 с до конца видео.\n" +
+            "4. Живой грамотный язык носителя, без кальки; имена и марки — как в задании.\n" +
+            "5. Имена, марки, цены, цифры, условия и обещания — только из задания: не выдумывай («места ограничены», «результат за месяц») и не бери марку или товар из видео.\n\n" +
+            "Ещё раз, о чём текст: «{request}». Каждая реплика — об этом. Реплика про само видео (вещь, марку или человека в кадре) — ошибка: кадр даёт только образ, на котором стоит мысль автора."
+        ),
+    "remake_place" to (
+        "Автор даёт готовый текст, его фразы пронумерованы. Наложи их на видео по смыслу. Видео: «{title}», длина {dur} с. Посмотри его целиком, кадр за кадром.\n\n" +
+            "ФРАЗЫ:\n{request}\n\n" +
+            "Верни JSON:\n" +
+            "title — короткое название ролика на языке озвучки; source_lang — код языка, на котором написаны фразы автора; lang — код языка озвучки; summary — 2–3 предложения на языке {ui}: что в видео;\n" +
+            "speech_in_source — есть ли в исходнике речь; source_sound — что слышно в исходнике (на языке {ui});\n" +
+            "scenes — все кадры подряд: from и to — секунды точной склейки с десятыми, what — что видно (на языке {ui}), text_on_screen — надписи в кадре;\n" +
+            "lines — фразы: n — номер, from и to — секунды с десятыми, detail — чем кадр подходит к фразе, {fields}.\n\n" +
+            "ПРАВИЛА:\n" +
+            "1. Порядок фраз не меняй. Каждую поставь на кадр, который подходит ей по смыслу: действие к действию, образ к образу, итог к финалу; начало — не позже 0.3 с после склейки кадра.\n" +
+            "2. На фразу нужно не меньше (число знаков / 14) секунд; указано в скобках. Фразы не пересекаются и занимают всё видео, а не только начало; последняя кончается за 0.5 с до конца.\n" +
+            "3. {rule}"
+        ),
     "remake_proof" to (
         "Реплики озвучки короткого ролика, язык — {lang}. Запрос автора: «{request}». О чём видео: {summary}\n\n" +
             "Проверь каждую реплику как придирчивый носитель и верни их все в том же порядке: n — номер, text — готовая реплика, tr — точный перевод готовой реплики на язык {ui}.\n" +
@@ -78,7 +108,11 @@ data class ROptions(
     val clip: String = "",
     val clipAtMs: Long = 0,
     /** The lines are read once more by an "editor" (a second, text-only request). */
-    val proof: Boolean = true
+    val proof: Boolean = true,
+    /** Where the words come from: "video" — the meaning of the video, "own" — the author's topic, "text" — the author's ready text. */
+    val mode: String = Remake.BY_VIDEO,
+    /** A ready text too long for the video may be shortened. */
+    val fit: Boolean = false
 )
 
 /** A made video in the history, with everything it was made from. */
@@ -111,6 +145,11 @@ data class RItem(
 object Remake {
     const val PROTOCOL = "lumen.remake v1"
     const val TASK = "remake"
+    const val BY_VIDEO = "video"
+    const val BY_TOPIC = "own"
+    const val BY_TEXT = "text"
+    /** Request of the first variant when the author typed nothing. */
+    const val PLAIN = "Озвучить с субтитрами по смыслу видеоряда."
     const val MODEL = "gemini-3.5-flash"
     const val MAX_MS = 10 * 60_000L
     const val MAX_ITEMS = 100
@@ -188,6 +227,119 @@ object Remake {
         )
     }
 
+    // ---------- the author's ready text ----------
+
+    /** Letters a voice says in a second: how long a text takes. */
+    private const val PACE = 14.0
+    fun speechMs(text: String): Long = (text.trim().length * 1000 / PACE).toLong()
+
+    /** A text that would have to be read more than a quarter faster than usual does not fit. */
+    fun tooLong(text: String, durMs: Long): Boolean = speechMs(text) > (durMs - TAIL_MS) * 1.25
+
+    /**
+     * The text cut into phrases to be placed one by one: at line breaks and ends of sentences, long ones at a comma or a
+     * space, crumbs joined to a neighbour. Not a word is lost or changed.
+     */
+    fun phrases(text: String): List<String> {
+        val out = ArrayList<String>()
+        for (par in text.lines()) {
+            val s = par.replace(Regex("\\s+"), " ").trim().replace(Regex("^[-•*–—]\\s+"), "")
+            if (s.none { it.isLetterOrDigit() }) continue
+            val first = out.size
+            for (x in s.split(Regex("(?<=[.!?…][»\")]?)\\s+(?=[\\p{Lu}\\d«\"(—–-])"))) for (y in halves(x)) {
+                val prev = out.lastOrNull()
+                if (out.size > first && prev != null && (prev.length < 12 || y.length < 12) && prev.length + y.length < MAX_PHRASE) out[out.lastIndex] = "$prev $y"
+                else out += y
+            }
+        }
+        return out
+    }
+    private const val MAX_PHRASE = 100
+
+    private fun halves(s: String): List<String> {
+        if (s.length <= MAX_PHRASE) return listOf(s)
+        fun near(c: (Int) -> Boolean) = (1 until s.length).filter { s[it] == ' ' && c(it) }.minByOrNull { abs(it - s.length / 2) }
+        val at = near { s[it - 1] in ",;:" && it > s.length / 5 && it < s.length * 4 / 5 } ?: near { true } ?: return listOf(s)
+        return halves(s.substring(0, at)) + halves(s.substring(at + 1))
+    }
+
+    /** What may be done to the words of a ready text: nothing ([exact]), a translation, a cut. */
+    fun placePrompt(template: String, phrases: List<String>, title: String, durMs: Long, lang: String, shorten: Boolean, ui: String): String {
+        val exact = lang.isBlank() && !shorten
+        val to = langRu(lang).lowercase()
+        val rule = when {
+            exact -> "Слова автора не меняй. В lines верни ${phrases.size} объектов — по одному на каждую фразу, с её номером и временем."
+            shorten -> "Текст не помещается в видео: сократи его примерно до ${((durMs - TAIL_MS) / 1000.0 * PACE).toInt()} знаков в сумме" + (if (lang.isBlank()) "" else " и переведи на $to язык") +
+                ". Сохрани смысл, тон, имена, цифры и призыв; второстепенные фразы можно пропустить, новых мыслей не добавляй."
+            else -> "Переведи фразы на $to язык живо и точно, без кальки; имена, цифры и призыв сохрани. В lines верни ${phrases.size} объектов — по одному на каждую фразу. Фразу, которая уже на этом языке, не меняй ни в чём."
+        }
+        return template.replace("{fields}", if (exact) "tr — точный перевод фразы на язык {ui}" else "text — готовая фраза на языке озвучки, tr — её точный перевод на язык {ui}").replace("{rule}", rule)
+            .replace("{dur}", String.format(java.util.Locale.US, "%.1f", durMs / 1000.0)).replace("{ui}", ui.lowercase()).replace("{title}", title.ifBlank { "—" })
+            .replace("{request}", phrases.withIndex().joinToString("\n") { (i, s) -> "${i + 1}. (${String.format(java.util.Locale.US, "%.1f", speechMs(s) / 1000.0)} с) $s" })
+    }
+
+    /** Answer to [placePrompt]; [count] — how many phrases it must have at least (a light model may leave the list empty). */
+    fun placeSchema(exact: Boolean, count: Int): JSONObject = SCHEMA.apply {
+        getJSONObject("properties").put("source_lang", JSONObject().put("type", "STRING"))
+        getJSONArray("required").put("source_lang")
+        getJSONArray("propertyOrdering").put("source_lang")
+        val num = JSONObject().put("type", "NUMBER")
+        val str = JSONObject().put("type", "STRING")
+        val f = listOf("n" to JSONObject().put("type", "INTEGER"), "from" to num, "to" to num, "detail" to str) + (if (exact) emptyList() else listOf("text" to str)) + ("tr" to str)
+        getJSONObject("properties").getJSONObject("lines").put("minItems", count).put("items", JSONObject().put("type", "OBJECT").put("properties", JSONObject().apply { f.forEach { put(it.first, it.second) } })
+            .put("required", JSONArray(f.map { it.first })).put("propertyOrdering", JSONArray(f.map { it.first })))
+    }
+
+    /**
+     * The plan for a ready text: the AI gives the places, the words are the author's own [phrases] (never those of the
+     * answer unless they were to be translated to [lang] or shortened). A phrase the AI forgot stands between its neighbours.
+     */
+    fun parsePlaced(answer: String, phrases: List<String>, durMs: Long, lang: String, shorten: Boolean): RPlan? {
+        val o = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
+        val by = objects(o.optJSONArray("lines")).filter { it.optInt("n") in 1..phrases.size }.associateBy { it.optInt("n") - 1 }
+        if (by.isEmpty()) return null
+        // already in the language asked for: not a word is touched
+        val same = !shorten && o.optString("source_lang").lowercase().substringBefore('-') == lang.lowercase()
+        val exact = (lang.isBlank() && !shorten) || same
+        val texts = phrases.indices.map { i -> if (exact) phrases[i] else by[i]?.optString("text")?.let { oneScript(it) }?.replace(Regex("\\s+"), " ")?.trim().orEmpty() }
+        // a translation with holes would lose the author's words silently
+        if (!exact && !shorten && texts.any { it.isEmpty() }) return null
+        val keep = phrases.indices.filter { texts[it].isNotEmpty() }
+        if (keep.isEmpty()) return null
+        val at = keep.map { ms(by[it]?.opt("from"))?.takeIf { x -> x < durMs } }.toMutableList()
+        for (k in at.indices) if (at[k] == null) {
+            val a = if (k == 0) 0L else at[k - 1]!! + speechMs(texts[keep[k - 1]])
+            val n = (k + 1 until at.size).firstOrNull { at[it] != null }
+            at[k] = if (n == null || at[n]!! <= a) a else a + (at[n]!! - a) / (n - k + 1)
+        }
+        var last = 0L
+        val spread = spread(at.runningFold(0L) { a, x -> max(a, x!!) }.drop(1), speechMs(texts[keep.last()]), scenes(o, durMs).map { it.fromMs }, durMs)
+        val lines = keep.mapIndexed { k, i ->
+            last = max(last, spread[k])
+            RLine(last, last, texts[i], by[i]?.optString("tr").orEmpty().replace(Regex("\\s+"), " ").trim(), detail = by[i]?.optString("detail").orEmpty().trim())
+        }
+        val slots = place(lines, texts.filter { it.isNotEmpty() }.map { max(500L, speechMs(it)) }, durMs)
+        return head(o, durMs, lines.mapIndexed { k, l -> l.copy(fromMs = slots[k].startMs, toMs = slots[k].startMs + slots[k].lenMs) })
+    }
+
+    /**
+     * Starts [at] of phrases that end long before the video does (a light model packs them into its beginning) drawn out
+     * over all of it, each to the nearest cut; the last one takes [lastMs] to say. A text of one or two phrases stays.
+     */
+    fun spread(at: List<Long>, lastMs: Long, cuts: List<Long>, durMs: Long): List<Long> {
+        val from = at.firstOrNull() ?: return at
+        val end = at.last() + lastMs
+        if (at.size < 3 || at.last() <= from || end >= durMs * 0.75) return at
+        val k = (durMs - TAIL_MS - lastMs - 1000 - from).toDouble() / (at.last() - from)
+        if (k <= 1) return at
+        var prev = -1L
+        return at.map { a ->
+            val x = from + ((a - from) * k).toLong()
+            val cut = cuts.filter { it > prev && it + lastMs < durMs - TAIL_MS }.minByOrNull { abs(it - x) }?.takeIf { abs(it - x) <= 1200 }
+            (if (a == from) x else (cut?.plus(150) ?: x)).also { prev = it }
+        }
+    }
+
     // ---------- answer ----------
 
     /** Seconds (12.4) or a clock ("0:12.4") → ms; null when neither. */
@@ -210,22 +362,25 @@ object Remake {
     /** The plan in the AI [answer] for a video of [durMs], its times put in order; null when there is nothing to use. */
     fun parse(answer: String, durMs: Long): RPlan? {
         val o = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
-        fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
-        val scenes = list("scenes").mapNotNull { s ->
-            val a = ms(s.opt("from")) ?: return@mapNotNull null
-            val b = ms(s.opt("to")) ?: return@mapNotNull null
-            if (a >= durMs || b <= a) null else RScene(a, min(b, durMs), s.optString("what").trim(), s.optString("text_on_screen").trim())
-        }.sortedBy { it.fromMs }
-        val lines = list("lines").mapNotNull { s ->
+        val lines = objects(o.optJSONArray("lines")).mapNotNull { s ->
             val a = ms(s.opt("from")) ?: return@mapNotNull null
             val text = oneScript(s.optString("text")).replace(Regex("\\s+"), " ").trim()
             if (text.isEmpty()) null else RLine(a, ms(s.opt("to")) ?: (a + 2000), text, s.optString("tr").replace(Regex("\\s+"), " ").trim(), detail = s.optString("detail").trim())
         }
         val clean = tidy(lines, durMs)
-        if (clean.isEmpty()) return null
-        return RPlan(o.optString("title").trim(), o.optString("lang").trim().lowercase().substringBefore('-'), o.optString("summary").trim(),
-            o.optBoolean("speech_in_source"), o.optString("source_sound").trim(), scenes, clean)
+        return if (clean.isEmpty()) null else head(o, durMs, clean)
     }
+
+    /** The plan of answer [o] with ready [lines]. */
+    private fun head(o: JSONObject, durMs: Long, lines: List<RLine>): RPlan =
+        RPlan(o.optString("title").trim(), o.optString("lang").trim().lowercase().substringBefore('-'), o.optString("summary").trim(),
+            o.optBoolean("speech_in_source"), o.optString("source_sound").trim(), scenes(o, durMs), lines)
+
+    private fun scenes(o: JSONObject, durMs: Long): List<RScene> = objects(o.optJSONArray("scenes")).mapNotNull { s ->
+        val a = ms(s.opt("from")) ?: return@mapNotNull null
+        val b = ms(s.opt("to")) ?: return@mapNotNull null
+        if (a >= durMs || b <= a) null else RScene(a, min(b, durMs), s.optString("what").trim(), s.optString("text_on_screen").trim())
+    }.sortedBy { it.fromMs }
 
     /** The plan before its lines were voiced. */
     fun unvoiced(p: RPlan): RPlan = p.copy(lines = p.lines.map { it.copy(atMs = -1, lenMs = 0) })
@@ -589,7 +744,7 @@ object Remake {
 
     fun itemJson(i: RItem): JSONObject = JSONObject().put("id", i.id).put("url", i.url).put("at", i.at).put("prompt", i.prompt)
         .put("lang", i.opt.lang).put("quality", i.opt.quality).put("voice", i.opt.voice).put("voiceName", i.opt.voiceName).put("voiceModel", i.opt.voiceModel)
-        .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof)
+        .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit)
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
         .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs)
@@ -604,7 +759,7 @@ object Remake {
         return RItem(id, o.optString("url"), o.optLong("at"), o.optString("prompt"),
             ROptions(o.optString("lang"), o.optInt("quality", d.quality), o.optBoolean("voice", true), o.optString("voiceName", d.voiceName), o.optString("voiceModel", d.voiceModel),
                 o.optInt("original", d.original).coerceIn(0, 100), o.optString("subs"), o.optString("style", d.style), o.optDouble("subY", d.subY.toDouble()).toFloat(), o.optString("model", MODEL),
-                o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true)),
+                o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true), o.optString("mode", BY_VIDEO), o.optBoolean("fit")),
             o.optString("state", "error"), o.optString("error"), o.optString("srcTitle"), o.optString("channel"), o.optLong("dur"),
             o.optString("sent"), o.optString("usedModel"), o.optInt("inTok"), o.optInt("outTok"), o.optJSONObject("plan")?.let { planFrom(it) },
             o.optString("project"), o.optString("file"), o.optString("saved"), o.optInt("w"), o.optInt("h"), o.optLong("bytes"), o.optLong("took"),
@@ -619,6 +774,19 @@ object Remake {
 
     fun fromJson(s: String): List<RItem> = runCatching { objects(JSONObject(s).optJSONArray("items")).mapNotNull { itemFrom(it) } }.getOrDefault(emptyList())
 
+    /** The prompt of a variant in [REMAKE_PROMPTS]. */
+    fun promptKey(mode: String): String = when (mode) {
+        BY_TEXT -> "remake_place"
+        BY_TOPIC -> "remake_own"
+        else -> "remake"
+    }
+
+    fun modeName(m: String): String = when (m) {
+        BY_TEXT -> t("свой готовый текст", "own ready text")
+        BY_TOPIC -> t("свой контент по промпту", "own content by a prompt")
+        else -> t("по смыслу видео", "by the meaning of the video")
+    }
+
     fun clipName(place: String): String = when (place) {
         "end" -> t("в конце", "at the end")
         "start" -> t("в начале", "at the start")
@@ -631,6 +799,7 @@ object Remake {
         fun line(k: String, v: String) { if (v.isNotBlank()) append(k).append(": ").append(v).append('\n') }
         line(t("Название", "Title"), i.name)
         line(t("Исходник", "Source"), listOf(i.srcTitle, i.channel, i.url).filter { it.isNotBlank() }.joinToString(" · "))
+        line(t("Вариант", "Variant"), modeName(i.opt.mode))
         line(t("Длина", "Length"), StudioEdit.clock(i.durMs))
         line(t("Язык", "Language"), i.plan?.lang.orEmpty())
         line(t("Модель", "Model"), i.usedModel.ifBlank { i.opt.model } + if (i.inTok > 0) " · ${i.inTok} → ${i.outTok} ток." else "")
@@ -646,7 +815,7 @@ object Remake {
             append('\n').append(t("КАДРЫ", "SHOTS")).append('\n')
             p.scenes.forEach { append(StudioEdit.clock(it.fromMs)).append("–").append(StudioEdit.clock(it.toMs)).append("  ").append(it.what).append(if (it.onScreen.isBlank()) "" else " [${it.onScreen}]").append('\n') }
         }
-        append('\n').append(t("ПРОМПТ", "PROMPT")).append('\n').append(i.prompt).append('\n')
+        append('\n').append(if (i.opt.mode == BY_TEXT) t("ВАШ ТЕКСТ", "YOUR TEXT") else t("ПРОМПТ", "PROMPT")).append('\n').append(i.prompt).append('\n')
         if (i.sent.isNotBlank()) append('\n').append(t("ОТПРАВЛЕНО В GEMINI", "SENT TO GEMINI")).append('\n').append(i.sent).append('\n')
     }
 }

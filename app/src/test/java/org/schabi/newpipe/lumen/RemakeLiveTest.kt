@@ -31,6 +31,9 @@ class RemakeLiveTest {
         return c.inputStream.bufferedReader().readText()
     }
 
+    /** LUMEN_REMAKE_MODEL — the model to start from when the usual one is overloaded. */
+    private fun models(proof: Boolean) = Remake.models(System.getenv("LUMEN_REMAKE_MODEL") ?: Remake.MODEL, proof)
+
     private fun first(models: List<String>, body: JSONObject): String = models.firstNotNullOfOrNull { m ->
         runCatching { post(m, body) }.onSuccess { println("$m ok") }.onFailure { println(it.message?.take(120)) }.getOrNull()
     } ?: error("no model answered")
@@ -42,30 +45,35 @@ class RemakeLiveTest {
         val dir = File(out).apply { mkdirs() }
         val url = System.getenv("LUMEN_REMAKE_URL") ?: "https://www.youtube.com/watch?v=i9bwnBcAZLA"
         val dur = (System.getenv("LUMEN_REMAKE_MS") ?: "43470").toLong()
-        val request = System.getenv("LUMEN_REMAKE_PROMPT") ?: "озвучить с субтитрами по смыслу на татарском для рекламного ролика по теме"
-        val text = Remake.prompt(REMAKE_PROMPTS.getValue("remake"), request, System.getenv("LUMEN_REMAKE_TITLE").orEmpty(), "", dur, "", "Русский")
-        val gen = JSONObject().put("maxOutputTokens", 32_000).put("responseMimeType", "application/json").put("responseSchema", Remake.SCHEMA)
+        // from a file: Cyrillic in the environment comes to the test as "????"
+        val request = File(dir, "prompt.txt").takeIf { it.exists() }?.readText()?.trim() ?: "озвучить с субтитрами по смыслу на татарском для рекламного ролика по теме"
+        val mode = System.getenv("LUMEN_REMAKE_MODE") ?: Remake.BY_VIDEO
+        val phrases = Remake.phrases(request)
+        val title = System.getenv("LUMEN_REMAKE_TITLE").orEmpty()
+        val text = if (mode == Remake.BY_TEXT) Remake.placePrompt(REMAKE_PROMPTS.getValue("remake_place"), phrases, title, dur, "", false, "Русский")
+        else Remake.prompt(REMAKE_PROMPTS.getValue(if (mode == Remake.BY_TOPIC) "remake_own" else "remake"), request, System.getenv("LUMEN_REMAKE_TITLE").orEmpty(), "", dur, "", "Русский")
+        val gen = JSONObject().put("maxOutputTokens", 32_000).put("responseMimeType", "application/json").put("responseSchema", if (mode == Remake.BY_TEXT) Remake.placeSchema(true, phrases.size) else Remake.SCHEMA)
             .put("thinkingConfig", MediaOpts.config(MediaOpts(thinkingLevel = "low"), Remake.MODEL))
         val planFile = File(dir, "answer.json")
         if (!planFile.exists()) {
-            val raw = first(Remake.models(Remake.MODEL, false), JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Remake.SYSTEM))))
+            val raw = first(models(false), JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Remake.SYSTEM))))
                 .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
                     .put(JSONObject().put("fileData", JSONObject().put("fileUri", url)).put("videoMetadata", JSONObject().put("fps", Remake.fps(dur))))
                     .put(JSONObject().put("text", text))))).put("generationConfig", gen))
             val parts = JSONObject(raw).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
             planFile.writeText((0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") })
         }
-        val draft = Remake.parse(planFile.readText(), dur)!!
+        val draft = (if (mode == Remake.BY_TEXT) Remake.parsePlaced(planFile.readText(), phrases, dur, "", false) else Remake.parse(planFile.readText(), dur))!!
         val proof = File(dir, "proof.json")
-        if (!proof.exists()) {
-            val raw = first(Remake.models(Remake.MODEL, true), JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Remake.PROOF_SYSTEM))))
-                .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Remake.proofPrompt(REMAKE_PROMPTS.getValue("remake_proof"), request, draft, "Русский"))))))
+        if (!proof.exists() && mode != Remake.BY_TEXT) {
+            val raw = first(models(true), JSONObject().put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Remake.PROOF_SYSTEM))))
+                .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Remake.proofPrompt(REMAKE_PROMPTS.getValue("remake_proof"), request, if (mode == Remake.BY_VIDEO) draft else draft.copy(summary = "видео — только картинка под текст, говорить о нём не нужно"), "Русский"))))))
                 .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("responseSchema", Remake.PROOF_SCHEMA)
                     .put("thinkingConfig", MediaOpts.config(MediaOpts(thinkingLevel = "medium"), Remake.MODEL))))
             val parts = JSONObject(raw).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
             proof.writeText((0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") })
         }
-        val plan = Remake.proofread(draft, proof.readText())
+        val plan = if (mode == Remake.BY_TEXT) draft else Remake.proofread(draft, proof.readText())
         val texts = plan.lines.map { it.text }
         val c = Remake.chunks(plan.lines, "Charon").single()
         val rawVoice = File(dir, "voice.json")

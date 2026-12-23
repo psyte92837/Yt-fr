@@ -37,6 +37,7 @@ import java.util.Locale
 class RemakeActivity : LumenBase() {
     companion object {
         private const val REQ_CLIP = 7461
+        private const val MANNER = "Как подать:"
 
         fun intent(ctx: Context, item: String = ""): Intent = Intent(ctx, RemakeActivity::class.java).apply { if (item.isNotEmpty()) putExtra("item", item) }
 
@@ -45,8 +46,12 @@ class RemakeActivity : LumenBase() {
     }
 
     private var url = ""
-    private var prompt = ""
     private var opt = ROptions()
+    /** Text of every variant ([ROptions.mode]). */
+    private val drafts = HashMap<String, String>()
+    private var prompt: String
+        get() = drafts.getOrPut(opt.mode) { RemakePrefs.draft(opt.mode) }
+        set(v) { drafts[opt.mode] = v }
 
     /** The video of the history being looked at, "" = the main screen. */
     private var shown = ""
@@ -84,7 +89,6 @@ class RemakeActivity : LumenBase() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        prompt = savedInstanceState?.getString("prompt") ?: RemakePrefs.prompt
         url = savedInstanceState?.getString("url").orEmpty()
         opt = RemakePrefs.opt
         hadTasks = BgTasks.running().count { it.key.startsWith(RemakeJob.PREFIX) }
@@ -95,9 +99,13 @@ class RemakeActivity : LumenBase() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        promptEdit?.let { prompt = it.text.toString() }
-        outState.putString("prompt", prompt)
         outState.putString("url", url)
+    }
+
+    override fun onPause() {
+        promptEdit?.let { prompt = it.text.toString() }
+        drafts.forEach { (m, s) -> RemakePrefs.setDraft(m, s) }
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -123,7 +131,6 @@ class RemakeActivity : LumenBase() {
             areas != null -> { areas = null; render() }
             shown.isNotEmpty() -> { shown = ""; render() }
             else -> {
-                promptEdit?.let { RemakePrefs.prompt = it.text.toString() }
                 @Suppress("DEPRECATION")
                 super.onBackPressed()
             }
@@ -151,12 +158,35 @@ class RemakeActivity : LumenBase() {
             h2(t("1. Видео", "1. Video"))
             val u = edit(t("Ссылка на видео YouTube", "YouTube video link"), url)
             u.addTextChangedListener(changed { url = it.trim() })
-            h2(t("2. Что сделать", "2. What to make"))
-            val e = edit(t("Например: озвучить с субтитрами по смыслу на татарском для рекламного ролика по теме", "For example: voice with subtitles by meaning, as an ad on the topic"), prompt, multiline = true)
-            e.minLines = 3
+            h2(t("2. Что озвучить", "2. What to say"))
+            fun mode(m: String) = keepTyped { opt = opt.copy(mode = m); RemakePrefs.opt = opt; render() }
+            val own = opt.mode != Remake.BY_VIDEO
+            add(segBar(ctx, listOf(t("🎞 По смыслу видео", "🎞 By the video"), t("✍ Свой контент", "✍ My content")), if (own) 1 else 0) { mode(if (it == 0) Remake.BY_VIDEO else Remake.BY_TEXT) }, 4)
+            if (own) add(segBar(ctx, listOf(t("Готовый текст", "Ready text"), t("По промпту", "By a prompt")), if (opt.mode == Remake.BY_TEXT) 0 else 1) { mode(if (it == 0) Remake.BY_TEXT else Remake.BY_TOPIC) }, 8)
+            muted(when (opt.mode) {
+                Remake.BY_TEXT -> t("Ваш текст прозвучит слово в слово: Gemini только разложит фразы по подходящим кадрам. Если выбрать другой язык, текст будет переведён.",
+                    "Your text is said word for word: Gemini only lays the phrases over fitting shots. Choose another language and it is translated.")
+                Remake.BY_TOPIC -> t("Напишите, о чём рассказать. Gemini напишет текст на вашу тему, а видео станет картинкой под него.",
+                    "Write what to tell about. Gemini writes the text on your topic, and the video becomes the picture under it.")
+                else -> t("Текст рождается из самого видео. Промпт задаёт жанр и тон, его можно не писать.", "The text comes from the video itself. The prompt sets the genre and tone and may be left empty.")
+            })
+            val e = edit(when (opt.mode) {
+                Remake.BY_TEXT -> t("Вставьте свой текст", "Paste your text")
+                Remake.BY_TOPIC -> t("Например: расскажи про мои курсы английского для взрослых: занятия вечером, первый урок бесплатно, запись в Telegram", "For example: tell about my evening English courses for adults, the first lesson is free, sign up in Telegram")
+                else -> t("Например: озвучить с субтитрами по смыслу на татарском для рекламного ролика по теме", "For example: voice with subtitles by meaning, as an ad on the topic")
+            }, prompt, multiline = true)
+            e.minLines = if (opt.mode == Remake.BY_TEXT) 6 else 3
             promptEdit = e
-            e.addTextChangedListener(changed { prompt = it })
-            button(t("📚 100 готовых промптов", "📚 100 ready prompts"), style = BtnStyle.TONAL) { templates() }
+            if (opt.mode == Remake.BY_TEXT) {
+                val len = add(text(ctx, "", 13f, color = Palette.MUTED), 4)
+                fun count(s: String) { len.text = if (s.isBlank()) "" else t("≈ ${StudioEdit.clock(Remake.speechMs(s))} речи · ${s.trim().length} знаков", "≈ ${StudioEdit.clock(Remake.speechMs(s))} of speech · ${s.trim().length} characters") }
+                count(prompt)
+                e.addTextChangedListener(changed { prompt = it; count(it) })
+                check(t("Сократить, если не помещается в видео", "Shorten when it does not fit the video"), opt.fit) { opt = opt.copy(fit = it); RemakePrefs.opt = opt }
+            } else {
+                e.addTextChangedListener(changed { prompt = it })
+                button(if (own) t("📚 Добавить подачу из 100 промптов", "📚 Add a manner from 100 prompts") else t("📚 100 готовых промптов", "📚 100 ready prompts"), style = BtnStyle.TONAL) { templates() }
+            }
         }
         c.card {
             h2(t("3. Как", "3. How"))
@@ -234,8 +264,13 @@ class RemakeActivity : LumenBase() {
         prompt = text
         val link = YtLink.extractUrl(url) ?: url
         if (YtQuery.videoIdFromUrl(link) == null) return toast(t("Вставьте ссылку на видео YouTube", "Paste a YouTube video link"))
-        if (text.isEmpty()) return toast(t("Напишите, что сделать, или выберите готовый промпт", "Type what to make or pick a ready prompt"))
-        val blanks = RemakeTemplates.blanks(text)
+        if (text.none { it.isLetterOrDigit() }) return when (opt.mode) {
+            Remake.BY_TEXT -> toast(t("Вставьте свой текст", "Paste your text"))
+            Remake.BY_TOPIC -> toast(t("Напишите, о чём рассказать", "Write what to tell about"))
+            else -> launch(link, Remake.PLAIN)
+        }
+        // brackets of a ready text are the author's own
+        val blanks = if (opt.mode == Remake.BY_TEXT) emptyList() else RemakeTemplates.blanks(text)
         if (blanks.isNotEmpty()) {
             android.app.AlertDialog.Builder(this).setTitle(t("Заполнить поля?", "Fill in the fields?"))
                 .setMessage(t("В промпте остались места в скобках: ", "The prompt still has places in brackets: ") + blanks.joinToString(", ") + t(". Без них Gemini напишет в общих словах.", ". Without them Gemini will stay general."))
@@ -249,7 +284,7 @@ class RemakeActivity : LumenBase() {
     }
 
     private fun launch(link: String, text: String) {
-        RemakePrefs.prompt = text
+        RemakePrefs.setDraft(opt.mode, prompt)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             runCatching { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1) }
         }
@@ -285,8 +320,10 @@ class RemakeActivity : LumenBase() {
                 isClickable = true
                 setOnClickListener {
                     Lumen.prefs.edit().putString("remake_tpl_group", tpl.group).apply()
-                    prompt = tpl.prompt
-                    promptEdit?.setText(tpl.prompt)
+                    // own topic: the template only tells how to say it
+                    val typed = promptEdit?.text?.toString()?.trim().orEmpty().substringBefore(MANNER).trim()
+                    prompt = if (opt.mode == Remake.BY_TOPIC && typed.isNotEmpty()) typed + "\n\n" + MANNER + " " + tpl.prompt else tpl.prompt
+                    promptEdit?.setText(prompt)
                     dismiss()
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
@@ -323,17 +360,18 @@ class RemakeActivity : LumenBase() {
                 "Pick your own video — it will be glued into every video at the end of the editing. Nothing picked — no gluing."))
             button(t("＋ Выбрать видео…", "＋ Pick a video…"), style = BtnStyle.TONAL) { pickClip(dismiss) }
         }
-        h2(t("Промпт", "Prompt"))
-        muted(t("Задание для Gemini целиком. Поля: {request} {title} {channel} {dur} {count} {lang} {ui}. Пусто — как было.", "The whole task for Gemini. Fields: {request} {title} {channel} {dur} {count} {lang} {ui}. Empty — the default."))
-        val pr = edit("", Prompts.get("remake"), multiline = true)
+        val key = Remake.promptKey(opt.mode)
+        h2(t("Промпт · ", "Prompt · ") + Remake.modeName(opt.mode))
+        muted(t("Задание для Gemini целиком. Поля в фигурных скобках Lumen заполнит сам. Пусто — как было. У каждого варианта свой промпт.", "The whole task for Gemini. Lumen fills the fields in braces. Empty — the default. Every variant has its own prompt."))
+        val pr = edit("", Prompts.get(key), multiline = true)
         pr.maxLines = 8
         row(
             btn(ctx, t("Сохранить промпт", "Save the prompt"), style = BtnStyle.TONAL) {
                 val s = pr.text.toString()
                 if (s.isNotBlank() && "{request}" !in s) toast(t("Нужно поле {request} — туда встаёт ваш запрос", "{request} is needed — your request goes there"))
-                else { Prompts.set("remake", if (s.trim() == Prompts.defaults["remake"]?.trim()) "" else s); toast(t("Сохранено", "Saved")) }
+                else { Prompts.set(key, if (s.trim() == Prompts.defaults[key]?.trim()) "" else s); toast(t("Сохранено", "Saved")) }
             },
-            btn(ctx, t("Вернуть исходный", "Restore the default"), style = BtnStyle.TEXT) { Prompts.set("remake", ""); pr.setText(Prompts.get("remake")) }
+            btn(ctx, t("Вернуть исходный", "Restore the default"), style = BtnStyle.TEXT) { Prompts.set(key, ""); pr.setText(Prompts.get(key)) }
         )
     }
 
@@ -401,7 +439,7 @@ class RemakeActivity : LumenBase() {
                     addView(tv)
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             }, 0)
-            muted(day.format(Date(i.at)) + (i.plan?.lang?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (if (i.w > 0) " · ${i.w}×${i.h}" else "") + "\n" + i.prompt.take(160))
+            muted(day.format(Date(i.at)) + (i.plan?.lang?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "") + (if (i.w > 0) " · ${i.w}×${i.h}" else "") + (if (i.opt.mode == Remake.BY_VIDEO) "" else " · " + Remake.modeName(i.opt.mode)) + "\n" + i.prompt.take(160))
             root.isClickable = true
             root.setOnClickListener { keepTyped { shown = i.id; render() } }
         }
@@ -421,6 +459,8 @@ class RemakeActivity : LumenBase() {
             } else if (!i.done) {
                 muted(stateLabel(i))
                 button(t("▶ Продолжить", "▶ Continue"), primary = true) { RemakeJob.go(this@RemakeActivity, i.id, ::ended); render() }
+                if (i.plan == null && i.opt.mode == Remake.BY_TEXT && !i.opt.fit && i.durMs > 0 && Remake.tooLong(i.prompt, i.durMs))
+                    button(t("✂ Сократить текст и продолжить", "✂ Shorten the text and continue"), style = BtnStyle.TONAL) { RemakeJob.put(i.copy(opt = i.opt.copy(fit = true))); RemakeJob.go(this@RemakeActivity, i.id, ::ended); render() }
                 if (i.plan != null && i.opt.voice && i.plan.lines.none { it.lenMs > 0 })
                     button(t("Собрать без озвучки", "Build without the voice"), style = BtnStyle.TEXT) { RemakeJob.rebuild(this@RemakeActivity, i.id, i.opt.copy(voice = false), i.areas, ::ended); render() }
             }
@@ -449,8 +489,9 @@ class RemakeActivity : LumenBase() {
         c.row(
             btn(this, t("↻ Ещё раз с этим видео", "↻ Again with this video"), style = BtnStyle.OUTLINED) {
                 url = i.url
-                prompt = i.prompt
                 opt = i.opt.copy(clip = if (RemakePrefs.hasClip) i.opt.clip else "")
+                RemakePrefs.opt = opt
+                prompt = i.prompt
                 shown = ""
                 render()
             },

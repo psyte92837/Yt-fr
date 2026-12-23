@@ -22,9 +22,10 @@ import java.util.concurrent.FutureTask
 /** Settings of "Create a video from this one", apart from the settings of AI and of the Studio. */
 object RemakePrefs {
     private val p get() = Lumen.prefs
-    var prompt: String
-        get() = p.getString("remake_last_prompt", "") ?: ""
-        set(v) = p.edit().putString("remake_last_prompt", v).apply()
+
+    /** What was typed last in every variant ([ROptions.mode]): switching between them loses nothing. */
+    fun draft(mode: String): String = p.getString(if (mode == Remake.BY_VIDEO) "remake_last_prompt" else "remake_last_$mode", "") ?: ""
+    fun setDraft(mode: String, s: String) = p.edit().putString(if (mode == Remake.BY_VIDEO) "remake_last_prompt" else "remake_last_$mode", s).apply()
 
     /** The choices of the last video: the next one starts from them. */
     var opt: ROptions
@@ -36,13 +37,13 @@ object RemakePrefs {
                 p.getInt("remake_original", d.original).coerceIn(0, 100), p.getString("remake_subs", d.subs) ?: d.subs, p.getString("remake_style", d.style) ?: d.style,
                 p.getFloat("remake_sub_y", d.subY), p.getString("remake_model", d.model)?.ifBlank { null } ?: d.model,
                 if (hasClip) p.getString("remake_clip", "end") ?: "end" else "", p.getLong("remake_clip_at", 0),
-                p.getBoolean("remake_proofread", true)
+                p.getBoolean("remake_proofread", true), p.getString("remake_mode", Remake.BY_VIDEO) ?: Remake.BY_VIDEO, p.getBoolean("remake_fit", false)
             )
         }
         set(v) {
             p.edit().putString("remake_lang", v.lang).putInt("remake_quality", v.quality).putBoolean("remake_voice", v.voice).putString("remake_voice_name", v.voiceName)
                 .putString("remake_voice_model", v.voiceModel).putInt("remake_original", v.original).putString("remake_subs", v.subs).putString("remake_style", v.style)
-                .putFloat("remake_sub_y", v.subY).putString("remake_model", v.model).putBoolean("remake_proofread", v.proof)
+                .putFloat("remake_sub_y", v.subY).putString("remake_model", v.model).putBoolean("remake_proofread", v.proof).putString("remake_mode", v.mode).putBoolean("remake_fit", v.fit)
                 .apply { if (hasClip) putString("remake_clip", v.clip).putLong("remake_clip_at", v.clipAtMs) }.apply()
         }
 
@@ -263,17 +264,32 @@ object RemakeJob {
     private fun analyse(i: RItem, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
         if (Llm.geminiKey() == null) error(t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini.", "A Gemini key is needed: Settings → AI → Google Gemini."))
         val ui = if (Settings.lang == "ru") "Русский" else "Английский"
-        say(t("Gemini смотрит видео и пишет реплики…", "Gemini is watching the video and writing the lines…"))
-        val text = Remake.prompt(Prompts.get("remake"), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui)
+        val own = i.opt.mode == Remake.BY_TEXT
+        val phrases = if (own) Remake.phrases(i.prompt) else emptyList()
+        val shorten = own && Remake.tooLong(i.prompt, i.durMs)
+        if (shorten && !i.opt.fit) error(t("Ваш текст — примерно на ${Remake.speechMs(i.prompt) / 1000} с речи, а видео длится ${i.durMs / 1000} с. Сократите текст, возьмите видео длиннее или разрешите сократить.",
+            "Your text takes about ${Remake.speechMs(i.prompt) / 1000} s to say, the video lasts ${i.durMs / 1000} s. Shorten the text, take a longer video or allow shortening."))
+        say(if (own) t("Gemini смотрит видео и раскладывает ваш текст по кадрам…", "Gemini is watching the video and laying your text over the shots…")
+        else t("Gemini смотрит видео и пишет реплики…", "Gemini is watching the video and writing the lines…"))
+        val text = if (own) Remake.placePrompt(Prompts.get(Remake.promptKey(i.opt.mode)), phrases, i.srcTitle, i.durMs, i.opt.lang, shorten, ui)
+        else Remake.prompt(Prompts.get(Remake.promptKey(i.opt.mode)), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui)
         save { it.copy(sent = text) }
         val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
-        val r = ask(Remake.models(i.opt.model, false)) { m -> Llm.complete(Provider.GEMINI, m, Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
-            media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), schema = Remake.SCHEMA, neighbours = false) }
-        val plan = Remake.parse(r.text, i.durMs) ?: error(t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt."))
+        val none = t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
+        val (r, plan) = ask(Remake.models(i.opt.model, false)) { m ->
+            val a = Llm.complete(Provider.GEMINI, m, Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
+                media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), neighbours = false,
+                schema = if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else Remake.SCHEMA)
+            // an answer without lines is as good as none: the next model is asked
+            a to ((if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs)) ?: throw LlmException(none, code = 500))
+        }
         val made = save { it.copy(plan = plan, state = "plan", usedModel = r.model, inTok = r.inTokens, outTok = r.outTokens) }
-        if (!i.opt.proof) return made
+        // the author's own words are not corrected
+        if (!i.opt.proof || (own && !shorten && plan.lines.map { it.text } == phrases)) return made
         say(t("Вычитываю текст…", "Proofreading the text…"))
-        val task = Remake.proofPrompt(Prompts.get("remake_proof"), i.prompt, plan, ui)
+        // the author's own content is not about the video: its description would only lead the text astray
+        val about = if (i.opt.mode == Remake.BY_VIDEO) plan else plan.copy(summary = "видео — только картинка под текст, говорить о нём не нужно")
+        val task = Remake.proofPrompt(Prompts.get("remake_proof"), if (own) "авторский текст: смысл, имена, цифры и порядок мыслей не менять" else i.prompt, about, ui)
         return try {
             val a = ask(Remake.models(i.opt.model, true)) { m -> Llm.complete(Provider.GEMINI, m, Remake.PROOF_SYSTEM, task, json = true, maxTokens = 16_000, task = "remake_proof",
                 media = MediaOpts(thinkingLevel = "medium"), schema = Remake.PROOF_SCHEMA, neighbours = false) }

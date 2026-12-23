@@ -392,6 +392,12 @@ class RemakeTest {
         assertTrue(groups.all { RemakeTemplates.inGroup(it).size >= 5 })
         // the language is chosen apart
         assertTrue(all.none { Regex("татарск|на русск|на англ", RegexOption.IGNORE_CASE).containsMatchIn(it.prompt) })
+        // every template asks for facts, numbers or history, not for filler
+        assertTrue(all.filterNot { Regex("факт|цифр|дат|статист|истори|характеристик|величин", RegexOption.IGNORE_CASE).containsMatchIn(it.prompt) }.map { it.id }.toString(),
+            all.all { Regex("факт|цифр|дат|статист|истори|характеристик|величин", RegexOption.IGNORE_CASE).containsMatchIn(it.prompt) })
+        // the request itself forbids filler and keeps the facts in proofreading
+        assertTrue(REMAKE_PROMPTS.getValue("remake").contains("ПЛОТНОСТЬ") && REMAKE_PROMPTS.getValue("remake_own").contains("ПЛОТНОСТЬ"))
+        assertTrue(REMAKE_PROMPTS.getValue("remake_proof").contains("Факты, цифры"))
         assertTrue(RemakeTemplates.search("новости").isNotEmpty() && RemakeTemplates.search("luxury").isNotEmpty())
         assertEquals(listOf("размер скидки"), RemakeTemplates.blanks("Акция [размер скидки] !"))
     }

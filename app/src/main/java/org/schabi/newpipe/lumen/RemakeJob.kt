@@ -387,7 +387,11 @@ object RemakeJob {
         RemakeLog.i(i.id, "plan · ${plan.lines.size} lines · ${plan.scenes.size} shots · lang ${plan.lang} · tokens ${r.inTokens}/${r.outTokens}")
         val made = save { it.copy(plan = plan, state = "plan", usedModel = r.model, inTok = r.inTokens, outTok = r.outTokens) }
         // the author's own words are not corrected
-        if (!i.opt.proof || (own && !shorten && plan.lines.map { it.text } == phrases)) return made
+        // the switch of the section decides, whatever the video was started with
+        if (!RemakePrefs.opt.proof || (own && !shorten && plan.lines.map { it.text } == phrases)) {
+            if (!RemakePrefs.opt.proof) RemakeLog.i(i.id, "proofreading off in the settings")
+            return made
+        }
         say(t("Вычитываю текст…", "Proofreading the text…"))
         // the author's own content is not about the video: its description would only lead the text astray
         val about = if (i.opt.mode == Remake.BY_VIDEO) plan else plan.copy(summary = "видео — только картинка под текст, говорить о нём не нужно")
@@ -405,8 +409,9 @@ object RemakeJob {
             while (!job.isDone) {
                 BgTasks.checkpoint()
                 val long = System.currentTimeMillis() - t0
-                if (i.id in skipped || (i.opt.proofSec > 0 && long > i.opt.proofSec * 1000L)) {
-                    RemakeLog.w(i.id, "proofreading " + (if (i.id in skipped) "skipped by the author" else "took too long") + " after ${RemakeLog.took(long)}: the draft goes on")
+                val off = !RemakePrefs.opt.proof
+                if (off || i.id in skipped || (i.opt.proofSec > 0 && long > i.opt.proofSec * 1000L)) {
+                    RemakeLog.w(i.id, "proofreading " + (if (off) "turned off in the settings" else if (i.id in skipped) "skipped by the author" else "took too long") + " after ${RemakeLog.took(long)}: the draft goes on")
                     return made
                 }
                 Thread.sleep(250)

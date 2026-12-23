@@ -438,12 +438,21 @@ class RemakeActivity : LumenBase() {
         check(t("Привязывать реплики к кадрам (точнее совпадают с видео)", "Put the lines on their shots (closer to the picture)"), opt.byShot) { opt = opt.copy(byShot = it); RemakePrefs.opt = opt }
         muted(t("Gemini называет кадр каждой реплики, а Lumen ставит её на начало этого кадра — вместо секунд, которые модель часто ставит наугад. Выключите, чтобы брать время из ответа Gemini как есть.",
             "Gemini names the shot of every line and Lumen puts it on the start of that shot — instead of the seconds a model often guesses. Turn off to take Gemini's times as they are."))
-        check(t("Вычитывать текст вторым запросом (грамотнее, +10–30 с)", "Proofread the text with a second request (better language, +10–30 s)"), opt.proof) { opt = opt.copy(proof = it); RemakePrefs.opt = opt }
-        muted(t("Снимите галочку — вычитки не будет совсем: текст Gemini идёт на озвучку сразу.", "Untick — no proofreading at all: Gemini's text goes to the voice right away."))
-        spinner(t("Вычитка: ждать не дольше", "Proofreading: wait no longer than"), Remake.PROOF_LIMITS.map { sec ->
+        h2(t("✍ Вычитка", "✍ Proofreading"))
+        val proofCol = Col(ctx, 0)
+        val proofBox = proofCol.root
+        add(segBar(ctx, listOf(t("Включена", "On"), t("Выключена совсем", "Off completely")), if (opt.proof) 0 else 1) {
+            opt = opt.copy(proof = it == 0); RemakePrefs.opt = opt
+            proofBox.visibility = if (opt.proof) View.VISIBLE else View.GONE
+        }, 4)
+        muted(t("Выключена — второго запроса к Gemini нет ни у одного ролика, даже у начатых и у пачки: текст сразу идёт на озвучку. Экономит лимит Gemini и 10–90 с на ролик.",
+            "Off — no second request to Gemini for any video, even started ones and batches: the text goes straight to the voice. Saves Gemini quota and 10–90 s per video."))
+        add(proofBox, 0)
+        proofBox.visibility = if (opt.proof) View.VISIBLE else View.GONE
+        proofCol.spinner(t("Вычитка: ждать не дольше", "Proofreading: wait no longer than"), Remake.PROOF_LIMITS.map { sec ->
             sec.toString() to if (sec == 0) t("без ограничения", "no limit") else if (sec < 60) t("$sec с", "$sec s") else t("${sec / 60} мин", "${sec / 60} min") + if (sec % 60 != 0) t(" ${sec % 60} с", " ${sec % 60} s") else ""
         }, opt.proofSec.toString()) { opt = opt.copy(proofSec = it.toIntOrNull() ?: Remake.PROOF_SEC); RemakePrefs.opt = opt }
-        muted(t("Потом ролик идёт дальше с черновиком. Отключить вычитку — галочка выше.", "Then the video goes on with the draft. To turn the proofreading off, untick the box above."))
+        proofCol.muted(t("Если Gemini не ответил за это время, ролик идёт дальше с черновиком.", "If Gemini has not answered by then, the video goes on with the draft."))
         spinner(t("Модель голоса", "Voice model"), GeminiVoice.MODELS.map { it.first to if (ru) it.second else it.third }, opt.voiceModel) { opt = opt.copy(voiceModel = it); RemakePrefs.opt = opt }
         h2(t("🎞 Мой ролик: концовка или заставка", "🎞 My clip: outro or intro"))
         if (RemakePrefs.hasClip) {
@@ -773,7 +782,9 @@ class RemakeActivity : LumenBase() {
         c.row(
             btn(this, t("↻ Ещё раз с этим видео", "↻ Again with this video"), style = BtnStyle.OUTLINED) {
                 url = i.url
-                opt = i.opt.copy(clip = if (RemakePrefs.hasClip) i.opt.clip else "")
+                // the settings of the section (proofreading, shots) stay as they are now, not as they were then
+                val now = RemakePrefs.opt
+                opt = i.opt.copy(clip = if (RemakePrefs.hasClip) i.opt.clip else "", proof = now.proof, proofSec = now.proofSec, byShot = now.byShot, shiftMs = 0)
                 RemakePrefs.opt = opt
                 prompt = i.prompt
                 shown = ""

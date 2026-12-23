@@ -4,8 +4,8 @@
 - cluster-only mode — file stats not available
 
 ## Summary
-- 9315 nodes · 33350 edges · 271 communities (177 shown, 94 thin omitted)
-- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 3364 edges (avg confidence: 0.85)
+- 9315 nodes · 33353 edges · 271 communities (177 shown, 94 thin omitted)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 3365 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Community Hubs (Navigation)
@@ -434,12 +434,12 @@
 - `RecsTab.kt` (6): recsTab():37, recRow():288, RecsTab.kt:1, startRecs():15, addVideosUndoable():337, state():35
 - `Relay.kt` (19): Relay:150, .clean():60, .isOwnRequest():49, RelayText:21, .show():211, .ask():182
 - `RelayActivity.kt` (20): .render():191, RelayActivity:21, .shared():41, .accept():145, RelayActivity.kt:1, .give():160
-- `Remake.kt` (67): Remake:165, RItem:137, .dress():820, RLine:91, .parse():402, ROptions:107
-- `RemakeActivity.kt` (65): RemakeActivity:37, RemakeActivity.kt:1, .editor():832, .details():720, .options():269, .batch():529
+- `Remake.kt` (67): Remake:174, RItem:146, .dress():829, RLine:100, .parse():411, ROptions:116
+- `RemakeActivity.kt` (65): RemakeActivity:37, RemakeActivity.kt:1, .editor():843, .settings():431, .details():729, .options():269
 - `RemakeBatch.kt` (29): .find():178, RemakeBatch.kt:1, RemakeFind:45, RemakeBatch:160, RFound:23, .add():268
 - `RemakeJob.kt` (18): RemakeJob.kt:1, remove():118, RemakePrefs:23, .setClip():59, create():130, write():103
 - `RemakeLog.kt` (20): RemakeLog:20, .report():83, .write():33, RemakeLog.kt:1, .share():129, .copy():145
-- `RemakeTemplates.kt` (13): RemakeTemplates:15, RTemplate:8, .search():158, .addMine():186, .blanks():199, .inGroup():156
+- `RemakeTemplates.kt` (13): RemakeTemplates:16, RTemplate:8, .search():159, .addMine():187, .blanks():200, .inGroup():157
 - `ReportKit.kt` (41): ReportKit:34, .paint():62, .share():472, ReportKit.kt:1, Block:57, .shareFile():489
 - `SchemeTemplates.kt` (16): SchemeTpl:13, SchemeTemplates:27, .scheme():402, .studioWish():435, .lines():432, .name():385
 - `SearchActivity.kt` (7): show():63, SearchActivity.kt:1, onCreate():24, row():89, onSaveInstanceState():48, SearchActivity:17
@@ -1351,7 +1351,7 @@ Nodes (5): ActKind, BACK, DANGER, NORMAL, PRIMARY
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `t()` connect `Community 3` to `Community 0`, `Community 1`, `Community 2`, `Community 4`, `Community 5`, `Community 6`, `Community 8`, `Community 14`, `Community 15`, `Community 18`, `Community 20`, `Community 21`, `Community 22`, `Community 26`, `Community 27`, `Community 30`, `Community 31`, `Community 32`, `Community 39`, `Community 40`, `Community 41`, `Community 42`, `Community 44`, `Community 46`, `Community 47`, `Community 50`, `Community 51`, `Community 52`, `Community 53`, `Community 54`, `Community 62`, `Community 64`, `Community 67`, `Community 70`, `Community 72`, `Community 76`, `Community 82`, `Community 83`, `Community 86`, `Community 93`, `Community 105`, `Community 106`, `Community 107`, `Community 110`, `Community 111`, `Community 112`, `Community 115`, `Community 116`, `Community 117`, `Community 124`, `Community 126`, `Community 127`, `Community 133`, `Community 134`, `Community 136`, `Community 137`, `Community 140`, `Community 146`, `Community 147`, `Community 155`, `Community 157`, `Community 164`, `Community 170`, `Community 176`, `Community 177`, `Community 180`, `Community 181`, `Community 189`, `Community 193`, `Community 205`, `Community 206`, `Community 208`, `Community 214`, `Community 223`, `Community 242`, `Community 253`?**
-  _High betweenness centrality (0.154) - this node is a cross-community bridge._
+  _High betweenness centrality (0.153) - this node is a cross-community bridge._
 - **Are the 551 inferred relationships involving `t()` (e.g. with `AiJournalActivity` and `.render()`) actually correct?**
   _`t()` has 551 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Lang`, `Voice`, `Fresh` to the rest of the system?**

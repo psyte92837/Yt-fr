@@ -142,6 +142,11 @@ object StudioEdit {
 
     // ---------- ids and lists ----------
 
+    /** Look of a blurred area without content (quick editor of [Remake]): a text block with no text and [EBlock.blur]. */
+    const val AREA = "blur:area"
+
+    fun isArea(b: EBlock): Boolean = b.look == AREA
+
     fun nextId(blocks: List<EBlock>): String = "b" + ((blocks.mapNotNull { it.id.removePrefix("b").toIntOrNull() }.maxOrNull() ?: 0) + 1)
 
     fun find(blocks: List<EBlock>, id: String?): EBlock? = if (id == null) null else blocks.firstOrNull { it.id == id }
@@ -631,7 +636,8 @@ object StudioEdit {
         val a = Math.toRadians(b.rot.toDouble())
         val bx = (abs(hw * cos(a)) + abs(hh * sin(a))).toFloat()
         val by = (abs(hw * sin(a)) + abs(hh * cos(a))).toFloat()
-        val m = min(w, h) * 0.04f
+        // an area drawn by hand is blurred exactly as drawn
+        val m = if (isArea(b)) 0f else min(w, h) * 0.04f
         val r = FRect(max(0f, b.x * w - bx - m), max(0f, b.y * h - by - m), min(w, b.x * w + bx + m), min(h, b.y * h + by + m))
         return if (r.r - r.l < 2f || r.b - r.t < 2f) null else r
     }
@@ -645,6 +651,8 @@ object StudioEdit {
     /** Share of the dimming of [b] at [tMs]: rises at its start and falls at its end over [DIM_MS]. */
     fun dimAlpha(b: EBlock, tMs: Long): Float {
         if (tMs < b.startMs || tMs >= b.endMs) return 0f
+        // an area hides something: from its first frame to the last one
+        if (isArea(b)) return 1f
         val d = min(DIM_MS, b.durMs / 2).coerceAtLeast(1)
         return min(1f, min((tMs - b.startMs).toFloat() / d, (b.endMs - tMs).toFloat() / d)).coerceIn(0f, 1f)
     }
@@ -760,7 +768,7 @@ object StudioEdit {
         fun f(k: String, d: Float) = o.optDouble(k, d.toDouble()).toFloat().takeIf { !it.isNaN() } ?: d
         return EBlock(
             o.optString("id").ifEmpty { return null }, kind, max(0L, o.optLong("start")), max(MIN_MS, o.optLong("dur", DEFAULT_MS)),
-            f("x", 0.5f), f("y", 0.5f), f("w", 0.6f).coerceIn(MIN_W, MAX_W), f("ratio", 0.6f).coerceIn(0.05f, 20f), f("rot", 0f), f("opacity", 1f).coerceIn(0f, 1f),
+            f("x", 0.5f), f("y", 0.5f), f("w", 0.6f).coerceIn(MIN_W, MAX_W), f("ratio", 0.6f).let { if (o.optString("look") == AREA) it.coerceIn(0.01f, 100f) else it.coerceIn(0.05f, 20f) }, f("rot", 0f), f("opacity", 1f).coerceIn(0f, 1f),
             o.optString("in", "pop").takeIf { it in ANIMS } ?: "pop", o.optString("out", "fade").takeIf { it in ANIMS } ?: "fade",
             o.optString("look"), o.optString("text"), o.optString("file"), scheme, o.optString("ask"), max(0L, o.optLong("src")),
             f("vol", 1f).coerceIn(0f, 2f), f("mainVol", 1f).coerceIn(0f, 2f), EditKeys.from(o.optJSONArray("keys")),
@@ -784,7 +792,7 @@ object StudioEdit {
         .put("blocks", blocksJson(p.blocks))
         .apply {
             if (p.clips.isNotEmpty()) put("clips", EditTrack.json(p.clips))
-            if (p.ratio.isNotEmpty()) put("ratio", p.ratio).put("fill", p.fill).put("bg", p.bg).put("blur", p.blur)
+            if (p.ratio.isNotEmpty() || p.blur) put("ratio", p.ratio).put("fill", p.fill).put("bg", p.bg).put("blur", p.blur)
             if (p.brand.isNotEmpty()) put("brand", p.brand)
             if (p.theme.isNotEmpty()) put("theme", p.theme)
         }

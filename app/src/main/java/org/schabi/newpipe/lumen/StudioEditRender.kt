@@ -67,7 +67,7 @@ class StudioEditPainter(
                 val r = StudioEdit.blurRect(b, w.toFloat(), h.toFloat()) ?: return@runCatching
                 val tw = (at.width() / w * StudioEdit.blurWidth(b.blur)).toInt().coerceAtLeast(2)
                 val small = made.getOrPut(tw) { shrink(under, tw) } ?: return@runCatching
-                blurInto(c, small, at, r, StudioEdit.dimAlpha(b, tMs), img, fill)
+                blurInto(c, small, at, r, StudioEdit.dimAlpha(b, tMs), img, fill, darker = !StudioEdit.isArea(b))
             }
             made.values.forEach { if (it !== under) it?.recycle() }
         }
@@ -95,7 +95,7 @@ class StudioEditPainter(
          * The blurred video [small] stretched over [at] but seen only inside [clip] (px of the canvas), at [alpha]; a quarter darker,
          * like the blur of the GPU export.
          */
-        fun blurInto(c: Canvas, small: Bitmap, at: RectF, clip: FRect, alpha: Float, img: Paint, fill: Paint) {
+        fun blurInto(c: Canvas, small: Bitmap, at: RectF, clip: FRect, alpha: Float, img: Paint, fill: Paint, darker: Boolean = true) {
             if (alpha <= 0.01f) return
             c.save()
             c.clipRect(clip.l, clip.t, clip.r, clip.b)
@@ -103,9 +103,11 @@ class StudioEditPainter(
             img.alpha = (alpha * 255).toInt().coerceIn(0, 255)
             c.drawBitmap(small, null, at, img)
             img.alpha = a0
-            fill.clearShadowLayer()
-            fill.color = Color.argb((alpha * 64).toInt().coerceIn(0, 255), 0, 0, 0)
-            c.drawRect(clip.l, clip.t, clip.r, clip.b, fill)
+            if (darker) {
+                fill.clearShadowLayer()
+                fill.color = Color.argb((alpha * 64).toInt().coerceIn(0, 255), 0, 0, 0)
+                c.drawRect(clip.l, clip.t, clip.r, clip.b, fill)
+            }
             c.restore()
         }
     }
@@ -1252,6 +1254,7 @@ private object StudioEditGl {
         varying vec2 vUv;
         uniform samplerExternalOES uS;
         uniform float uR;
+        uniform float uK;
         void main() {
             vec3 c = texture2D(uS, vUv).rgb;
             for (int i = 0; i < 12; i++) {
@@ -1259,7 +1262,7 @@ private object StudioEditGl {
                 vec2 d = vec2(cos(a), sin(a)) * uR;
                 c += texture2D(uS, vUv + d).rgb + texture2D(uS, vUv + d * 0.5).rgb;
             }
-            gl_FragColor = vec4(c / 25.0 * 0.75, 1.0);
+            gl_FragColor = vec4(c / 25.0 * uK, 1.0);
         }
     """.trimIndent()
 
@@ -1606,9 +1609,14 @@ private object StudioEditGl {
             var colKey: String? = null
             // radius of the blur shader: the blurred background, or a block that blurs the video under it
             var blurRadius = 0.04f
+            // brightness of the blur: a background is darkened, a hidden area is not
+            var blurLight = 0.75f
             fun draw(prog: Int, target: Int, id: Int, mat: FloatArray, at: java.nio.FloatBuffer = pos, cm: FloatArray = ID3, co: FloatArray = ZERO3) {
                 android.opengl.GLES20.glUseProgram(prog)
-                if (prog == progBlur) android.opengl.GLES20.glUniform1f(android.opengl.GLES20.glGetUniformLocation(prog, "uR"), blurRadius)
+                if (prog == progBlur) {
+                    android.opengl.GLES20.glUniform1f(android.opengl.GLES20.glGetUniformLocation(prog, "uR"), blurRadius)
+                    android.opengl.GLES20.glUniform1f(android.opengl.GLES20.glGetUniformLocation(prog, "uK"), blurLight)
+                }
                 if (prog == progOes) {
                     android.opengl.GLES20.glUniformMatrix3fv(android.opengl.GLES20.glGetUniformLocation(prog, "uC"), 1, false, cm, 0)
                     android.opengl.GLES20.glUniform3fv(android.opengl.GLES20.glGetUniformLocation(prog, "uO"), 1, co, 0)
@@ -1725,10 +1733,13 @@ private object StudioEditGl {
                             val r = StudioEdit.blurRect(b, w.toFloat(), h.toFloat()) ?: continue
                             android.opengl.GLES20.glScissor(r.l.roundToInt(), (h - r.b).roundToInt(), (r.r - r.l).roundToInt(), (r.b - r.t).roundToInt())
                             viewport(vRect)
-                            blurRadius = 0.012f + 0.028f * b.blur
+                            val area = StudioEdit.isArea(b)
+                            blurRadius = if (area) 0.02f + 0.05f * b.blur else 0.012f + 0.028f * b.blur
+                            blurLight = if (area) 1f else 0.75f
                             draw(progBlur, OES, oes, texM, vidPos)
                         }
                         blurRadius = 0.04f
+                        blurLight = 0.75f
                         android.opengl.GLES20.glDisable(android.opengl.GLES20.GL_SCISSOR_TEST)
                         android.opengl.GLES20.glViewport(0, 0, w, h)
                     }

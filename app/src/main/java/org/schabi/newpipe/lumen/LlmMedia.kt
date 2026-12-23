@@ -19,7 +19,9 @@ data class MediaOpts(
     /** responseSchema of the answer as JSON text (null = none). */
     val schema: String? = null,
     /** Turn the model's thinking down as far as it allows. */
-    val noThinking: Boolean = false
+    val noThinking: Boolean = false,
+    /** Thinking level for Gemini 3+ ("low", "high"…; "" = the model's own); [noThinking] wins over it. */
+    val thinkingLevel: String = ""
 ) {
     companion object {
         /** Links of a request: one per line (the journal, the send review and another AI by hand show them as they are). */
@@ -31,13 +33,24 @@ data class MediaOpts(
          */
         fun thinking(model: String): JSONObject? {
             val m = model.lowercase()
-            val ver = Regex("""gemini-(\d+)(?:\.(\d+))?""").find(m)?.let { it.groupValues[1].toInt() * 10 + (it.groupValues[2].toIntOrNull() ?: 0) }
+            val ver = version(m)
             return when {
                 ver == null -> null
                 ver >= 30 -> JSONObject().put("thinkingLevel", "minimal")
                 "flash" in m -> JSONObject().put("thinkingBudget", 0)
                 else -> null
             }
+        }
+
+        private fun version(m: String): Int? =
+            Regex("""gemini-(\d+)(?:\.(\d+))?""").find(m)?.let { it.groupValues[1].toInt() * 10 + (it.groupValues[2].toIntOrNull() ?: 0) }
+
+        /** thinkingConfig of a request with [opts] to [model]: off, a chosen level (Gemini 3+ only) or the model's own (null). */
+        fun config(opts: MediaOpts?, model: String): JSONObject? = when {
+            opts == null -> null
+            opts.noThinking -> thinking(model)
+            opts.thinkingLevel.isNotEmpty() && (version(model.lowercase()) ?: 0) >= 30 -> JSONObject().put("thinkingLevel", opts.thinkingLevel)
+            else -> null
         }
     }
 }

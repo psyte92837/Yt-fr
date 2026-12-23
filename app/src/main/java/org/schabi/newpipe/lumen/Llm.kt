@@ -182,7 +182,9 @@ object Llm {
         /** JSON schema of the answer (OpenAPI subset): Gemini responseSchema, OpenAI json_schema; others keep the prompt's format. */
         schema: JSONObject? = null,
         /** Minimal thinking (extraction, classification); null = by [LlmTasks.isLight]. */
-        light: Boolean? = null
+        light: Boolean? = null,
+        /** Go to neighbour models when this one is overloaded; false — the caller has its own list of models. */
+        neighbours: Boolean = true
     ): LlmReply {
         val started = System.currentTimeMillis()
         val opts = (media ?: MediaOpts()).let { m ->
@@ -203,8 +205,8 @@ object Llm {
         val file = out.fileUri
         try {
             val r = if (p == Provider.FREE) free(model, system, sent, json, file, maxTokens, lowMedia, image, imageMime, opts) { raw = it }
-            else busyAware(p, model) { m ->
-                if (p == Provider.GEMINI) GeminiPool.run(p.apiKey) { k ->
+            else busyAware(p, model, neighbours) { m ->
+                if (p == Provider.GEMINI) GeminiPool.run(geminiKey()) { k ->
                     completeRaw(endpoint(p).copy(key = k), m, system, sent, json, file, maxTokens, lowMedia, image, imageMime, opts) { raw = it }
                 } else completeRaw(endpoint(p), m, system, sent, json, file, maxTokens, lowMedia, image, imageMime, opts) { raw = it }
             }
@@ -228,7 +230,8 @@ object Llm {
      * Retries, and for Gemini moves to a neighbour model ([LlmBusy.alternates]) when the chosen one is overloaded:
      * one short repeat instead of four, the busy model rests [LlmBusy.REST_MS]. All busy → the first error.
      */
-    private fun busyAware(p: Provider, model: String, call: (String) -> LlmReply): LlmReply {
+    private fun busyAware(p: Provider, model: String, neighbours: Boolean, call: (String) -> LlmReply): LlmReply {
+        if (!neighbours) return Par.retrying(2) { call(model) }
         val order = if (p.kind == ApiKind.GEMINI) LlmBusy.order(model, resting, System.currentTimeMillis()) else listOf(model)
         if (order.size < 2) return Par.retrying { call(model) }
         var first: LlmException? = null
@@ -337,10 +340,10 @@ object Llm {
         completeRaw0(p, model, system, user, json, fileUri, maxTokens, lowMedia, image, imageMime, media, onRaw)
     } catch (e: LlmException) {
         // a model that does not take the schema or the thinking setting: once more without them (the prompt has the format)
-        val extra = media != null && (media.schema != null || media.noThinking)
+        val extra = media != null && (media.schema != null || media.noThinking || media.thinkingLevel.isNotEmpty())
         if (e.code != 400 || !extra || e.fatal != null) throw e
         L.w("llm", "400 with schema/thinking options, retry without: ${e.message?.take(200)}")
-        completeRaw0(p, model, system, user, json, fileUri, maxTokens, lowMedia, image, imageMime, media!!.copy(schema = null, noThinking = false), onRaw)
+        completeRaw0(p, model, system, user, json, fileUri, maxTokens, lowMedia, image, imageMime, media!!.copy(schema = null, noThinking = false, thinkingLevel = ""), onRaw)
     }
 
     private fun completeRaw0(
@@ -402,7 +405,7 @@ object Llm {
                 // ~3× fewer tokens per video frame
                 if (lowMedia && fileUri != null) gen.put("mediaResolution", "MEDIA_RESOLUTION_LOW")
                 media?.schema?.let { gen.put("responseSchema", JSONObject(it)) }
-                if (media?.noThinking == true) MediaOpts.thinking(model)?.let { gen.put("thinkingConfig", it) }
+                MediaOpts.config(media, model)?.let { gen.put("thinkingConfig", it) }
                 val body = JSONObject()
                     .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                     .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
@@ -635,6 +638,7 @@ object Prompts {
         defaults.putAll(PREDICT_PROMPTS)
         defaults.putAll(VOC_PROMPTS)
         defaults.putAll(PLAYER_PROMPTS)
+        defaults.putAll(REMAKE_PROMPTS)
     }
 
     fun get(key: String): String = Lumen.prefs.getString("prompt_$key", null) ?: defaults[key].orEmpty()

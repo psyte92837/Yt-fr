@@ -1,0 +1,652 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Lumen contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package org.schabi.newpipe.lumen
+
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Editable prompt of "Create a video from this one" (added to [Prompts.defaults]). */
+val REMAKE_PROMPTS = linkedMapOf(
+    "remake" to (
+        "ЗАПРОС АВТОРА (главное — выполни его; жанр, тон и длина реплик берутся отсюда):\n«{request}»\n\n" +
+            "Исходное видео: «{title}», канал {channel}, длина {dur} с. Посмотри его целиком, кадр за кадром, и сделай план нового ролика на той же картинке.\n" +
+            "Язык озвучки и субтитров: {lang}.\n\n" +
+            "Верни JSON:\n" +
+            "title — название нового ролика на языке озвучки; lang — код языка озвучки (ru, tt, en…); summary — 2–3 предложения на языке {ui}: что в видео;\n" +
+            "speech_in_source — есть ли в исходнике речь; source_sound — что слышно в исходнике (на языке {ui});\n" +
+            "scenes — все кадры подряд: from и to — секунды точной склейки с десятыми, what — что видно (на языке {ui}), text_on_screen — надписи в кадре;\n" +
+            "lines — субтитры и озвучка по смыслу видеоряда: from и to — секунды с десятыми, detail — конкретная деталь, действие или звук кадра, от которых отталкивается реплика, text — на языке озвучки, tr — точный перевод на язык {ui}.\n\n" +
+            "ПРАВИЛА ДЛЯ lines:\n" +
+            "1. Реплика относится к тому, что видно с from до to, и начинается не позже 0.3 с после склейки своего кадра. Не пересказывай картинку («водитель садится»), " +
+            "если запрос не просит описания, — говори со зрителем в жанре запроса, но отталкивайся от конкретной детали, действия или звука этого кадра: " +
+            "фраза, которая подошла бы к любому другому видео («уникальный дизайн», «неповторимая атмосфера»), не годится.\n" +
+            "2. Вместе реплики — один связный текст: зацепка в первые 2 секунды, развитие, финал или призыв к концу. " +
+            "Реплики идут по всему видео, их {count}: без речи не дольше 4 секунд подряд. Меньше — только если запрос просит тишины, пауз или мало слов.\n" +
+            "3. Законченная фраза 3–12 слов; знаков в text не больше (to−from)×13. Между репликами пауза от 0.3 с; реплики не пересекаются; последняя кончается за 0.5 с до конца видео.\n" +
+            "4. Живой грамотный язык носителя, без кальки с другого языка; имена и марки — как в оригинале.\n" +
+            "5. Если в исходнике говорят, опирайся на смысл сказанного.\n" +
+            "6. Не выдумывай характеристики, цены и факты, которых нет в видео, названии и запросе."
+        ),
+    "remake_proof" to (
+        "Реплики озвучки короткого ролика, язык — {lang}. Запрос автора: «{request}». О чём видео: {summary}\n\n" +
+            "Проверь каждую реплику как придирчивый носитель и верни их все в том же порядке: n — номер, text — готовая реплика, tr — точный перевод готовой реплики на язык {ui}.\n" +
+            "Исправь ошибки в словах и грамматике, кальку с другого языка, слова не к месту и бессмыслицу. Сухие подписи к кадру перепиши живой фразой в тоне запроса, если он не просит описания. " +
+            "Соседние реплики должны звучать как один связный текст. Имена и марки — как есть. Хорошие реплики не трогай, новых фактов не добавляй.\n" +
+            "Длина text — не больше указанного числа знаков.\n\n{lines}"
+        )
+)
+
+/** A shot of the source video as the AI saw it. */
+data class RScene(val fromMs: Long, val toMs: Long, val what: String, val onScreen: String = "")
+
+/** A line of the new video: planned time, text, its translation; [atMs], [lenMs] — where it is really heard (0 = not voiced). */
+data class RLine(val fromMs: Long, val toMs: Long, val text: String, val tr: String = "", val atMs: Long = -1, val lenMs: Long = 0,
+                 /** What in the shot the line hangs on. */
+                 val detail: String = "") {
+    val startMs: Long get() = if (atMs >= 0 && lenMs > 0) atMs else fromMs
+    val endMs: Long get() = if (atMs >= 0 && lenMs > 0) atMs + lenMs else toMs
+}
+
+data class RPlan(
+    val title: String, val lang: String, val summary: String, val speech: Boolean, val sound: String,
+    val scenes: List<RScene>, val lines: List<RLine>
+)
+
+/** A blurred area of the frame (fractions, left-top-right-bottom) from [fromMs] to [toMs]. */
+data class RArea(val l: Float, val t: Float, val r: Float, val b: Float, val fromMs: Long, val toMs: Long, val k: Float = 0.7f)
+
+/** What the author chose for a video. */
+data class ROptions(
+    val lang: String = "", val quality: Int = 720, val voice: Boolean = true, val voiceName: String = "Charon", val voiceModel: String = GeminiVoice.AUTO,
+    /** Loudness of the original sound, percent (0 = off). */
+    val original: Int = 25,
+    /** Subtitles: "voice" — in the language of the voice, "tr" — the translation, "" — none. */
+    val subs: String = "voice",
+    val style: String = "viral_yellow",
+    /** Height of the subtitles in the frame, fraction. */
+    val subY: Float = 0.76f,
+    val model: String = Remake.MODEL,
+    /** Where the author's own clip from the settings is glued in: "end", "start", "at" ([clipAtMs]) or "" — nowhere. */
+    val clip: String = "",
+    val clipAtMs: Long = 0,
+    /** The lines are read once more by an "editor" (a second, text-only request). */
+    val proof: Boolean = true
+)
+
+/** A made video in the history, with everything it was made from. */
+data class RItem(
+    val id: String, val url: String, val at: Long, val prompt: String, val opt: ROptions,
+    /** new, plan, voice, video, render, done, error. */
+    val state: String = "new",
+    val error: String = "",
+    val srcTitle: String = "", val channel: String = "", val durMs: Long = 0,
+    /** The whole request as it went to Gemini and the model that answered. */
+    val sent: String = "", val usedModel: String = "", val inTok: Int = 0, val outTok: Int = 0,
+    val plan: RPlan? = null,
+    val project: String = "", val file: String = "", val saved: String = "",
+    val w: Int = 0, val h: Int = 0, val bytes: Long = 0, val tookMs: Long = 0,
+    val areas: List<RArea> = emptyList()
+) {
+    val done: Boolean get() = state == "done"
+    val name: String get() = plan?.title?.ifBlank { null } ?: srcTitle.ifBlank { url }
+}
+
+/**
+ * "Create a video from this one": a YouTube link and the author's prompt go to Gemini, which watches the video and
+ * answers with shots, their times and lines by the meaning of the picture; the lines are voiced, put on their shots and
+ * shown as subtitles over the same video. Pure logic (no Android): request, answer, timing, voice pieces, history.
+ *
+ * Checked live 23.12.2026: 3.5 Flash with 3 frames a second and low thinking puts cuts within ~0.3 s and writes coherent
+ * Tatar in ~16 s; 3.5 Flash Lite answers in 5 s but writes one-word captions with mistakes, so it is only a fallback.
+ * The voice models read any instruction before the text aloud, so only the lines themselves are sent.
+ */
+object Remake {
+    const val PROTOCOL = "lumen.remake v1"
+    const val TASK = "remake"
+    const val MODEL = "gemini-3.5-flash"
+    const val MAX_MS = 10 * 60_000L
+    const val MAX_ITEMS = 100
+    /** Silence kept between two voiced lines. */
+    const val GAP_MS = 120L
+    const val TAIL_MS = 200L
+
+    /** Models of the feature: id, Russian and English label. */
+    val MODELS = listOf(
+        Triple(MODEL, "3.5 Flash — рекомендуется", "3.5 Flash — recommended"),
+        Triple("gemini-3.6-flash", "3.6 Flash", "3.6 Flash"),
+        Triple("gemini-3.8-flash", "3.8 Flash — новее, бывает перегружена", "3.8 Flash — newer, often overloaded"),
+        Triple("gemini-pro-latest", "Pro — платный ключ", "Pro — paid key"),
+        Triple("gemini-3.5-flash-lite", "3.5 Flash Lite — быстро, но проще", "3.5 Flash Lite — fast but plainer")
+    )
+
+    /**
+     * Models to ask in turn: the free tier gives every model its own ~20 requests a day, so a spent one is no reason to
+     * stop. The proofreading starts from the second one to save the requests of the first.
+     */
+    fun models(chosen: String, proof: Boolean): List<String> {
+        val all = (listOf(chosen, MODEL, "gemini-3.6-flash", "gemini-flash-latest", "gemini-3.5-flash-lite")).distinct()
+        return if (proof && chosen == MODEL) all.drop(1).dropLast(1) + MODEL + all.last() else all
+    }
+
+    /** Should the next model be asked after HTTP [code]? A limit, an overload or a missing model — yes; a bad key — no. */
+    fun nextModel(code: Int): Boolean = code == 429 || code == 404 || code in 500..599
+
+    /** Languages offered (code, Russian name, English name); "" = as the prompt says. */
+    val LANGS = listOf(
+        Triple("", "По промпту", "As in the prompt"),
+        Triple("ru", "Русский", "Russian"), Triple("tt", "Татарский", "Tatar"), Triple("en", "Английский", "English"), Triple("ba", "Башкирский", "Bashkir"),
+        Triple("kk", "Казахский", "Kazakh"), Triple("ky", "Киргизский", "Kyrgyz"), Triple("uz", "Узбекский", "Uzbek"), Triple("tg", "Таджикский", "Tajik"),
+        Triple("az", "Азербайджанский", "Azerbaijani"), Triple("tr", "Турецкий", "Turkish"), Triple("uk", "Украинский", "Ukrainian"), Triple("be", "Белорусский", "Belarusian"),
+        Triple("hy", "Армянский", "Armenian"), Triple("ka", "Грузинский", "Georgian"), Triple("de", "Немецкий", "German"), Triple("fr", "Французский", "French"),
+        Triple("es", "Испанский", "Spanish"), Triple("it", "Итальянский", "Italian"), Triple("pt", "Португальский", "Portuguese"), Triple("pl", "Польский", "Polish"),
+        Triple("ar", "Арабский", "Arabic"), Triple("hi", "Хинди", "Hindi"), Triple("zh", "Китайский", "Chinese"), Triple("ja", "Японский", "Japanese"), Triple("ko", "Корейский", "Korean")
+    )
+
+    fun langRu(code: String): String = LANGS.firstOrNull { it.first == code && code.isNotEmpty() }?.second ?: code
+
+    // ---------- request ----------
+
+    /** Frames per second Gemini looks at: short videos closely, long ones cheaper. */
+    fun fps(durMs: Long): Double = when {
+        durMs <= 60_000 -> 3.0
+        durMs <= 180_000 -> 2.0
+        else -> 1.0
+    }
+
+    /** How many lines to ask for ("9–12"): without a number the model writes few lines with long holes. */
+    fun count(durMs: Long): String {
+        val n = max(2, (durMs / 4800.0).roundToInt())
+        return "от $n до ${max(n + 1, (durMs / 3600.0).roundToInt())}"
+    }
+
+    /** Fills [template] (the prompt "remake"); the author's words go in last, so braces in them stay as typed. */
+    fun prompt(template: String, request: String, title: String, channel: String, durMs: Long, lang: String, ui: String): String {
+        val l = if (lang.isBlank()) "тот, что назван в запросе; если не назван — ${ui.lowercase()}" else langRu(lang).lowercase() + " (обязательно, даже если в запросе другой)"
+        return template.replace("{dur}", String.format(java.util.Locale.US, "%.1f", durMs / 1000.0)).replace("{lang}", l).replace("{count}", count(durMs)).replace("{ui}", ui.lowercase())
+            .replace("{channel}", channel.ifBlank { "—" }).replace("{title}", title.ifBlank { "—" }).replace("{request}", request.trim())
+    }
+
+    const val SYSTEM = "Ты режиссёр монтажа, сценарист коротких видео и переводчик. Смотришь видео по ссылке и готовишь план нового ролика. Отвечаешь только JSON."
+
+    val SCHEMA: JSONObject get() {
+        fun type(t: String) = JSONObject().put("type", t)
+        fun obj(vararg p: Pair<String, JSONObject>) = type("OBJECT").put("properties", JSONObject().apply { p.forEach { put(it.first, it.second) } })
+            .put("required", JSONArray(p.map { it.first })).put("propertyOrdering", JSONArray(p.map { it.first }))
+        fun arr(o: JSONObject) = type("ARRAY").put("items", o)
+        return obj(
+            "title" to type("STRING"), "lang" to type("STRING"), "summary" to type("STRING"), "speech_in_source" to type("BOOLEAN"), "source_sound" to type("STRING"),
+            "scenes" to arr(obj("from" to type("NUMBER"), "to" to type("NUMBER"), "what" to type("STRING"), "text_on_screen" to type("STRING"))),
+            "lines" to arr(obj("from" to type("NUMBER"), "to" to type("NUMBER"), "detail" to type("STRING"), "text" to type("STRING"), "tr" to type("STRING")))
+        )
+    }
+
+    // ---------- answer ----------
+
+    /** Seconds (12.4) or a clock ("0:12.4") → ms; null when neither. */
+    internal fun ms(v: Any?): Long? = when (v) {
+        is Number -> v.toDouble().takeIf { !it.isNaN() && !it.isInfinite() && it >= 0 }?.let { (it * 1000).toLong() }
+        is String -> v.trim().removeSuffix("s").replace(',', '.').split(':').map { it.trim().toDoubleOrNull() ?: return null }
+            .takeIf { it.isNotEmpty() && it.size <= 3 && it.all { x -> x >= 0 } }?.fold(0.0) { a, x -> a * 60 + x }?.let { (it * 1000).toLong() }
+        else -> null
+    }
+
+    /** Latin letters that slipped into a Cyrillic word ("мотoр") put right: the voice would stumble on them. */
+    fun oneScript(s: String): String = Regex("\\p{L}+").replace(s) { m ->
+        val w = m.value
+        val cyr = w.count { it in '\u0400'..'\u04FF' }
+        if (cyr == 0 || cyr * 2 <= w.length) w else w.map { c -> LOOKALIKE.indexOf(c).let { i -> if (i >= 0) CYRILLIC[i] else c } }.joinToString("")
+    }
+    private const val LOOKALIKE = "aceopxyABCEHKMOPTXhə"
+    private const val CYRILLIC = "асеорхуАВСЕНКМОРТХһә"
+
+    /** The plan in the AI [answer] for a video of [durMs], its times put in order; null when there is nothing to use. */
+    fun parse(answer: String, durMs: Long): RPlan? {
+        val o = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
+        fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+        val scenes = list("scenes").mapNotNull { s ->
+            val a = ms(s.opt("from")) ?: return@mapNotNull null
+            val b = ms(s.opt("to")) ?: return@mapNotNull null
+            if (a >= durMs || b <= a) null else RScene(a, min(b, durMs), s.optString("what").trim(), s.optString("text_on_screen").trim())
+        }.sortedBy { it.fromMs }
+        val lines = list("lines").mapNotNull { s ->
+            val a = ms(s.opt("from")) ?: return@mapNotNull null
+            val text = oneScript(s.optString("text")).replace(Regex("\\s+"), " ").trim()
+            if (text.isEmpty()) null else RLine(a, ms(s.opt("to")) ?: (a + 2000), text, s.optString("tr").replace(Regex("\\s+"), " ").trim(), detail = s.optString("detail").trim())
+        }
+        val clean = tidy(lines, durMs)
+        if (clean.isEmpty()) return null
+        return RPlan(o.optString("title").trim(), o.optString("lang").trim().lowercase().substringBefore('-'), o.optString("summary").trim(),
+            o.optBoolean("speech_in_source"), o.optString("source_sound").trim(), scenes, clean)
+    }
+
+    /** The plan before its lines were voiced. */
+    fun unvoiced(p: RPlan): RPlan = p.copy(lines = p.lines.map { it.copy(atMs = -1, lenMs = 0) })
+
+    /** Lines in order, inside the video, at least 0.7 s long and never over each other. */
+    fun tidy(lines: List<RLine>, durMs: Long): List<RLine> {
+        val src = lines.filter { it.fromMs < durMs - 300 }.sortedBy { it.fromMs }
+        val out = ArrayList<RLine>()
+        for ((i, l) in src.withIndex()) {
+            val a = max(l.fromMs, out.lastOrNull()?.toMs ?: 0L)
+            val next = src.getOrNull(i + 1)?.fromMs?.takeIf { it > a + 700 } ?: durMs
+            val b = min(max(l.toMs, a + 700), min(next, durMs))
+            if (b - a >= 300) out += l.copy(fromMs = a, toMs = b)
+        }
+        return out
+    }
+
+    // ---------- proofreading ----------
+
+    const val PROOF_SYSTEM = "Ты редактор и корректор, носитель языка текста. Отвечаешь только JSON."
+
+    /** Characters a line may take: its time at a calm pace, never less than it has now. */
+    private fun room(l: RLine): Int = max(l.text.length, ((l.toMs - l.fromMs) * 13 / 1000).toInt())
+
+    fun proofPrompt(template: String, request: String, p: RPlan, ui: String): String = template
+        .replace("{lang}", langRu(p.lang).lowercase().ifBlank { "язык самих реплик" }).replace("{ui}", ui.lowercase()).replace("{summary}", p.summary)
+        .replace("{lines}", p.lines.withIndex().joinToString("\n") { (i, l) ->
+            "${i + 1}. (до ${room(l)} знаков${if (l.detail.isBlank()) "" else "; в кадре: " + l.detail}) ${l.text}${if (l.tr.isBlank()) "" else " — " + l.tr}"
+        }).replace("{request}", request.trim())
+
+    val PROOF_SCHEMA: JSONObject get() = JSONObject("""{"type":"OBJECT","properties":{"lines":{"type":"ARRAY","items":{"type":"OBJECT","properties":
+        {"n":{"type":"INTEGER"},"text":{"type":"STRING"},"tr":{"type":"STRING"}},"required":["n","text","tr"]}}},"required":["lines"]}""")
+
+    /** [p] with the corrected lines of [answer]; a line that is missing or far too long stays as it was. */
+    fun proofread(p: RPlan, answer: String): RPlan {
+        val o = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return p
+        val by = objects(o.optJSONArray("lines")).associateBy { it.optInt("n") }
+        return p.copy(lines = p.lines.mapIndexed { i, l ->
+            val x = by[i + 1] ?: return@mapIndexed l
+            val s = oneScript(x.optString("text")).replace(Regex("\\s+"), " ").trim()
+            if (s.isEmpty() || s.length > room(l) * 1.4) l else l.copy(text = s, tr = x.optString("tr").trim().ifBlank { l.tr })
+        })
+    }
+
+    // ---------- the voice ----------
+
+    /** Requests of the voice: usually one for the whole video (the free tier counts requests a minute and a day). */
+    fun chunks(lines: List<RLine>, voice: String): List<GeminiVoice.Chunk> = GeminiVoice.chunks(lines.map { it.text }, lines.map { voice })
+
+    /** One voiced line cut out of the answer: its sound and words with times from its start. */
+    class Piece(val pcm: ShortArray, val words: List<SWord>)
+
+    /**
+     * Borders (ms) of the lines with [weights] (how long each takes to say) inside [pcm]: n+1 moments from 0 to the end.
+     * Chosen all together: a border likes a long silence, dislikes sound, and every line should last about as long as its
+     * text. The bigger voice model pauses ~1 s between paragraphs, the light one hardly stops, so pauses alone mislead.
+     */
+    fun borders(pcm: ShortArray, rate: Int, weights: List<Double>): List<Long> {
+        val total = pcm.size * 1000L / rate
+        val n = weights.size
+        if (n <= 1) return listOf(0L, total)
+        // the grid gets coarser for long recordings
+        val step = if (total > 90_000) 40 else 20
+        val per = rate * step / 1000
+        val f = pcm.size / per
+        if (f < n * 3) return (0..n).map { total * it / n }
+        val rms = DoubleArray(f) { i ->
+            var e = 0.0
+            for (k in i * per until (i + 1) * per) e += pcm[k].toDouble() * pcm[k]
+            Math.sqrt(e / per)
+        }
+        val top = rms.sortedArray()[(f * 0.9).toInt()].coerceAtLeast(1.0)
+        val loud = DoubleArray(f + 1) { i -> min(1.0, (rms[max(0, i - 1)] + rms[min(f - 1, i)]) / 2 / top) }
+        // length of the silence around every frame and how far from its middle the frame is
+        val gain = DoubleArray(f + 1)
+        var i = 0
+        while (i < f) {
+            if (rms[i] > top * 0.06) { i++; continue }
+            var j = i
+            while (j < f && rms[j] <= top * 0.06) j++
+            val len = (j - i) * step / 1000.0
+            for (k in i..j) gain[k] = min(1.0, len) * 2.5 - abs(k - (i + j) / 2.0) / (j - i + 1) * 0.2
+            i = j
+        }
+        // sound without the silences is what the text is measured by
+        val spoken = IntArray(f + 1)
+        for (k in 0 until f) spoken[k + 1] = spoken[k] + if (rms[k] > top * 0.06) 1 else 0
+        val sum = weights.sum()
+        val want = weights.map { max(2.0, spoken[f] * it / sum) }
+        val inf = 1e18
+        var best = DoubleArray(f + 1) { inf }.also { it[0] = 0.0 }
+        val from = Array(n) { IntArray(f + 1) }
+        for (l in 0 until n) {
+            val next = DoubleArray(f + 1) { inf }
+            val lastLine = l == n - 1
+            for (a0 in 0..f) {
+                val c = best[a0]
+                if (c >= inf) continue
+                val hi = min(f.toDouble(), a0 + want[l] * 3 + 100).toInt()
+                for (e in (if (lastLine) f else a0 + 2)..(if (lastLine) f else hi)) {
+                    if (e <= a0) continue
+                    val d = Math.log(max(1, spoken[e] - spoken[a0]) / want[l])
+                    val v = c + d * d * 3 + if (lastLine) 0.0 else loud[e] * 2 - gain[e]
+                    if (v < next[e]) { next[e] = v; from[l][e] = a0 }
+                }
+            }
+            best = next
+        }
+        if (best[f] >= inf) return (0..n).map { total * it / n }
+        val out = LongArray(n + 1)
+        var e = f
+        for (l in n - 1 downTo 0) {
+            out[l + 1] = if (l == n - 1) total else e.toLong() * step
+            e = from[l][e]
+        }
+        return out.toList()
+    }
+
+    /** Cuts the sound of a chunk into its lines; every piece is trimmed to its speech. */
+    fun cut(texts: List<String>, c: GeminiVoice.Chunk, pcm: ShortArray, rate: Int): List<Piece> {
+        val says = c.scenes.map { texts[it] }
+        val b = borders(pcm, rate, says.map { s -> Studio.tokens(s).sumOf { Studio.spokenWeight(it) }.coerceAtLeast(1.0) })
+        return says.mapIndexed { i, s ->
+            val part = pcm.copyOfRange((b[i] * rate / 1000).toInt().coerceIn(0, pcm.size), (b[i + 1] * rate / 1000).toInt().coerceIn(0, pcm.size))
+            val sp = Studio.speechSpans(part, rate, minPauseMs = 200)
+            if (sp.isEmpty()) return@mapIndexed Piece(ShortArray(0), emptyList())
+            val x = (max(0, sp.first().startMs - 60) * rate / 1000).toInt().coerceIn(0, part.size)
+            val y = ((sp.last().endMs + 140) * rate / 1000).toInt().coerceIn(x, part.size)
+            val own = part.copyOfRange(x, y)
+            Piece(own, GeminiVoice.words(listOf(s), GeminiVoice.Chunk(c.voice, listOf(0)), own, rate).first())
+        }
+    }
+
+    data class Slot(val startMs: Long, val lenMs: Long, val tempo: Double)
+
+    /**
+     * Places voiced lines of [lens] ms: each at its planned start, a little faster when it does not fit before the next
+     * one, later when even that is not enough; when the end of the video is passed, the lines are moved back.
+     */
+    fun place(lines: List<RLine>, lens: List<Long>, durMs: Long): List<Slot> {
+        if (lines.isEmpty()) return emptyList()
+        for (top in listOf(1.25, 1.45, 1.7, 2.0)) {
+            val out = ArrayList<Slot>()
+            var free = 0L
+            for (i in lines.indices) {
+                val at = max(lines[i].fromMs, free)
+                val room = max(300L, (if (i < lines.lastIndex) lines[i + 1].fromMs - GAP_MS else durMs - TAIL_MS) - at)
+                val tempo = (lens[i].toDouble() / room).coerceIn(1.0, top)
+                val len = (lens[i] / tempo).toLong()
+                out += Slot(at, len, tempo)
+                free = at + len + GAP_MS
+            }
+            var limit = max(0L, durMs - TAIL_MS)
+            for (i in out.indices.reversed()) {
+                val s = out[i]
+                if (s.startMs + s.lenMs > limit) out[i] = s.copy(startMs = limit - s.lenMs)
+                limit = out[i].startMs - GAP_MS
+            }
+            if (out.first().startMs >= 0 || top == 2.0) {
+                // even twice as fast is too long: from the start, one after another
+                if (out.first().startMs < 0) {
+                    var t = 0L
+                    for (i in out.indices) { out[i] = out[i].copy(startMs = t); t += out[i].lenMs + 40 }
+                }
+                return out
+            }
+        }
+        return emptyList()
+    }
+
+    /** [pcm] played [tempo] times faster at the same pitch (WSOLA: overlapping windows matched by correlation). */
+    fun stretch(pcm: ShortArray, rate: Int, tempo: Double): ShortArray {
+        val win = rate * 40 / 1000 / 2 * 2
+        if (abs(tempo - 1.0) < 0.01 || pcm.size < win * 2) return pcm
+        val hop = win / 2
+        val seek = rate * 10 / 1000
+        val hann = FloatArray(win) { (0.5 - 0.5 * cos(2 * PI * it / win)).toFloat() }
+        val n = (pcm.size / tempo).toInt()
+        val out = FloatArray(n + win)
+        var prev = 0
+        var k = 0
+        while (k * hop < n) {
+            var at = (k * hop * tempo).toInt()
+            if (k > 0) {
+                // the piece that continues the previous window best
+                val want = prev + hop
+                var best = -Double.MAX_VALUE
+                var pick = at
+                var s = max(0, at - seek)
+                while (s <= at + seek && s + hop <= pcm.size && want + hop <= pcm.size) {
+                    var dot = 0.0
+                    var e = 1.0
+                    var i = 0
+                    while (i < hop) {
+                        val a = pcm[s + i].toDouble()
+                        dot += a * pcm[want + i]
+                        e += a * a
+                        i += 4
+                    }
+                    val score = dot / Math.sqrt(e)
+                    if (score > best) { best = score; pick = s }
+                    s += 2
+                }
+                at = pick
+            }
+            for (i in 0 until win) {
+                val x = pcm.getOrNull(at + i) ?: break
+                // the first half window has nothing to overlap with
+                out[k * hop + i] += x * if (k == 0 && i < hop) 1f else hann[i]
+            }
+            prev = at
+            k++
+        }
+        return ShortArray(n) { out[it].roundToInt().coerceIn(-32768, 32767).toShort() }
+    }
+
+    /** Mark of the sound blocks with the voiced lines. */
+    const val VOICE = "remake"
+    fun isVoice(b: EBlock): Boolean = b.kind == EditMusic.KIND && b.ask == VOICE
+
+    /** Words of a placed line in the time of the video. */
+    fun wordsAt(p: Piece, s: Slot): List<SWord> = p.words.map { w ->
+        val a = s.startMs + (w.startMs / s.tempo).toLong()
+        w.copy(startMs = a, endMs = max(a + 1, min(s.startMs + s.lenMs, s.startMs + (w.endMs / s.tempo).toLong())))
+    }
+
+    // ---------- subtitles ----------
+
+    /** Words for the subtitles: the voiced ones, or the text (translation) of every line spread over its time. */
+    fun subWords(lines: List<RLine>, subs: String, voiced: List<SWord>): List<SWord> = when {
+        subs.isEmpty() -> emptyList()
+        subs == "voice" && voiced.isNotEmpty() -> voiced
+        else -> lines.flatMap { l ->
+            val ws = Studio.tokens(if (subs == "tr") l.tr.ifBlank { l.text } else l.text)
+            if (ws.isEmpty()) emptyList() else Studio.spread(ws, ws.map { Studio.spokenWeight(it) }, listOf(Span(l.startMs, max(l.startMs + 300, l.endMs))))
+        }
+    }
+
+    /** Letters of Tatar, Kazakh, Bashkir… that most caption fonts of the app do not have. */
+    private const val RARE = "ӘәӨөҮүҖҗҢңҺһҚқҒғҰұІіҠҡҘҙҪҫҲҳҶҷӢӣӮӯ"
+    /** Fonts of the app that have them (checked by RemakeTest on the files). */
+    val WIDE_FONTS = setOf("comfortaa", "yesevaone", "pressstart2p")
+
+    /** Font to put over caption style [style] so that every letter of [text] comes from one font; "" = the style's own. */
+    fun fontFor(text: String, style: String): String {
+        if (text.none { it in RARE && it !in "Іі" }) return ""
+        val own = TextStyles.of(style)?.font ?: return ""
+        return if (!own.startsWith("lf:") || own.removePrefix("lf:") in WIDE_FONTS) "" else "lf:comfortaa"
+    }
+
+    // ---------- blurred areas ----------
+
+    /** Smallest side of an area, fraction of the frame. */
+    const val MIN_AREA = StudioEdit.MIN_W
+
+    fun cleanArea(a: RArea, durMs: Long): RArea {
+        val l = min(a.l, a.r).coerceIn(0f, 1f - MIN_AREA)
+        val t = min(a.t, a.b).coerceIn(0f, 1f - MIN_AREA)
+        val from = a.fromMs.coerceIn(0, max(0L, durMs - StudioEdit.MIN_MS))
+        return RArea(l, t, max(a.l, a.r).coerceIn(l + MIN_AREA, 1f), max(a.t, a.b).coerceIn(t + MIN_AREA, 1f), from,
+            a.toMs.coerceIn(from + StudioEdit.MIN_MS, max(from + StudioEdit.MIN_MS, durMs)), a.k.coerceIn(0.1f, 1f))
+    }
+
+    fun areaBlock(id: String, a: RArea, fw: Int, fh: Int): EBlock {
+        val w = a.r - a.l
+        return EBlock(id, "text", a.fromMs, a.toMs - a.fromMs, (a.l + a.r) / 2, (a.t + a.b) / 2, w, (a.b - a.t) * fh / (w * fw),
+            animIn = "none", animOut = "none", look = StudioEdit.AREA, blur = a.k)
+    }
+
+    // ---------- the author's own clip (outro, intro or insert) ----------
+
+    /** File of the author's clip inside a project. */
+    const val CLIP_FILE = "remake_clip.mp4"
+    val CLIP_PLACES = listOf("end", "start", "at")
+
+    /** Moment to cut the video for the clip: [atMs], or the nearest pause when a line is being said there. */
+    fun seam(lines: List<RLine>, atMs: Long, totalMs: Long): Long {
+        val at = atMs.coerceIn(0, totalMs)
+        val busy = lines.firstOrNull { at > it.startMs && at < it.endMs } ?: return at
+        return (if (at - busy.startMs < busy.endMs - at) busy.startMs else busy.endMs).coerceIn(0, totalMs)
+    }
+
+    /** Project without the author's clip: everything after it comes back to its place. */
+    fun withoutClip(p: EProject): EProject {
+        var clips = p.clips
+        var blocks = p.blocks
+        while (true) {
+            val i = clips.indexOfFirst { it.src == CLIP_FILE }
+            if (i < 0) break
+            val at = EditTrack.starts(clips)[i]
+            val len = clips[i].outMs
+            blocks = blocks.map { b -> if (b.startMs >= at + len) b.copy(startMs = b.startMs - len) else if (b.startMs >= at) b.copy(startMs = at) else b }
+            clips = clips.filterIndexed { k, _ -> k != i }
+            // the two halves of the piece cut for the clip are one again
+            val a = clips.getOrNull(i - 1)
+            val b = clips.getOrNull(i)
+            if (a != null && b != null && !a.isHold && !b.isHold && a.toMs == b.fromMs && a.copy(id = "", fromMs = 0, toMs = 0) == b.copy(id = "", fromMs = 0, toMs = 0))
+                clips = clips.take(i - 1) + a.copy(toMs = b.toMs) + clips.drop(i + 1)
+        }
+        return if (clips === p.clips) p else p.copy(clips = clips, blocks = blocks)
+    }
+
+    /** Project with the clip of [lenMs] ms ([CLIP_FILE] in its folder) glued in at [place]; the rest after it moves on. */
+    fun withClip(p0: EProject, lines: List<RLine>, lenMs: Long, place: String, atMs: Long): EProject {
+        val p = withoutClip(p0)
+        if (place !in CLIP_PLACES || lenMs < EditTrack.MIN_MS) return p
+        val old = EditTrack.of(p)
+        val total = EditTrack.total(old)
+        val want = when (place) { "start" -> 0L; "at" -> seam(lines, atMs, total); else -> total }
+        val (clips, i) = EditTrack.insert(old, want, VClip("c0", 0, lenMs, src = CLIP_FILE), place == "end")
+        val at = EditTrack.starts(clips)[i]
+        val blocks = ArrayList<EBlock>()
+        for (b in p.blocks) when {
+            b.startMs >= at -> blocks += b.copy(startMs = b.startMs + lenMs)
+            b.endMs <= at || b.kind == EditMusic.KIND -> blocks += b
+            // cut by the clip: an area goes on after it, a caption ends before it
+            else -> {
+                blocks += b.copy(durMs = max(StudioEdit.MIN_MS, at - b.startMs))
+                if (StudioEdit.isArea(b) && b.endMs - at >= StudioEdit.MIN_MS)
+                    blocks += b.copy(id = StudioEdit.nextId(p.blocks + blocks), startMs = at + lenMs, durMs = b.endMs - at)
+            }
+        }
+        // a clip of another shape stands on its own blurred picture instead of black bars
+        return p.copy(clips = clips, blocks = blocks, blur = true)
+    }
+
+    /**
+     * Project [p] with the sound level, subtitles and blurred areas of [opt] / [areas]; everything else the author did
+     * in the full editor stays. [voiced] — the words of the voice, [clipMs] — length of the author's clip (0 = none).
+     */
+    fun dress(p0: EProject, opt: ROptions, lines: List<RLine>, voiced: List<SWord>, areas: List<RArea>, clipMs: Long = 0): EProject {
+        val p = withoutClip(p0)
+        val (fw, fh) = EditCanvas.frame(p)
+        val total = EditTrack.total(EditTrack.of(p))
+        val vol = opt.original.coerceIn(0, 100) / 100f
+        val clips = if (p.clips.isEmpty() && vol == 1f) emptyList() else EditTrack.of(p).map { it.copy(volume = vol) }
+        var blocks = p.blocks.filterNot { StudioEdit.isArea(it) || EditCaptions.isSub(it) }
+            .map { if (isVoice(it)) it.copy(volume = if (opt.voice) 1f else 0f) else it }
+        for (a in areas) blocks = blocks + areaBlock(StudioEdit.nextId(blocks), cleanArea(a, total), fw, fh)
+        val words = subWords(lines, opt.subs, voiced)
+        val st = TextStyles.of(opt.style)
+        if (words.isNotEmpty()) blocks = EditCaptions.withSubs(blocks, words, st?.words ?: 3, st?.look ?: "shadow", opt.subY.coerceIn(0.1f, 0.92f),
+            st?.anim ?: "fade", fw, fh, total, st?.motion.orEmpty(), fontFor(words.joinToString(" ") { it.text }, opt.style))
+        val out = p.copy(blocks = blocks, clips = clips)
+        return if (clipMs > 0) withClip(out, lines, clipMs, opt.clip, opt.clipAtMs) else out
+    }
+
+    // ---------- history ----------
+
+    private fun planJson(p: RPlan) = JSONObject().put("title", p.title).put("lang", p.lang).put("summary", p.summary).put("speech", p.speech).put("sound", p.sound)
+        .put("scenes", JSONArray().apply { p.scenes.forEach { put(JSONObject().put("from", it.fromMs).put("to", it.toMs).put("what", it.what).put("text", it.onScreen)) } })
+        .put("lines", JSONArray().apply {
+            p.lines.forEach { put(JSONObject().put("from", it.fromMs).put("to", it.toMs).put("text", it.text).put("tr", it.tr).put("at", it.atMs).put("len", it.lenMs).put("detail", it.detail)) }
+        })
+
+    private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+
+    private fun planFrom(o: JSONObject) = RPlan(o.optString("title"), o.optString("lang"), o.optString("summary"), o.optBoolean("speech"), o.optString("sound"),
+        objects(o.optJSONArray("scenes")).map { RScene(it.optLong("from"), it.optLong("to"), it.optString("what"), it.optString("text")) },
+        objects(o.optJSONArray("lines")).map { RLine(it.optLong("from"), it.optLong("to"), it.optString("text"), it.optString("tr"), it.optLong("at", -1), it.optLong("len"), it.optString("detail")) })
+
+    fun itemJson(i: RItem): JSONObject = JSONObject().put("id", i.id).put("url", i.url).put("at", i.at).put("prompt", i.prompt)
+        .put("lang", i.opt.lang).put("quality", i.opt.quality).put("voice", i.opt.voice).put("voiceName", i.opt.voiceName).put("voiceModel", i.opt.voiceModel)
+        .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof)
+        .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
+        .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
+        .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs)
+        .put("areas", JSONArray().apply {
+            i.areas.forEach { a -> put(JSONObject().put("box", JSONArray(listOf(a.l, a.t, a.r, a.b).map { it.toDouble() })).put("from", a.fromMs).put("to", a.toMs).put("k", a.k.toDouble())) }
+        })
+        .apply { i.plan?.let { put("plan", planJson(it)) } }
+
+    fun itemFrom(o: JSONObject): RItem? {
+        val id = o.optString("id").takeIf { it.isNotEmpty() && it.all { c -> c.isLetterOrDigit() } } ?: return null
+        val d = ROptions()
+        return RItem(id, o.optString("url"), o.optLong("at"), o.optString("prompt"),
+            ROptions(o.optString("lang"), o.optInt("quality", d.quality), o.optBoolean("voice", true), o.optString("voiceName", d.voiceName), o.optString("voiceModel", d.voiceModel),
+                o.optInt("original", d.original).coerceIn(0, 100), o.optString("subs"), o.optString("style", d.style), o.optDouble("subY", d.subY.toDouble()).toFloat(), o.optString("model", MODEL),
+                o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true)),
+            o.optString("state", "error"), o.optString("error"), o.optString("srcTitle"), o.optString("channel"), o.optLong("dur"),
+            o.optString("sent"), o.optString("usedModel"), o.optInt("inTok"), o.optInt("outTok"), o.optJSONObject("plan")?.let { planFrom(it) },
+            o.optString("project"), o.optString("file"), o.optString("saved"), o.optInt("w"), o.optInt("h"), o.optLong("bytes"), o.optLong("took"),
+            objects(o.optJSONArray("areas")).mapNotNull { a ->
+                val b = a.optJSONArray("box")?.takeIf { it.length() == 4 } ?: return@mapNotNull null
+                fun f(k: Int) = b.optDouble(k, 0.0).toFloat()
+                RArea(f(0), f(1), f(2), f(3), a.optLong("from"), a.optLong("to"), a.optDouble("k", 0.7).toFloat())
+            })
+    }
+
+    fun toJson(list: List<RItem>): String = JSONObject().put("protocol", PROTOCOL).put("items", JSONArray().apply { list.forEach { put(itemJson(it)) } }).toString()
+
+    fun fromJson(s: String): List<RItem> = runCatching { objects(JSONObject(s).optJSONArray("items")).mapNotNull { itemFrom(it) } }.getOrDefault(emptyList())
+
+    fun clipName(place: String): String = when (place) {
+        "end" -> t("в конце", "at the end")
+        "start" -> t("в начале", "at the start")
+        "at" -> t("в указанном месте", "at a chosen moment")
+        else -> ""
+    }
+
+    /** The metadata of [i] as text (to read or copy): settings, plan, the prompt that was sent. */
+    fun describe(i: RItem): String = buildString {
+        fun line(k: String, v: String) { if (v.isNotBlank()) append(k).append(": ").append(v).append('\n') }
+        line(t("Название", "Title"), i.name)
+        line(t("Исходник", "Source"), listOf(i.srcTitle, i.channel, i.url).filter { it.isNotBlank() }.joinToString(" · "))
+        line(t("Длина", "Length"), StudioEdit.clock(i.durMs))
+        line(t("Язык", "Language"), i.plan?.lang.orEmpty())
+        line(t("Модель", "Model"), i.usedModel.ifBlank { i.opt.model } + if (i.inTok > 0) " · ${i.inTok} → ${i.outTok} ток." else "")
+        line(t("Озвучка", "Voice"), if (i.opt.voice) i.opt.voiceName else t("нет", "none"))
+        line(t("Звук оригинала", "Original sound"), "${i.opt.original}%")
+        line(t("Мой ролик", "My clip"), clipName(i.opt.clip) + if (i.opt.clip == "at") " " + StudioEdit.clock(i.opt.clipAtMs) else "")
+        if (i.w > 0) line(t("Файл", "File"), "${i.w}×${i.h} · " + "%.1f".format(i.bytes / 1_048_576.0) + t(" МБ", " MB") + if (i.saved.isNotBlank()) " · ${i.saved}" else "")
+        i.plan?.let { p ->
+            line(t("Что в видео", "What is in the video"), p.summary)
+            line(t("Звук исходника", "Sound of the source"), p.sound)
+            append('\n').append(t("РЕПЛИКИ", "LINES")).append('\n')
+            p.lines.forEach { append(StudioEdit.clock(it.startMs)).append("–").append(StudioEdit.clock(it.endMs)).append("  ").append(it.text).append(if (it.tr.isBlank()) "" else "\n    " + it.tr).append('\n') }
+            append('\n').append(t("КАДРЫ", "SHOTS")).append('\n')
+            p.scenes.forEach { append(StudioEdit.clock(it.fromMs)).append("–").append(StudioEdit.clock(it.toMs)).append("  ").append(it.what).append(if (it.onScreen.isBlank()) "" else " [${it.onScreen}]").append('\n') }
+        }
+        append('\n').append(t("ПРОМПТ", "PROMPT")).append('\n').append(i.prompt).append('\n')
+        if (i.sent.isNotBlank()) append('\n').append(t("ОТПРАВЛЕНО В GEMINI", "SENT TO GEMINI")).append('\n').append(i.sent).append('\n')
+    }
+}

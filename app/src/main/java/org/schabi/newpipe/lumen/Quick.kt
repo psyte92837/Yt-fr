@@ -525,6 +525,7 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
     ) else listOf(
         t("▶ Смотреть в плеере Lumen", "▶ Watch in the Lumen player") to { PlayerActivity.open(this, link.url); onDone() },
         t("💬 Сводка комментариев + чат с AI", "💬 Comment digest + AI chat") to { QuickAnalysis.start(this, link.url, CommentDigest.MODE); onDone() },
+        t("🎬 Создать ролик на этой основе", "🎬 Create a video from this one") to { RemakeActivity.open(this, link.url); onDone() },
         t("📊 Полный анализ", "📊 Full analysis") to { QuickAnalysis.start(this, link.url); onDone() },
         t("😣 Боли и кейсы людей (отчёт)", "😣 Pains and cases of people (report)") to { QuickAnalysis.start(this, link.url, "pains"); onDone() },
         t("🎨 Определить стиль видео", "🎨 Detect video style") to { QuickAnalysis.start(this, link.url, "style"); onDone() },
@@ -572,6 +573,10 @@ class LinkActivity : LumenBase() {
         } else if (intent.component?.className?.endsWith(".CommentsLink") == true) {
             // share target "Lumen: comments": collect and summarise this video's comments right away, no menu
             QuickAnalysis.start(this, text, CommentDigest.MODE)
+            finish()
+        } else if (intent.component?.className?.endsWith(".RemakeLink") == true) {
+            // share target "Lumen: create a video": straight to the prompt
+            Nav.show(this, RemakeActivity.newIntent(this, text))
             finish()
         } else {
             // a video link: choose analysis or video style

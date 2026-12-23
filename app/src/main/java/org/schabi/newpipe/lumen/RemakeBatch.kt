@@ -17,21 +17,30 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
-/** A video found for a batch. */
+/** A video found for a batch; [gemini] — its link came from Gemini's own answer (and opened on YouTube). */
 data class RFound(
     val id: String, val url: String, val title: String, val channel: String, val durMs: Long, val views: Long, val thumb: String,
-    val short: Boolean, val upload: String = ""
+    val short: Boolean, val upload: String = "", val gemini: Boolean = false
 )
 
-/** The last search of the batch tab: what was asked, what was found and what the author ticked. */
+/**
+ * The last search of the batch tab: what was asked, what was found and what the author ticked. [links] — how many video
+ * links Gemini sent, [fake] — how many of them do not open on YouTube.
+ */
 data class RSearch(val request: String = "", val source: String = "", val count: Int = RemakeFind.COUNT, val maxSec: Int = RemakeFind.MAX_SEC,
-                   val found: List<RFound> = emptyList(), val picked: Set<String> = emptySet(), val queries: List<String> = emptyList(), val at: Long = 0)
+                   val found: List<RFound> = emptyList(), val picked: Set<String> = emptySet(), val queries: List<String> = emptyList(), val at: Long = 0,
+                   val links: Int = 0, val fake: Int = 0, val answer: String = "")
+
+/** What Gemini answered to the search: video links, search queries and channels. */
+data class RAnswer(val ids: List<String>, val queries: List<String>, val channels: List<String>)
 
 /**
- * Finding source videos for a batch, pure part: Gemini turns the author's request into YouTube search queries (links
- * it would write itself are often made up), the app searches YouTube for real videos, Gemini picks the best of them by
- * their titles.
+ * Finding source videos for a batch, pure part. The author's prompt goes to Gemini as is (the link of a similar video
+ * first, no quotes) and asks for links; every link is checked on YouTube, since Gemini cannot see YouTube and often
+ * makes them up. When the real ones are too few, the app searches YouTube with the queries and channels of the same
+ * answer, and Gemini picks the best of what was found by the titles.
  */
 object RemakeFind {
     const val COUNT = 30
@@ -40,32 +49,45 @@ object RemakeFind {
     const val MAX_SEC = 600
     val LENGTHS = listOf(60, 180, 600)
 
-    /** How many queries for [count] videos. */
-    fun queries(count: Int): Int = (count / 6).coerceIn(3, 8)
+    fun findPrompt(template: String, request: String, count: Int, maxSec: Int, source: String): String =
+        template.replace("{source}", if (source.isBlank()) "" else source.trim() + " ")
+            .replace("{count}", count.toString())
+            .replace("{length}", if (maxSec <= 60) ", короткие вертикальные шортсы" else ", не длиннее ${maxSec / 60} мин")
+            .replace("{request}", request.trim().ifBlank { if (source.isBlank()) "Найди интересные шортсы" else "Найди похожие шортсы" })
+            .trim()
 
-    fun findPrompt(template: String, request: String, count: Int, maxSec: Int, srcTitle: String, srcChannel: String): String =
-        template.replace("{n}", queries(count).toString())
-            .replace("{source}", if (srcTitle.isBlank()) "" else " Нужны видео, похожие на «$srcTitle»" + (if (srcChannel.isBlank()) "." else " (канал $srcChannel)."))
-            .replace("{length}", if (maxSec <= 60) "Нужны короткие вертикальные видео (Shorts) — добавляй «shorts» туда, где это помогает." else "Видео не длиннее ${maxSec / 60} мин.")
-            .replace("{request}", request.trim().ifBlank { "похожие видео" })
+    val FIND_SCHEMA: JSONObject get() = JSONObject("""{"type":"OBJECT","properties":{"links":{"type":"ARRAY","items":{"type":"STRING"}},""" +
+        """"queries":{"type":"ARRAY","items":{"type":"STRING"}},"channels":{"type":"ARRAY","items":{"type":"STRING"}}},"required":["links","queries"]}""")
 
-    val FIND_SCHEMA: JSONObject get() = JSONObject("""{"type":"OBJECT","properties":{"queries":{"type":"ARRAY","items":{"type":"STRING"}}},"required":["queries"]}""")
+    private val ID = Regex("""(?:youtu\.be/|[?&]v=|/shorts/|/embed/|/live/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])""")
 
-    /** Queries of the answer: trimmed, without repeats, at most 10. */
-    fun parseQueries(answer: String): List<String> {
-        val o = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return emptyList()
-        val a = o.optJSONArray("queries") ?: return emptyList()
-        return (0 until a.length()).map { a.optString(it).replace(Regex("\\s+"), " ").trim().trim('"', '«', '»') }
-            .filter { it.length in 2..120 }.distinctBy { it.lowercase() }.take(10)
+    /** Ids of every video link in [s], in order, without repeats. */
+    fun ids(s: String): List<String> = ID.findAll(s).map { it.groupValues[1] }.distinct().toList()
+
+    /** The answer: JSON of [FIND_SCHEMA], or plain text with links (a prompt changed in ⚙ may ask for that). */
+    fun parseAnswer(answer: String, sourceId: String?): RAnswer {
+        val o = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() }
+        fun list(k: String) = o?.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        fun clean(l: List<String>) = l.map { it.replace(Regex("\\s+"), " ").trim().trim('"', '«', '»', '`', '@') }
+            .filter { it.length in 2..120 && !it.contains("://") }.distinctBy { it.lowercase() }.take(10)
+        val ids = (ids(list("links").joinToString(" ")) + ids(answer)).distinct().filter { it != sourceId }
+        return RAnswer(ids, clean(list("queries")), clean(list("channels")))
     }
 
     /** A video the batch can take: known length up to [maxSec], not a live stream, not the source itself. */
     fun fits(durSec: Long, maxSec: Int, id: String, sourceId: String?): Boolean = durSec in 1..maxSec.toLong() && id != sourceId
 
+    /** Queries for the search on YouTube: Gemini's own, its channels, or the request itself. */
+    fun searchQueries(a: RAnswer, request: String, maxSec: Int): List<String> {
+        val tag = if (maxSec <= 60) " shorts" else ""
+        val q = a.queries + a.channels.map { it + tag }
+        return q.ifEmpty { listOfNotNull(request.trim().takeIf { it.isNotEmpty() }?.take(100)) }.distinctBy { it.lowercase() }.take(10)
+    }
+
     fun pickPrompt(template: String, request: String, found: List<RFound>, count: Int): String =
         template.replace("{count}", count.toString()).replace("{list}", found.withIndex().joinToString("\n") { (i, f) ->
             "${i + 1}. ${f.title.replace('\n', ' ').take(110)} — ${f.channel.take(40)} — ${StudioEdit.clock(f.durMs)}" + if (f.views > 0) " — ${f.views}" else ""
-        }).replace("{request}", request.trim().ifBlank { "похожие видео" })
+        }).replace("{request}", request.trim().ifBlank { "похожие шортсы" })
 
     val PICK_SCHEMA: JSONObject get() = JSONObject("""{"type":"OBJECT","properties":{"picked":{"type":"ARRAY","items":{"type":"INTEGER"}}},"required":["picked"]}""")
 
@@ -79,11 +101,11 @@ object RemakeFind {
     // ---------- saved search ----------
 
     fun searchJson(s: RSearch): String = JSONObject().put("request", s.request).put("source", s.source).put("count", s.count).put("maxSec", s.maxSec)
-        .put("at", s.at).put("queries", JSONArray(s.queries)).put("picked", JSONArray(s.picked.toList()))
+        .put("at", s.at).put("queries", JSONArray(s.queries)).put("links", s.links).put("fake", s.fake).put("answer", s.answer).put("picked", JSONArray(s.picked.toList()))
         .put("found", JSONArray().apply {
             s.found.forEach { f ->
                 put(JSONObject().put("id", f.id).put("url", f.url).put("title", f.title).put("channel", f.channel).put("dur", f.durMs)
-                    .put("views", f.views).put("thumb", f.thumb).put("short", f.short).put("upload", f.upload))
+                    .put("views", f.views).put("thumb", f.thumb).put("short", f.short).put("upload", f.upload).put("gemini", f.gemini))
             }
         }).toString()
 
@@ -94,11 +116,12 @@ object RemakeFind {
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { f ->
                 val id = f.optString("id").ifBlank { return@mapNotNull null }
                 RFound(id, f.optString("url"), f.optString("title"), f.optString("channel"), f.optLong("dur"), f.optLong("views", -1), f.optString("thumb"),
-                    f.optBoolean("short"), f.optString("upload"))
+                    f.optBoolean("short"), f.optString("upload"), f.optBoolean("gemini"))
             }
         }.orEmpty()
         RSearch(o.optString("request"), o.optString("source"), o.optInt("count", COUNT), o.optInt("maxSec", MAX_SEC), found,
-            strings("picked").filter { p -> found.any { it.id == p } }.toSet(), strings("queries"), o.optLong("at"))
+            strings("picked").filter { p -> found.any { it.id == p } }.toSet(), strings("queries"), o.optLong("at"),
+            o.optInt("links"), o.optInt("fake"), o.optString("answer"))
     }.getOrDefault(RSearch())
 
     // ---------- the line of videos ----------
@@ -130,6 +153,11 @@ object RemakeBatch {
 
     fun findTask(): BgTasks.Task? = RemakeJob.task(FIND)
 
+    /** The model that finds videos: its own setting, or the one that writes the text. */
+    var model: String
+        get() = p.getString("remake_find_model", "") ?: ""
+        set(v) = p.edit().putString("remake_find_model", v).apply()
+
     /** Searches videos for [request] (or like [source]) in the background; the result goes to [search]. */
     fun find(ctx: Context, request: String, source: String, count: Int, maxSec: Int, onEnd: (Throwable?) -> Unit) {
         if (findTask() != null) return
@@ -140,54 +168,71 @@ object RemakeBatch {
             fun say(s: String) = BgTasks.progress(key, s)
             if (Llm.geminiKey() == null) error(t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini.", "A Gemini key is needed: Settings → AI → Google Gemini."))
             val srcId = YtQuery.videoIdFromUrl(source)
-            var srcTitle = ""
-            var srcChannel = ""
-            if (srcId != null) runCatching { StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$srcId") }.getOrNull()?.let {
-                srcTitle = it.name.orEmpty()
-                srcChannel = it.uploaderName.orEmpty()
-            }
-            RemakeLog.i("", "batch search: «$request» like ${srcTitle.ifBlank { "—" }} · $count · up to $maxSec s")
-            say(t("Gemini придумывает, что искать…", "Gemini works out what to search…"))
-            val ask = RemakeFind.findPrompt(Prompts.get("remake_find"), request, count, maxSec, srcTitle, srcChannel)
-            val queries = runCatching {
-                RemakeJob.ask("", "search queries", Remake.models(LIGHT, false)) { m ->
-                    Llm.complete(Provider.GEMINI, m, SYSTEM, ask, json = true, maxTokens = 2000, task = "remake_find", schema = RemakeFind.FIND_SCHEMA, neighbours = false, light = true)
-                }.text.let { RemakeFind.parseQueries(it) }
-            }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "search queries: ${e.message}"); emptyList() }
-                .ifEmpty { listOfNotNull(request.trim().takeIf { it.isNotEmpty() } ?: srcTitle.takeIf { it.isNotEmpty() }) }
-            if (queries.isEmpty()) error(t("Напишите, какие видео искать, или вставьте ссылку на похожее", "Write what videos to find or paste a link to a similar one"))
-            RemakeLog.i("", "queries: " + queries.joinToString(" | "))
+            val ask = RemakeFind.findPrompt(Prompts.get("remake_find"), request, count, maxSec, source)
+            RemakeLog.i("", "batch search · $count · up to $maxSec s\nsent: $ask")
+            say(t("Спрашиваю Gemini…", "Asking Gemini…"))
+            val chosen = model.ifBlank { RemakePrefs.opt.model }
+            val answer = runCatching {
+                RemakeJob.ask("", "batch search", Remake.models(chosen, false)) { m ->
+                    Llm.complete(Provider.GEMINI, m, "", ask, json = true, maxTokens = 6000, task = "remake_find", schema = RemakeFind.FIND_SCHEMA, neighbours = false)
+                }.text
+            }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "batch search: ${e.message}"); "" }
+            RemakeLog.i("", "answer: " + answer.take(3000))
+            val a = RemakeFind.parseAnswer(answer, srcId)
+            RemakeLog.i("", "links ${a.ids.size} · queries ${a.queries} · channels ${a.channels}")
+            // every link of Gemini is opened on YouTube: made-up ones do not open
             val stop = AtomicBoolean(false)
-            val f = SearchFilters(limit = maxOf(count * 2, 40), duration = "any")
-            val videos = YouTube.search(queries, f, stop) { n, q ->
+            val checked = AtomicInteger(0)
+            val ids = a.ids.take(maxOf(count * 2, 20))
+            val real = Par.map(ids, 4, stop) { _, id ->
                 if (task.cancelled) stop.set(true)
-                say(t("Ищу на YouTube: найдено $n · «$q»", "Searching YouTube: $n found · \"$q\""))
+                say(t("Проверяю ссылки Gemini: ${checked.incrementAndGet()} из ${ids.size}", "Checking Gemini's links: ${checked.get()} of ${ids.size}"))
+                val s = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+                RFound(id, "https://www.youtube.com/watch?v=$id", s.name.orEmpty(), s.uploaderName.orEmpty(), s.duration * 1000, s.viewCount,
+                    "https://i.ytimg.com/vi/$id/mqdefault.jpg", s.isShortFormContent || s.duration in 1..60, s.textualUploadDate.orEmpty(), gemini = true)
             }
             BgTasks.checkpoint()
-            val fit = videos.filter { RemakeFind.fits(it.duration, maxSec, it.id, srcId) }.map {
-                RFound(it.id, it.url, it.title, it.channel, it.duration * 1000, it.views, it.thumb.ifBlank { "https://i.ytimg.com/vi/${it.id}/mqdefault.jpg" }, it.isShort, it.uploadText)
+            val opened = real.filterNotNull()
+            val fake = ids.size - opened.size
+            val good = opened.filter { RemakeFind.fits(it.durMs / 1000, maxSec, it.id, srcId) }.take(count)
+            RemakeLog.i("", "Gemini links: ${ids.size}, open ${opened.size}, fit ${good.size}")
+            var found = good
+            var queries = emptyList<String>()
+            if (good.size < count) {
+                queries = RemakeFind.searchQueries(a, request, maxSec)
+                if (queries.isNotEmpty()) {
+                    val need = count - good.size
+                    val videos = YouTube.search(queries, SearchFilters(limit = maxOf(need * 2, 40)), stop) { n, q ->
+                        if (task.cancelled) stop.set(true)
+                        say(t("Ищу на YouTube: найдено $n · $q", "Searching YouTube: $n found · $q"))
+                    }
+                    BgTasks.checkpoint()
+                    val have = good.map { it.id }.toSet()
+                    val fit = videos.filter { RemakeFind.fits(it.duration, maxSec, it.id, srcId) && it.id !in have }.map {
+                        RFound(it.id, it.url, it.title, it.channel, it.duration * 1000, it.views, it.thumb.ifBlank { "https://i.ytimg.com/vi/${it.id}/mqdefault.jpg" }, it.isShort, it.uploadText)
+                    }
+                    RemakeLog.i("", "search ${queries.size} queries: found ${videos.size}, fit ${fit.size}")
+                    val more = if (fit.size <= need) fit else {
+                        say(t("Gemini выбирает лучшие из ${fit.size}…", "Gemini picks the best of ${fit.size}…"))
+                        val pick = runCatching {
+                            RemakeJob.ask("", "pick", Remake.models(chosen, false)) { m ->
+                                Llm.complete(Provider.GEMINI, m, "", RemakeFind.pickPrompt(Prompts.get("remake_pick"), request.ifBlank { source }, fit.take(150), need),
+                                    json = true, maxTokens = 2000, task = "remake_pick", schema = RemakeFind.PICK_SCHEMA, neighbours = false, light = true)
+                            }.text.let { RemakeFind.parsePick(it, minOf(fit.size, 150), need) }
+                        }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "pick: ${e.message}"); emptyList() }
+                        // the order of the search is a fair choice too
+                        if (pick.isEmpty()) fit.take(need) else pick.map { fit[it] }
+                    }
+                    found = good + more
+                }
             }
-            RemakeLog.i("", "found ${videos.size}, fit ${fit.size}")
-            if (fit.isEmpty()) error(t("Ничего подходящего не нашлось. Напишите запрос иначе или разрешите видео длиннее.", "Nothing fitting was found. Word the request otherwise or allow longer videos."))
-            val chosen = if (fit.size <= count) fit else {
-                say(t("Gemini выбирает лучшие из ${fit.size}…", "Gemini picks the best of ${fit.size}…"))
-                val pick = runCatching {
-                    RemakeJob.ask("", "pick", Remake.models(LIGHT, false)) { m ->
-                        Llm.complete(Provider.GEMINI, m, SYSTEM, RemakeFind.pickPrompt(Prompts.get("remake_pick"), request.ifBlank { "похожие на «$srcTitle»" }, fit.take(150), count),
-                            json = true, maxTokens = 2000, task = "remake_pick", schema = RemakeFind.PICK_SCHEMA, neighbours = false, light = true)
-                    }.text.let { RemakeFind.parsePick(it, minOf(fit.size, 150), count) }
-                }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "pick: ${e.message}"); emptyList() }
-                // the search order is a fair choice too
-                if (pick.isEmpty()) fit.take(count) else pick.map { fit[it] }
-            }
-            search = search.copy(found = chosen, picked = emptySet(), queries = queries, at = System.currentTimeMillis())
-            chosen.size
+            if (found.isEmpty()) error(if (answer.isBlank()) t("Gemini не ответил. Попробуйте позже или выберите другую модель в ⚙.", "Gemini did not answer. Try later or pick another model in ⚙.")
+                else t("Ничего подходящего не нашлось. Напишите промпт иначе или разрешите видео длиннее.", "Nothing fitting was found. Word the prompt otherwise or allow longer videos."))
+            search = search.copy(found = found, picked = found.map { it.id }.toSet(), queries = queries, at = System.currentTimeMillis(),
+                links = ids.size, fake = fake, answer = answer.take(4000))
+            found.size
         }, { e -> if (e !is CancellationException) RemakeLog.w("", "batch search failed: ${e.message}", e); onEnd(e) }) { onEnd(null) }
     }
-
-    /** Cheap model for the search: the daily limit of the main one is kept for the videos. */
-    private const val LIGHT = "gemini-3.5-flash-lite"
-    private const val SYSTEM = "Ты помогаешь автору коротких видео подобрать исходники на YouTube. Отвечаешь только JSON."
 
     // ---------- the line ----------
 

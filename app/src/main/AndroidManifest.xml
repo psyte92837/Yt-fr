@@ -224,6 +224,21 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity-alias>
+        <!-- Share a YouTube video → "Create a video from this one" right away.
+             An activity of its own, not an alias: some share sheets show an alias under its target's label. -->
+        <activity
+            android:name=".lumen.RemakeShareActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="true"
+            android:label="@string/lumen_remake_share"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <!-- Focused collection from Share: each result opens as its own task in Recents -->
         <activity
             android:name=".lumen.HarvestActivity"
@@ -563,6 +578,14 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- ===== Lumen: a new video on the picture of a YouTube one (Gemini lines, voice, subtitles) ===== -->
+        <activity
+            android:name=".lumen.RemakeActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/LumenTheme"
+            android:windowSoftInputMode="adjustResize" />
         <!-- ===== Lumen: free AI manager (catalog from FreeLLMAPI, failover between free tiers) ===== -->
         <!-- ===== Lumen: search across projects, videos, help, settings and screens ===== -->
         <activity

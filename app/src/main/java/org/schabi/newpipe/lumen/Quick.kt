@@ -525,6 +525,7 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
     ) else listOf(
         t("▶ Смотреть в плеере Lumen", "▶ Watch in the Lumen player") to { PlayerActivity.open(this, link.url); onDone() },
         t("💬 Сводка комментариев + чат с AI", "💬 Comment digest + AI chat") to { QuickAnalysis.start(this, link.url, CommentDigest.MODE); onDone() },
+        t("🎬 Создать ролик на этой основе", "🎬 Create a video from this one") to { RemakeActivity.open(this, link.url); onDone() },
         t("📊 Полный анализ", "📊 Full analysis") to { QuickAnalysis.start(this, link.url); onDone() },
         t("😣 Боли и кейсы людей (отчёт)", "😣 Pains and cases of people (report)") to { QuickAnalysis.start(this, link.url, "pains"); onDone() },
         t("🎨 Определить стиль видео", "🎨 Detect video style") to { QuickAnalysis.start(this, link.url, "style"); onDone() },

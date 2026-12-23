@@ -1,0 +1,436 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Lumen contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package org.schabi.newpipe.lumen
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.CancellationException
+import java.util.concurrent.FutureTask
+
+/** Settings of "Create a video from this one", apart from the settings of AI and of the Studio. */
+object RemakePrefs {
+    private val p get() = Lumen.prefs
+
+    /** What was typed last in every variant ([ROptions.mode]): switching between them loses nothing. */
+    fun draft(mode: String): String = p.getString(if (mode == Remake.BY_VIDEO) "remake_last_prompt" else "remake_last_$mode", "") ?: ""
+    fun setDraft(mode: String, s: String) = p.edit().putString(if (mode == Remake.BY_VIDEO) "remake_last_prompt" else "remake_last_$mode", s).apply()
+
+    /** The choices of the last video: the next one starts from them. */
+    var opt: ROptions
+        get() {
+            val d = ROptions()
+            return ROptions(
+                p.getString("remake_lang", "") ?: "", p.getInt("remake_quality", d.quality), p.getBoolean("remake_voice", true),
+                GeminiVoice.voice(p.getString("remake_voice_name", d.voiceName) ?: d.voiceName).name, GeminiVoice.model(p.getString("remake_voice_model", d.voiceModel) ?: d.voiceModel),
+                p.getInt("remake_original", d.original).coerceIn(0, 100), p.getString("remake_subs", d.subs) ?: d.subs, p.getString("remake_style", d.style) ?: d.style,
+                p.getFloat("remake_sub_y", d.subY), p.getString("remake_model", d.model)?.ifBlank { null } ?: d.model,
+                if (hasClip) p.getString("remake_clip", "end") ?: "end" else "", p.getLong("remake_clip_at", 0),
+                p.getBoolean("remake_proofread", true), p.getString("remake_mode", Remake.BY_VIDEO) ?: Remake.BY_VIDEO, p.getBoolean("remake_fit", false),
+                p.getInt("remake_proof_sec", Remake.PROOF_SEC)
+            )
+        }
+        set(v) {
+            p.edit().putString("remake_lang", v.lang).putInt("remake_quality", v.quality).putBoolean("remake_voice", v.voice).putString("remake_voice_name", v.voiceName)
+                .putString("remake_voice_model", v.voiceModel).putInt("remake_original", v.original).putString("remake_subs", v.subs).putString("remake_style", v.style)
+                .putFloat("remake_sub_y", v.subY).putString("remake_model", v.model).putBoolean("remake_proofread", v.proof).putString("remake_mode", v.mode).putBoolean("remake_fit", v.fit).putInt("remake_proof_sec", v.proofSec)
+                .apply { if (hasClip) putString("remake_clip", v.clip).putLong("remake_clip_at", v.clipAtMs) }.apply()
+        }
+
+    // ---- the author's own clip, glued into every video ----
+    val clipFile: File get() = File(RemakeJob.root, "clip.mp4")
+    val hasClip: Boolean get() = clipFile.length() > 0
+    val clipName: String get() = p.getString("remake_clip_name", "") ?: ""
+    val clipMs: Long get() = if (hasClip) p.getLong("remake_clip_ms", 0) else 0
+
+    /** Keeps a copy of the video [uri] as the author's clip (worker thread); a file without video is refused. */
+    fun setClip(ctx: Context, uri: Uri, name: String) {
+        val tmp = File(RemakeJob.root, "clip.tmp")
+        try {
+            (ctx.contentResolver.openInputStream(uri) ?: error(t("Видео не открывается", "The video cannot be opened"))).use { i -> tmp.outputStream().use { i.copyTo(it) } }
+            val pr = StudioEditRender.probe(tmp)
+            clipFile.delete()
+            if (!tmp.renameTo(clipFile)) tmp.copyTo(clipFile, overwrite = true)
+            p.edit().putString("remake_clip_name", name).putLong("remake_clip_ms", pr.durMs)
+                // a clip just picked is meant to be used
+                .apply { if (p.getString("remake_clip", "end").isNullOrEmpty()) putString("remake_clip", "end") }.apply()
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    fun removeClip() {
+        clipFile.delete()
+        p.edit().remove("remake_clip_name").remove("remake_clip_ms").apply()
+    }
+}
+
+/**
+ * Makes a video from another one in the background: Gemini watches the link → the video is downloaded → the lines are
+ * voiced → an editor project is put together → export. Every step keeps its result in the history, so after an error
+ * or a limit the work goes on from the same place without paying for the finished steps again.
+ */
+object RemakeJob {
+    const val PREFIX = "remake:"
+    private const val NOTE_ERR = 8890
+    private val lock = Any()
+    /** One export at a time: phones have few video encoders. */
+    private val renderLock = Any()
+
+    val root: File get() = File(Store.root, "remake").also { it.mkdirs() }
+    private val listFile get() = File(root, "history.json")
+    fun dir(id: String): File = File(root, id).also { it.mkdirs() }
+    private fun source(id: String) = File(root, "$id/source.mp4")
+    fun output(i: RItem): File? = i.file.takeIf { it.isNotEmpty() }?.let { File(root, it) }?.takeIf { it.exists() }
+
+    // ---------- history ----------
+
+    fun list(): List<RItem> = synchronized(lock) { if (listFile.exists()) Remake.fromJson(listFile.readText()) else emptyList() }
+    fun get(id: String): RItem? = list().firstOrNull { it.id == id }
+
+    private fun write(l: List<RItem>) {
+        val tmp = File(root, "history.tmp")
+        tmp.writeText(Remake.toJson(l))
+        if (!tmp.renameTo(listFile)) tmp.copyTo(listFile, overwrite = true)
+    }
+
+    fun put(i: RItem): RItem = synchronized(lock) {
+        val l = list().toMutableList()
+        val at = l.indexOfFirst { it.id == i.id }
+        if (at >= 0) l[at] = i else l.add(0, i)
+        write(l)
+        i
+    }
+
+    /** Removes the video from the history with its files and project; the copy in Movies stays. */
+    fun remove(ctx: Context, id: String) {
+        task(id)?.let { BgTasks.stop(it) }
+        val i = get(id)
+        synchronized(lock) { write(list().filter { it.id != id }) }
+        if (id.isNotEmpty()) File(root, id).deleteRecursively()
+        i?.project?.takeIf { it.isNotEmpty() }?.let { StudioEditStore.delete(ctx, it) }
+    }
+
+    fun task(id: String): BgTasks.Task? = BgTasks.find(PREFIX + id)
+
+    // ---------- start ----------
+
+    fun create(ctx: Context, url: String, prompt: String, opt: ROptions, onEnd: (RItem?, Throwable?) -> Unit): RItem {
+        val id = "r" + SimpleDateFormat("yyyyMMddHHmmssSSS", Locale.US).format(Date())
+        val i = put(RItem(id, url, System.currentTimeMillis(), prompt, opt))
+        go(ctx, id, onEnd)
+        return i
+    }
+
+    private val proofing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val skipped: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Is the text of [id] being proofread now? */
+    fun proofing(id: String) = id in proofing
+
+    /** Goes on without the proofreading of [id]. */
+    fun skipProof(id: String) { skipped += id }
+
+    /** Goes on with [id] from its first unfinished step. */
+    fun go(ctx: Context, id: String, onEnd: (RItem?, Throwable?) -> Unit = { _, _ -> }) {
+        if (task(id) != null) return
+        val app = ctx.applicationContext
+        val key = PREFIX + id
+        val label = t("Ролик: ", "Video: ") + (get(id)?.name.orEmpty().take(50))
+        get(id)?.let { RemakeLog.i(id, "start · state ${it.state} · mode ${it.opt.mode} · model ${it.opt.model} · ${it.url}") }
+        val task = BgTasks.run(app, key, label, RemakeActivity.intent(app, id), { task -> work(app, id, task, key) }, { e ->
+            val stopped = e is CancellationException
+            if (stopped) RemakeLog.i(id, "stopped") else RemakeLog.e(id, "failed: ${e.javaClass.simpleName}: ${e.message}", e)
+            get(id)?.let { put(it.copy(error = if (stopped) t("Остановлено", "Stopped") else (e.message ?: e.javaClass.simpleName).take(500))) }
+            if (!stopped) note(app, id, "✗ $label", (e.message ?: e.javaClass.simpleName).take(300), null)
+            onEnd(null, e)
+        }) { i ->
+            RemakeLog.i(id, "done · ${i.w}×${i.h} · ${i.bytes} B · took ${RemakeLog.took(i.tookMs)} · ${i.saved}")
+            note(app, id, "✓ 🎬 " + i.name, if (i.saved.isNotEmpty()) t("Сохранено: ", "Saved: ") + i.saved else t("Ролик готов", "The video is ready"), output(i))
+            onEnd(i, null)
+        }
+        task.ownReport = true
+    }
+
+    /** New look, sound level, blurred areas or place of the author's clip for a video already voiced: no request to the AI. */
+    fun rebuild(ctx: Context, id: String, opt: ROptions, areas: List<RArea>, onEnd: (RItem?, Throwable?) -> Unit = { _, _ -> }) {
+        val i = get(id) ?: return
+        put(i.copy(opt = opt, areas = areas, state = "video", error = ""))
+        go(ctx, id, onEnd)
+    }
+
+    /** Voices the video again: other [texts] of its lines, another voice or another reading. */
+    fun revoice(ctx: Context, id: String, opt: ROptions, texts: List<String>, onEnd: (RItem?, Throwable?) -> Unit = { _, _ -> }) {
+        val i = get(id) ?: return
+        val pl = i.plan ?: return go(ctx, id, onEnd)
+        val lines = pl.lines.mapIndexedNotNull { n, l -> texts.getOrElse(n) { l.text }.trim().takeIf { it.isNotEmpty() }?.let { l.copy(text = it) } }
+        if (lines.isEmpty()) return
+        if (i.project.isNotEmpty()) StudioEditStore.dir(ctx, i.project).listFiles()?.filter { it.name.startsWith("voice_raw_") }?.forEach { it.delete() }
+        put(i.copy(opt = opt, plan = Remake.unvoiced(pl.copy(lines = lines)), state = "plan", error = ""))
+        go(ctx, id, onEnd)
+    }
+
+    private fun work(ctx: Context, id: String, task: BgTasks.Task, key: String): RItem {
+        val pulse = RemakePulse(id, key).also { it.start() }
+        try {
+            return steps(ctx, id, task, pulse)
+        } finally {
+            pulse.stop()
+        }
+    }
+
+    private fun steps(ctx: Context, id: String, task: BgTasks.Task, pulse: RemakePulse): RItem {
+        val started = System.currentTimeMillis()
+        fun say(s: String) = pulse.say(s)
+        fun save(f: (RItem) -> RItem): RItem = put(f(get(id) ?: throw CancellationException()))
+        var i = save { it.copy(error = "") }
+        // the download reports only after Gemini has answered
+        val seen = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun ready() = i.project.isNotEmpty() && StudioEditStore.load(StudioEditStore.dir(ctx, i.project)) != null
+
+        if (i.durMs <= 0) {
+            say(t("Смотрю, что за видео…", "Reading the video page…"))
+            val info = RemakeLog.step(id, "video page") { StreamInfo.getInfo(ServiceList.YouTube, i.url) }
+            RemakeLog.i(id, "video: ${info.name} · ${info.uploaderName} · ${info.duration} s")
+            val ms = info.duration * 1000
+            if (ms <= 0) error(t("Прямые эфиры не поддерживаются — нужен обычный ролик", "Live streams are not supported — an ordinary video is needed"))
+            if (ms > Remake.MAX_MS) error(t("Видео длиннее 10 минут. Откусите нужный кусок или возьмите ролик короче.", "The video is longer than 10 minutes. Take a shorter one."))
+            i = save { it.copy(srcTitle = info.name.orEmpty(), channel = info.uploaderName.orEmpty(), durMs = ms) }
+        }
+        BgTasks.checkpoint()
+        // the download runs while Gemini is watching
+        val src = source(id)
+        val item = i
+        seen.set(i.plan != null)
+        val load = if (ready() || src.length() > 0) null else FutureTask {
+            RemakeLog.step(id, "download ${item.opt.quality}p") {
+                val r = BiteLoad.bite(item.url, 0, item.durMs, false, item.opt.quality, Bite.AUDIO_BEST, dir(id), { task.cancelled }) { m -> if (seen.get()) say(m) }
+                if (!r.file.renameTo(src)) { r.file.copyTo(src, overwrite = true); r.file.delete() }
+                RemakeLog.i(id, "downloaded ${src.length()} B")
+            }
+        }.also { f -> Thread(f, "lumen-remake-load").apply { isDaemon = true; start() } }
+
+        if (i.plan == null) i = analyse(i, ::save, ::say)
+        else RemakeLog.i(id, "lines from before: ${i.plan?.lines?.size}")
+        seen.set(true)
+        load?.let {
+            say(t("Качаю видео…", "Downloading the video…"))
+            while (!it.isDone) { BgTasks.checkpoint(); Thread.sleep(200) }
+            try { it.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+        }
+        BgTasks.checkpoint()
+        if (!ready()) {
+            say(t("Собираю проект…", "Putting the project together…"))
+            val p = RemakeLog.step(id, "project") { StudioEditStore.create(ctx, src, emptyList()) }
+            RemakeLog.i(id, "project ${p.id} · ${p.w}×${p.h} · ${p.durMs} ms")
+            src.delete()
+            // a new project has no voice files yet
+            i = try {
+                save { it.copy(project = p.id, w = p.w, h = p.h, durMs = p.durMs, plan = it.plan?.let { pl -> Remake.unvoiced(pl) }) }
+            } catch (e: Throwable) {
+                StudioEditStore.delete(ctx, p.id)
+                throw e
+            }
+        }
+        val pdir = StudioEditStore.dir(ctx, i.project)
+        if (i.opt.voice && i.plan!!.lines.none { it.lenMs > 0 }) i = RemakeLog.step(id, "voice") { voice(ctx, i, pdir, ::save, ::say) }
+        BgTasks.checkpoint()
+
+        say(t("Монтирую…", "Editing…"))
+        val clip = File(pdir, Remake.CLIP_FILE)
+        val withClip = i.opt.clip.isNotEmpty() && RemakePrefs.hasClip
+        if (withClip) RemakePrefs.clipFile.copyTo(clip, overwrite = true)
+        val words = StudioEditStore.words(ctx, i.project)
+        val clipMs = if (withClip) StudioEditRender.probe(clip).durMs else 0
+        RemakeLog.i(id, "edit · clip ${if (withClip) "${i.opt.clip} $clipMs ms" else "none"} · areas ${i.areas.size} · words ${words.size} · subs ${i.opt.subs} · original ${i.opt.original}%")
+        val p = Remake.dress(StudioEditStore.load(pdir)!!, i.opt, i.plan!!.lines, words, i.areas, clipMs)
+        StudioEditStore.save(ctx, p)
+        if (!withClip) clip.delete()
+
+        val out = File(dir(id), "video_" + SimpleDateFormat("HHmmss", Locale.US).format(Date()) + ".mp4")
+        try {
+            synchronized(renderLock) {
+                BgTasks.checkpoint()
+                RemakeLog.step(id, "render ${p.w}×${p.h}") { StudioEditRender.render(p, pdir, words, StudioPrefs.accent, StudioEditStore.styleDir(ctx), out, maxOf(p.w, p.h), { task.cancelled }) { say(t("Сборка ролика: ", "Building the video: ") + it) } }
+            }
+        } catch (e: Throwable) {
+            out.delete()
+            throw e
+        }
+        say(t("Сохраняю в галерею…", "Saving to the gallery…"))
+        val name = Studio.fileName(i.name, SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()))
+        val saved = runCatching { StudioJob.saveToMovies(ctx, out, name) }.getOrElse { RemakeLog.w(id, "save to gallery: ${it.message}", it); "" }
+        val pr = StudioEditRender.probe(out)
+        output(i)?.takeIf { it != out }?.delete()
+        return save { it.copy(state = "done", error = "", file = id + "/" + out.name, saved = saved, w = pr.w, h = pr.h, bytes = out.length(), tookMs = it.tookMs + System.currentTimeMillis() - started) }
+    }
+
+    private fun <T> ask(id: String, what: String, models: List<String>, call: (String) -> T): T {
+        var first: LlmException? = null
+        for (m in models) {
+            BgTasks.checkpoint()
+            val t0 = System.currentTimeMillis()
+            RemakeLog.i(id, "→ $what · $m")
+            try {
+                return call(m).also { RemakeLog.i(id, "← $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)}") }
+            } catch (e: LlmException) {
+                RemakeLog.w(id, "✗ $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)} · HTTP ${e.code}: ${e.message?.take(300)}")
+                if (!Remake.nextModel(e.code)) throw e
+                if (first == null) first = e
+            }
+        }
+        throw first ?: LlmException("?")
+    }
+
+    private fun analyse(i: RItem, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
+        if (Llm.geminiKey() == null) error(t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini.", "A Gemini key is needed: Settings → AI → Google Gemini."))
+        val ui = if (Settings.lang == "ru") "Русский" else "Английский"
+        val own = i.opt.mode == Remake.BY_TEXT
+        val phrases = if (own) Remake.phrases(i.prompt) else emptyList()
+        val shorten = own && Remake.tooLong(i.prompt, i.durMs)
+        if (shorten && !i.opt.fit) error(t("Ваш текст — примерно на ${Remake.speechMs(i.prompt) / 1000} с речи, а видео длится ${i.durMs / 1000} с. Сократите текст, возьмите видео длиннее или разрешите сократить.",
+            "Your text takes about ${Remake.speechMs(i.prompt) / 1000} s to say, the video lasts ${i.durMs / 1000} s. Shorten the text, take a longer video or allow shortening."))
+        say(if (own) t("Gemini смотрит видео и раскладывает ваш текст по кадрам…", "Gemini is watching the video and laying your text over the shots…")
+        else t("Gemini смотрит видео и пишет реплики…", "Gemini is watching the video and writing the lines…"))
+        val text = if (own) Remake.placePrompt(Prompts.get(Remake.promptKey(i.opt.mode)), phrases, i.srcTitle, i.durMs, i.opt.lang, shorten, ui)
+        else Remake.prompt(Prompts.get(Remake.promptKey(i.opt.mode)), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui)
+        save { it.copy(sent = text) }
+        val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
+        val none = t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
+        val (r, plan) = ask(i.id, "lines", Remake.models(i.opt.model, false)) { m ->
+            val a = Llm.complete(Provider.GEMINI, m, Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
+                media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), neighbours = false,
+                schema = if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else Remake.SCHEMA)
+            // an answer without lines is as good as none: the next model is asked
+            val got = if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs)
+            if (got == null) RemakeLog.w(i.id, "no lines in the answer of $m (${a.text.length} chars): ${a.text.take(1500)}")
+            a to (got ?: throw LlmException(none, code = 500))
+        }
+        RemakeLog.i(i.id, "plan · ${plan.lines.size} lines · ${plan.scenes.size} shots · lang ${plan.lang} · tokens ${r.inTokens}/${r.outTokens}")
+        val made = save { it.copy(plan = plan, state = "plan", usedModel = r.model, inTok = r.inTokens, outTok = r.outTokens) }
+        // the author's own words are not corrected
+        if (!i.opt.proof || (own && !shorten && plan.lines.map { it.text } == phrases)) return made
+        say(t("Вычитываю текст…", "Proofreading the text…"))
+        // the author's own content is not about the video: its description would only lead the text astray
+        val about = if (i.opt.mode == Remake.BY_VIDEO) plan else plan.copy(summary = "видео — только картинка под текст, говорить о нём не нужно")
+        val task = Remake.proofPrompt(Prompts.get("remake_proof"), if (own) "авторский текст: смысл, имена, цифры и порядок мыслей не менять" else i.prompt, about, ui)
+        // optional: an overloaded Gemini may keep a request for minutes, the draft is good enough to go on
+        val job = FutureTask {
+            ask(i.id, "proofread", Remake.models(i.opt.model, true)) { m -> Llm.complete(Provider.GEMINI, m, Remake.PROOF_SYSTEM, task, json = true, maxTokens = 16_000, task = "remake_proof",
+                media = MediaOpts(thinkingLevel = "medium"), schema = Remake.PROOF_SCHEMA, neighbours = false) }
+        }
+        proofing += i.id
+        skipped -= i.id
+        val t0 = System.currentTimeMillis()
+        Thread(job, "lumen-remake-proof").apply { isDaemon = true; start() }
+        try {
+            while (!job.isDone) {
+                BgTasks.checkpoint()
+                val long = System.currentTimeMillis() - t0
+                if (i.id in skipped || (i.opt.proofSec > 0 && long > i.opt.proofSec * 1000L)) {
+                    RemakeLog.w(i.id, "proofreading " + (if (i.id in skipped) "skipped by the author" else "took too long") + " after ${RemakeLog.took(long)}: the draft goes on")
+                    return made
+                }
+                Thread.sleep(250)
+            }
+            val a = try { job.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+            val fixed = Remake.proofread(plan, a.text)
+            RemakeLog.i(i.id, "proofread · ${plan.lines.zip(fixed.lines).count { (x, y) -> x.text != y.text }} of ${plan.lines.size} lines changed")
+            return save { it.copy(plan = fixed, sent = text + "\n\n— — —\n" + task, inTok = r.inTokens + a.inTokens, outTok = r.outTokens + a.outTokens) }
+        } catch (e: Exception) {
+            if (e is CancellationException || e is InterruptedException) throw e
+            RemakeLog.w(i.id, "proofreading failed, the draft goes on: ${e.javaClass.simpleName}: ${e.message}")
+            return made
+        } finally {
+            job.cancel(true)
+            proofing -= i.id
+            skipped -= i.id
+        }
+    }
+
+    /** Voices the lines, usually with one request, and puts every line on its shot. */
+    private fun voice(ctx: Context, i: RItem, pdir: File, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
+        val lines = i.plan!!.lines
+        val texts = lines.map { it.text }
+        val chunks = Remake.chunks(lines, i.opt.voiceName)
+        val pieces = arrayOfNulls<Remake.Piece>(lines.size)
+        var rate = 24_000
+        chunks.forEachIndexed { k, c ->
+            say(t("Озвучиваю ", "Voicing ") + "${k + 1}/${chunks.size}…")
+            // a chunk voiced before an error is not asked for again
+            val f = File(pdir, "voice_raw_$k.wav")
+            val t0 = System.currentTimeMillis()
+            val (raw, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }
+                ?: GeminiVoice.audio(Llm.speech(GeminiVoice.text(texts, c), c.voice, i.opt.voiceModel, "", "remake_voice")).also { (d, dr) -> wav(f, d, dr) }
+            RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
+            if (k == 0) rate = r
+            val pcm = if (r == rate) raw else Studio.resample(raw, r, rate)
+            Remake.cut(texts, c, pcm, rate).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
+        }
+        val idx = lines.indices.filter { (pieces[it]?.pcm?.size ?: 0) > 0 }
+        if (idx.isEmpty()) error(t("Gemini не вернул речь. Попробуйте другой голос.", "Gemini returned no speech. Try another voice."))
+        val total = i.durMs
+        val slots = Remake.place(idx.map { lines[it] }, idx.map { Studio.durationMs(pieces[it]!!.pcm.size, rate) }, total)
+        if (idx.size < lines.size) RemakeLog.w(i.id, "no speech for lines ${lines.indices.filter { it !in idx }.map { it + 1 }}")
+        RemakeLog.i(i.id, "placed: " + slots.joinToString(" ") { "${it.startMs}+${it.lenMs}×" + "%.2f".format(Locale.US, it.tempo) })
+        var p = Remake.withoutClip(StudioEditStore.load(pdir)!!)
+        p = p.copy(blocks = p.blocks.filterNot { Remake.isVoice(it) })
+        val words = ArrayList<SWord>()
+        val done = lines.toMutableList()
+        idx.forEachIndexed { n, li ->
+            val pc = pieces[li]!!
+            val s = slots[n]
+            val name = "voice_$li.wav"
+            wav(File(pdir, name), Studio.normalize(Remake.stretch(pc.pcm, rate, s.tempo)), rate)
+            p = p.copy(blocks = p.blocks + EBlock(StudioEdit.nextId(p.blocks), EditMusic.KIND, s.startMs, maxOf(StudioEdit.MIN_MS, s.lenMs),
+                animIn = "none", animOut = "none", text = "🎙 " + lines[li].text.take(40), file = name, ask = Remake.VOICE))
+            words += Remake.wordsAt(pc, s)
+            done[li] = lines[li].copy(atMs = s.startMs, lenMs = s.lenMs)
+        }
+        File(pdir, StudioEditStore.WORDS).writeText(StudioMix.wordsJson(words))
+        StudioEditStore.save(ctx, p)
+        pdir.listFiles()?.filter { it.name.startsWith("voice_raw_") }?.forEach { it.delete() }
+        return save { it.copy(state = "voice", plan = it.plan!!.copy(lines = done)) }
+    }
+
+    private fun wav(f: File, pcm: ShortArray, rate: Int) {
+        val b = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.asShortBuffer().put(pcm)
+        f.outputStream().use { it.write(Studio.wavHeader(pcm.size * 2, rate)); it.write(b.array()) }
+    }
+
+    // ---------- notification ----------
+
+    private fun note(ctx: Context, id: String, title: String, body: String, file: File?) {
+        val n = NOTE_ERR + 1 + (id.hashCode() and 0x3FF)
+        val b = Notify.builder(ctx, Notify.doneChannel())
+            .setSmallIcon(if (file != null) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error)
+            .setContentTitle(title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true)
+            .setContentIntent(Nav.pending(ctx, n, RemakeActivity.intent(ctx, id)))
+        if (file != null) runCatching {
+            val uri = StudioJob.uriOf(ctx, file)
+            val share = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), file.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            @Suppress("DEPRECATION")
+            b.addAction(Notification.Action.Builder(0, t("Поделиться", "Share"),
+                PendingIntent.getActivity(ctx, n, share, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
+        }
+        Notify.channels(ctx)
+        try {
+            ctx.getSystemService(NotificationManager::class.java).notify(n, b.build())
+        } catch (x: SecurityException) {
+            // notifications permission not granted
+        }
+    }
+}

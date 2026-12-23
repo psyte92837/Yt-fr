@@ -371,6 +371,7 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
         k.startsWith("langgame") -> t("Языковая игра · ", "Language game · ")
         k.startsWith("predict") -> t("Предсказания · ", "Predictions · ")
         k.startsWith("bot") -> t("Боты · ", "Bots · ")
+        k.startsWith("remake") -> t("Ролик на основе видео · ", "Video from a video · ")
         k.startsWith("player") -> t("Плеер · ", "Player · ")
         else -> ""
     } + k

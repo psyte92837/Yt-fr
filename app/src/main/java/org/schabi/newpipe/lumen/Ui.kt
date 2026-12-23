@@ -293,7 +293,7 @@ fun ripple(ctx: Context, content: Drawable, onColor: Int): RippleDrawable {
 }
 
 /** Line icons for the top app bar, drawn in code on a 24-unit grid (Material Symbols Outlined look). */
-enum class Ic { BACK, MORE, ADD, SETTINGS, BUG, SHARE, OPEN, FIT, COPY, DELETE, JOURNAL, WEB, SPEAKER, HOME, LIST, CHART, SPARK, SEARCH, HELP, MOVIE, PLAY }
+enum class Ic { BACK, MORE, ADD, SETTINGS, BUG, SHARE, OPEN, FIT, COPY, DELETE, JOURNAL, WEB, SPEAKER, HOME, LIST, CHART, SPARK, SEARCH, HELP, MOVIE, PLAY, CLIP }
 
 /** App-bar actions are passed as short glyphs; this maps them to an icon (null = draw the glyph as text). */
 fun glyphIcon(glyph: String): Ic? = when (glyph) {
@@ -334,6 +334,7 @@ fun glyphLabel(glyph: String): String = when (glyphIcon(glyph)) {
     Ic.HELP -> t("Справка", "Help")
     Ic.MOVIE -> "Lumen Studio"
     Ic.PLAY -> t("Плеер", "Player")
+    Ic.CLIP -> t("Ролики", "Clips")
     Ic.SEARCH -> t("Поиск", "Search")
     Ic.HOME, Ic.LIST, Ic.CHART, Ic.SPARK -> glyph
     null -> if (glyph == "🗺") t("Карта знаний", "Knowledge map") else glyph
@@ -473,6 +474,15 @@ class IconDrawable(private val ic: Ic, color: Int) : Drawable() {
                 line(8f, 6.9f, 10f, 9.5f)
                 line(14f, 5.5f, 16f, 8.2f)
                 line(10f, 11f, 10f, 17f, 15f, 14f, 10f, 11f)
+            }
+            Ic.CLIP -> {
+                // a vertical video with sparks beside it
+                canvas.drawRoundRect(RectF(4f, 3f, 15f, 21f), 2.5f, 2.5f, stroke)
+                line(8f, 9f, 8f, 15f, 12f, 12f, 8f, 9f)
+                line(19.5f, 4f, 19.5f, 9f)
+                line(17f, 6.5f, 22f, 6.5f)
+                line(19.5f, 14f, 19.5f, 17f)
+                line(18f, 15.5f, 21f, 15.5f)
             }
             Ic.PLAY -> {
                 canvas.drawRoundRect(RectF(3f, 5f, 21f, 19f), 4f, 4f, stroke)
@@ -775,6 +785,8 @@ fun bottomNav(ctx: Context, items: List<Pair<Ic, String>>, selected: Int, onSele
         setBackgroundColor(Palette.CARD)
         setPadding(ctx.dp(4), ctx.dp(8), ctx.dp(4), ctx.dp(8))
     }
+    // six sections on a 360dp phone get 58dp each: a narrower pill and smaller labels, cut with "…" at a large system font
+    val tight = items.size > 5
     items.forEachIndexed { i, (ic, label) ->
         val on = i == selected
         val color = if (on) Palette.ON_SURFACE else Palette.MUTED
@@ -782,7 +794,8 @@ fun bottomNav(ctx: Context, items: List<Pair<Ic, String>>, selected: Int, onSele
             setImageDrawable(IconDrawable(ic, if (on) Palette.ON_SOFT else color))
             background = roundBg(if (on) Palette.ACCENT_SOFT else 0x00000000, 16f, ctx)
             val p = ctx.dp(4)
-            setPadding(ctx.dp(20), p, ctx.dp(20), p)
+            val side = ctx.dp(if (tight) 14 else 20)
+            setPadding(side, p, side, p)
         }
         val cell = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -791,8 +804,11 @@ fun bottomNav(ctx: Context, items: List<Pair<Ic, String>>, selected: Int, onSele
             contentDescription = label
             isSelected = on
             if (Build.VERSION.SDK_INT >= 30) stateDescription = if (on) t("открыто", "current") else null
-            addView(pill, LinearLayout.LayoutParams(ctx.dp(64), ctx.dp(32)))
-            addView(text(ctx, label, 12f, bold = on, color = color).apply { maxLines = 1 })
+            addView(pill, LinearLayout.LayoutParams(ctx.dp(if (tight) 52 else 64), ctx.dp(32)))
+            addView(text(ctx, label, if (tight) 11f else 12f, bold = on, color = color).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
             setOnClickListener { onSelect(i) }
         }
         bar.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

@@ -13,7 +13,7 @@ object HelpMap {
     /** Topic ids in the order of the help screen. */
     val ids = listOf(
         "about", "home", "wizard", "new_project", "project", "kmap", "video", "channel", "quick", "graph", "audit",
-        "seo", "diagram", "journal", "send_review", "relay", "browser", "tts", "studio", "montage", "insert", "board", "audio", "bite", "player", "bots", "bot_posts", "settings"
+        "seo", "diagram", "journal", "send_review", "relay", "browser", "tts", "studio", "montage", "insert", "board", "audio", "bite", "remake", "player", "bots", "bot_posts", "settings"
     )
 
     private val screens = mapOf(
@@ -49,6 +49,8 @@ object HelpMap {
         "StudioBonesActivity" to "studio",
         "BiteActivity" to "bite",
         "BiteShareActivity" to "bite",
+        "RemakeActivity" to "remake",
+        "RemakeShareActivity" to "remake",
         "PlayerActivity" to "player",
         "StudioEditorActivity" to "studio",
         "WebLayerActivity" to "montage",
@@ -95,8 +97,8 @@ object Help {
                 t("Каждый ответ AI сохраняется в журнале «Ответы AI».", "Every AI answer is kept in the \"AI answers\" journal.")
             )),
         HelpTopic("home", t("Главный экран", "Home"),
-            t("Список проектов-тем и переход к основным разделам через нижнюю панель: Проекты, Браузер, Озвучка, Студия, Настройки.",
-                "The list of topic projects and the main sections in the bottom bar: Projects, Browser, Read aloud, Studio, Settings."),
+            t("Список проектов-тем и переход к основным разделам через нижнюю панель: Проекты, Браузер, Озвучка, Студия, Ролики, Настройки.",
+                "The list of topic projects and the main sections in the bottom bar: Projects, Browser, Read aloud, Studio, Clips, Settings."),
             listOf(
                 t("«＋ Новый проект» — создать тему.", "\"＋ New project\" creates a topic."),
                 t("Нажмите на проект, чтобы открыть его; ⋮ на карточке — переименовать, дублировать, архив, закрепить, удалить.", "Tap a project to open it; ⋮ on the card renames, duplicates, archives, pins or deletes."),
@@ -452,6 +454,30 @@ object Help {
                 t("Видео без пережатия начинается с ключевого кадра — иногда на 1–3 с раньше выбранного начала. Звук отдельно режется точно.",
                     "Without re-encoding the video starts at a key frame — sometimes 1–3 s before the chosen start. The sound alone is cut exactly."),
                 t("Кусок — до 60 минут. Сохраняйте только то, на что у вас есть права.", "A piece is up to 60 minutes. Save only what you have the rights to.")
+            )),
+        HelpTopic("remake", t("Ролик на основе видео", "Video from a video"),
+            t("Новый ролик на картинке чужого видео: Gemini смотрит его по ссылке, пишет реплики по смыслу кадров с таймкодами и переводом, Lumen озвучивает их, ставит субтитры и собирает файл.",
+                "A new video on the picture of another one: Gemini watches it by the link and writes lines by the meaning of the shots with timecodes and a translation; Lumen voices them, puts the subtitles and builds the file."),
+            listOf(
+                t("Вход: раздел «Ролики» в нижней панели главной, YouTube → «Поделиться» → «Создать ролик на этой основе», или «Поделиться → Lumen» → «🎬 Создать ролик на этой основе».",
+                    "Entry: \"Clips\" in the bottom bar of Home, YouTube → \"Share\" → \"Create a video from this one\", or \"Share → Lumen\" → \"🎬 Create a video from this one\"."),
+                t("Выберите вариант. «🎞 По смыслу видео» — текст рождается из самого видео. «✍ Свой контент» — ваш готовый текст слово в слово (Gemini только раскладывает фразы по подходящим кадрам) или текст на вашу тему по промпту, а видео служит картинкой.",
+                    "Choose the variant. \"🎞 By the video\" — the text comes from the video itself. \"✍ My content\" — your ready text word for word (Gemini only lays the phrases over fitting shots) or a text on your topic by a prompt, with the video as the picture."),
+                t("Напишите, что сделать, или откройте «📚 100 готовых промптов»: реклама, сторис, новости, шутки, обучение… То, что в [скобках], впишите сами.",
+                    "Type what to make or open \"📚 100 ready prompts\": ads, Stories, news, jokes, education… Fill in what is in [brackets]."),
+                t("Выберите язык («По промпту» — как написано в запросе), качество, голос, громкость оригинала (0 — выключить), субтитры и их стиль. «🎬 Создать ролик» — дальше всё в фоне, готовое придёт уведомлением и в Фильмы/Lumen.",
+                    "Choose the language (\"As in the prompt\" — as your request says), quality, voice, loudness of the original (0 — off), subtitles and their style. \"🎬 Create the video\" — the rest runs in the background; the result comes as a notification and to Movies/Lumen."),
+                t("Вкладка «Мои ролики» хранит каждый ролик: реплики с переводом, кадры, модель, ваш промпт и весь отправленный текст. «⬛ Быстрый редактор» — заблюрить области кадра на нужное время, поменять звук и субтитры; «✏ Реплики и голос» — поправить текст и переозвучить.",
+                    "The \"My videos\" tab keeps every video: lines with the translation, shots, the model, your prompt and the whole text that was sent. \"⬛ Quick editor\" — blur areas of the frame for a chosen time, change the sound and subtitles; \"✏ Lines and voice\" — correct the text and voice it again."),
+                t("Если ролик завис или не получился: 🐞 сверху — журнал всего раздела, «🐞 Журнал» на карточке ролика — журнал этого ролика. Отправьте файл разработчику: в нём шаги, время, модели и ошибки, без ключей. На «Вычитываю текст» можно нажать «⏭ Пропустить вычитку»; через 90 с ролик и так пойдёт дальше (время меняется в ⚙ → «Вычитка: ждать не дольше», там же вычитку можно отключить).",
+                    "If a video hangs or fails: 🐞 at the top is the log of the whole section, \"🐞 Log\" on a video is its own log. Send the file to the developer: steps, times, models and errors, no keys. On \"Proofreading the text\" tap \"⏭ Skip the proofreading\"; after 90 s the video goes on anyway (change the time in ⚙ → \"Proofreading: wait no longer than\", or turn the proofreading off there)."),
+                t("⚙ справа сверху — настройки только этого раздела: модель Gemini, модель голоса, промпт и «Мой ролик»: ваше видео, которое само вклеивается в конец, начало или указанный момент каждого ролика. Не выбрано — без склейки.",
+                    "⚙ at the top right — settings of this section only: Gemini model, voice model, prompt and \"My clip\": your video that is glued into the end, the start or a chosen moment of every video. Nothing picked — no gluing.")
+            ),
+            listOf(
+                t("Нужен ключ Gemini. Видео — до 10 минут и открытое (не приватное): Gemini смотрит его по ссылке.", "A Gemini key is needed. The video is up to 10 minutes and public: Gemini watches it by the link."),
+                t("После ошибки или лимита нажмите «▶ Продолжить»: готовые шаги не повторяются.", "After an error or a limit tap \"▶ Continue\": finished steps are not repeated."),
+                t("Проверьте реплики перед публикацией — ИИ ошибается, особенно на редких языках. Берите только видео, которые вправе использовать.", "Check the lines before publishing — the AI makes mistakes, more so in rare languages. Use only videos you have the rights to.")
             )),
         HelpTopic("insert", t("Редактор: схема или анимация от ИИ", "Editor: AI scheme or animation"),
             t("Помощник вставки Редактора Студии. Вы говорите смыслом — «сравнение», «число-факт», «шаги» — а Lumen сам решает, рисовать это нативной инфосхемой или анимацией (код ИИ по протоколу lumen.anim, заранее отрисованный в кадры). Сделать может встроенный ИИ или любой чат-ИИ: запрос копируется, ответ Lumen берёт из буфера.",

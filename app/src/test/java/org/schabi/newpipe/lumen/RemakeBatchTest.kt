@@ -72,4 +72,14 @@ class RemakeBatchTest {
         val back2 = Remake.itemFrom(Remake.itemJson(items.getValue("r2")))
         assertEquals("b1", back2?.batch)
     }
+
+    @Test
+    fun aRefusalOfYouTubeIsTriedAgainButAMissingVideoIsNot() {
+        assertTrue(Remake.loadAgain("YouTube ответил HTTP 403"))
+        assertTrue(Remake.loadAgain("YouTube answered HTTP 503"))
+        assertTrue(Remake.loadAgain("Read timed out"))
+        assertFalse(Remake.loadAgain("YouTube ответил HTTP 404"))
+        assertFalse(Remake.loadAgain("Видео длиннее 10 минут"))
+        assertFalse(Remake.loadAgain(null))
+    }
 }

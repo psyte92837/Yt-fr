@@ -40,7 +40,7 @@ class GeminiVoiceTest {
     @Test
     fun autoModelTriesTheNextVoiceModel() {
         assertEquals(GeminiVoice.AUTO, GeminiVoice.model(""))
-        assertEquals(listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"), GeminiVoice.chain(""))
+        assertEquals(listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"), GeminiVoice.chain(""))
         assertEquals(listOf("gemini-3.8-flash-lite-tts"), GeminiVoice.chain("gemini-3.8-flash-lite-tts"))
         assertTrue(GeminiVoice.tryNext(404, "models/x is not found"))
         assertTrue(GeminiVoice.tryNext(429, "quota"))

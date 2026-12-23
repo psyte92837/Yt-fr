@@ -161,6 +161,14 @@ object Remake {
     const val TASK = "remake"
     const val BY_VIDEO = "video"
     const val PROOF_SEC = 90
+    /** Pauses before trying the download again after YouTube refused it. */
+    val LOAD_WAITS = listOf(3_000L, 8_000L, 15_000L)
+
+    /** A refusal of YouTube that a new stream link may get past (403, 429, a dropped connection), not a missing or private video. */
+    fun loadAgain(message: String?): Boolean {
+        val m = message.orEmpty().lowercase()
+        return Regex("http (403|429|5\\d\\d)").containsMatchIn(m) || "timed out" in m || "timeout" in m || "connection reset" in m || "unexpected end" in m
+    }
     /** Limits of the proofreading offered in the settings, seconds (0 — none). */
     val PROOF_LIMITS = listOf(30, 60, 90, 120, 180, 300, 0)
     const val BY_TOPIC = "own"

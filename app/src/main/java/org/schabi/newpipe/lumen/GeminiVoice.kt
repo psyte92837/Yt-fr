@@ -60,12 +60,13 @@ object GeminiVoice {
         Triple(AUTO, "Авто", "Auto"),
         Triple("gemini-3.8-flash-tts", "Flash — лучше звучит", "Flash — sounds best"),
         Triple("gemini-3.8-flash-lite-tts", "Flash Lite — быстрее", "Flash Lite — faster"),
+        Triple("gemini-3.1-flash-tts-preview", "3.1 Flash — свой лимит", "3.1 Flash — own limit"),
         Triple("gemini-2.5-pro-preview-tts", "2.5 Pro — платный", "2.5 Pro — paid"),
     )
 
     /** Voice models to try for [id], in order: "Auto" — the best one first, then the lighter one. */
     fun chain(id: String): List<String> =
-        if (model(id) == AUTO) listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts") else listOf(model(id))
+        if (model(id) == AUTO) listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview") else listOf(model(id))
 
     /**
      * Should "Auto" try the next model after HTTP [code] with [raw] body? Yes for a missing model, a limit

@@ -215,13 +215,26 @@ object RemakeJob {
         val src = source(id)
         val item = i
         seen.set(i.plan != null)
-        val load = if (ready() || src.length() > 0) null else FutureTask {
-            RemakeLog.step(id, "download ${item.opt.quality}p") {
-                val r = BiteLoad.bite(item.url, 0, item.durMs, false, item.opt.quality, Bite.AUDIO_BEST, dir(id), { task.cancelled }) { m -> if (seen.get()) say(m) }
-                if (!r.file.renameTo(src)) { r.file.copyTo(src, overwrite = true); r.file.delete() }
-                RemakeLog.i(id, "downloaded ${src.length()} B")
+        // YouTube now and then answers 403 to a fresh stream link: a new link a few seconds later usually works
+        fun fetch() {
+            var attempt = 0
+            while (true) {
+                try {
+                    RemakeLog.step(id, "download ${item.opt.quality}p" + if (attempt > 0) " · try ${attempt + 1}" else "") {
+                        val r = BiteLoad.bite(item.url, 0, item.durMs, false, item.opt.quality, Bite.AUDIO_BEST, dir(id), { task.cancelled }) { m -> if (seen.get()) say(m) }
+                        if (!r.file.renameTo(src)) { r.file.copyTo(src, overwrite = true); r.file.delete() }
+                        RemakeLog.i(id, "downloaded ${src.length()} B")
+                    }
+                    return
+                } catch (e: Exception) {
+                    if (e is CancellationException || task.cancelled || attempt >= Remake.LOAD_WAITS.size || !Remake.loadAgain(e.message)) throw e
+                    val wait = Remake.LOAD_WAITS[attempt++]
+                    if (seen.get()) say(t("YouTube не отдал видео, пробую ещё раз через ${wait / 1000} с…", "YouTube refused the video, trying again in ${wait / 1000} s…"))
+                    Thread.sleep(wait)
+                }
             }
-        }.also { f -> Thread(f, "lumen-remake-load").apply { isDaemon = true; start() } }
+        }
+        val load = if (ready() || src.length() > 0) null else FutureTask { fetch() }.also { f -> Thread(f, "lumen-remake-load").apply { isDaemon = true; start() } }
 
         if (i.plan == null) i = analyse(i, ::save, ::say)
         else RemakeLog.i(id, "lines from before: ${i.plan?.lines?.size}")
@@ -229,7 +242,13 @@ object RemakeJob {
         load?.let {
             say(t("Качаю видео…", "Downloading the video…"))
             while (!it.isDone) { BgTasks.checkpoint(); Thread.sleep(200) }
-            try { it.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+            try { it.get() } catch (e: java.util.concurrent.ExecutionException) {
+                val cause = e.cause ?: e
+                // it failed while Gemini was still thinking: the link may be fresh again by now
+                if (cause is CancellationException || !Remake.loadAgain(cause.message)) throw cause
+                RemakeLog.w(id, "download failed while Gemini worked, once more")
+                fetch()
+            }
         }
         BgTasks.checkpoint()
         if (!ready()) {

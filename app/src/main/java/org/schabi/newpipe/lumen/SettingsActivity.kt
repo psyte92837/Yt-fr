@@ -155,14 +155,14 @@ class SettingsActivity : LumenBase() {
             }
         }
         c.h2(t("Оформление", "Appearance"))
-        c.spinner(t("Тема", "Theme"), listOf("system" to t("Как в системе", "Follow system"), "light" to t("Светлая", "Light"),
-            "dark" to t("Тёмная", "Dark"), "black" to t("Чёрная (AMOLED)", "Black (AMOLED)")), Settings.theme) {
+        c.spinner(t("Тема", "Theme"), listOf("light" to t("Белая", "White"), "dark" to t("Тёмная", "Dark"), "black" to t("Чёрная (AMOLED)", "Black (AMOLED)"),
+            "system" to t("Как в системе: белая или тёмная", "Follow system: white or dark")), Settings.theme) {
             if (it != Settings.theme) {
                 Settings.theme = it
                 recreate()
             }
         }
-        c.spinner(t("Готовая градиентная тема", "Gradient theme"), Palette.gradientNames, Settings.style) {
+        c.spinner(t("Тёмная градиентная тема", "Dark gradient theme"), listOf("none" to t("Без градиента", "None")) + Palette.gradientNames.filter { it.first != "none" }, Settings.style) {
             if (it != Settings.style) {
                 Settings.style = it
                 recreate()

@@ -64,6 +64,22 @@ object GeminiVoice {
         Triple("gemini-2.5-pro-preview-tts", "2.5 Pro — платный", "2.5 Pro — paid"),
     )
 
+    /** The best voice; the others of "Auto" are spare ones. */
+    const val BEST = "gemini-3.8-flash-tts"
+
+    /**
+     * Follows an instruction put before the text. Checked live 23.12.2026: 3.8 Flash and 3.1 Flash do, 3.8 Flash Lite
+     * reads it aloud three times out of four.
+     */
+    fun obeys(model: String): Boolean = "-lite" !in model
+
+    fun shortName(model: String): String = when (model) {
+        BEST -> "3.8 Flash"
+        "gemini-3.8-flash-lite-tts" -> "3.8 Flash Lite"
+        "gemini-3.1-flash-tts-preview" -> "3.1 Flash"
+        else -> model
+    }
+
     /** Voice models to try for [id], in order: "Auto" — the best one first, then the lighter one. */
     fun chain(id: String): List<String> =
         if (model(id) == AUTO) listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview") else listOf(model(id))

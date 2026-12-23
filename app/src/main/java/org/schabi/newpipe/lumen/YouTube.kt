@@ -89,6 +89,8 @@ object YouTube {
         queries: List<String>,
         f: SearchFilters,
         cancel: AtomicBoolean = AtomicBoolean(false),
+        /** Videos passed over and not counted in the limit. */
+        skip: (Video) -> Boolean = { false },
         onProgress: (Int, String) -> Unit = { _, _ -> }
     ): List<Video> {
         val now = System.currentTimeMillis()
@@ -111,7 +113,7 @@ object YouTube {
                 for (it in items) {
                     if (it !is StreamInfoItem) continue
                     val v = toVideo(it, q) ?: continue
-                    if (!passes(v, f, now) || result.containsKey(v.id)) continue
+                    if (!passes(v, f, now) || result.containsKey(v.id) || skip(v)) continue
                     result[v.id] = v
                     taken++
                 }
@@ -136,6 +138,8 @@ object YouTube {
         limit: Int,
         f: SearchFilters,
         cancel: AtomicBoolean = AtomicBoolean(false),
+        /** Take the Shorts tab of a channel when it has one. */
+        shorts: Boolean = false,
         onProgress: (Int) -> Unit = {}
     ): List<Video> {
         val now = System.currentTimeMillis()
@@ -156,7 +160,8 @@ object YouTube {
         } else {
             val ch = ChannelInfo.getInfo(yt, url)
             label = "channel: " + ch.name
-            val tab = ch.tabs.firstOrNull { it.contentFilters.contains(ChannelTabs.VIDEOS) }
+            val tab = (if (shorts) ch.tabs.firstOrNull { it.contentFilters.contains(ChannelTabs.SHORTS) } else null)
+                ?: ch.tabs.firstOrNull { it.contentFilters.contains(ChannelTabs.VIDEOS) }
                 ?: ch.tabs.firstOrNull()
                 ?: throw IllegalStateException("No videos tab")
             val info = ChannelTabInfo.getInfo(yt, tab)

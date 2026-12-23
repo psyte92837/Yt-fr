@@ -22,7 +22,9 @@ import java.util.concurrent.atomic.AtomicInteger
 /** A video found for a batch; [gemini] — its link came from Gemini's own answer (and opened on YouTube). */
 data class RFound(
     val id: String, val url: String, val title: String, val channel: String, val durMs: Long, val views: Long, val thumb: String,
-    val short: Boolean, val upload: String = "", val gemini: Boolean = false
+    val short: Boolean, val upload: String = "", val gemini: Boolean = false,
+    /** Text put on the picture: −1 not checked, 0 none, 1 small (a mark, a nick), 2 large. */
+    val text: Int = -1
 )
 
 /**
@@ -31,7 +33,7 @@ data class RFound(
  */
 data class RSearch(val request: String = "", val source: String = "", val count: Int = RemakeFind.COUNT, val maxSec: Int = RemakeFind.MAX_SEC,
                    val found: List<RFound> = emptyList(), val picked: Set<String> = emptySet(), val queries: List<String> = emptyList(), val at: Long = 0,
-                   val links: Int = 0, val fake: Int = 0, val answer: String = "")
+                   val links: Int = 0, val fake: Int = 0, val answer: String = "", val viewedAt: Long = 0)
 
 /** What Gemini answered to the search: video links, search queries and channels. */
 data class RAnswer(val ids: List<String>, val queries: List<String>, val channels: List<String>)
@@ -77,6 +79,9 @@ object RemakeFind {
     /** A video the batch can take: known length up to [maxSec], not a live stream, not the source itself. */
     fun fits(durSec: Long, maxSec: Int, id: String, sourceId: String?): Boolean = durSec in 1..maxSec.toLong() && id != sourceId
 
+    /** The same for a found video: YouTube does not tell the length of a Short on the Shorts tab of a channel. */
+    fun fitsVideo(durSec: Long, short: Boolean, maxSec: Int): Boolean = durSec in 1..maxSec.toLong() || (short && durSec <= 0)
+
     /** Queries for the search on YouTube: Gemini's own, its channels, or the request itself. */
     fun searchQueries(a: RAnswer, request: String, maxSec: Int): List<String> {
         val tag = if (maxSec <= 60) " shorts" else ""
@@ -101,11 +106,11 @@ object RemakeFind {
     // ---------- saved search ----------
 
     fun searchJson(s: RSearch): String = JSONObject().put("request", s.request).put("source", s.source).put("count", s.count).put("maxSec", s.maxSec)
-        .put("at", s.at).put("queries", JSONArray(s.queries)).put("links", s.links).put("fake", s.fake).put("answer", s.answer).put("picked", JSONArray(s.picked.toList()))
+        .put("at", s.at).put("queries", JSONArray(s.queries)).put("links", s.links).put("fake", s.fake).put("answer", s.answer).put("viewed", s.viewedAt).put("picked", JSONArray(s.picked.toList()))
         .put("found", JSONArray().apply {
             s.found.forEach { f ->
                 put(JSONObject().put("id", f.id).put("url", f.url).put("title", f.title).put("channel", f.channel).put("dur", f.durMs)
-                    .put("views", f.views).put("thumb", f.thumb).put("short", f.short).put("upload", f.upload).put("gemini", f.gemini))
+                    .put("views", f.views).put("thumb", f.thumb).put("short", f.short).put("upload", f.upload).put("gemini", f.gemini).put("text", f.text))
             }
         }).toString()
 
@@ -116,12 +121,12 @@ object RemakeFind {
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { f ->
                 val id = f.optString("id").ifBlank { return@mapNotNull null }
                 RFound(id, f.optString("url"), f.optString("title"), f.optString("channel"), f.optLong("dur"), f.optLong("views", -1), f.optString("thumb"),
-                    f.optBoolean("short"), f.optString("upload"), f.optBoolean("gemini"))
+                    f.optBoolean("short"), f.optString("upload"), f.optBoolean("gemini"), f.optInt("text", -1))
             }
         }.orEmpty()
         RSearch(o.optString("request"), o.optString("source"), o.optInt("count", COUNT), o.optInt("maxSec", MAX_SEC), found,
             strings("picked").filter { p -> found.any { it.id == p } }.toSet(), strings("queries"), o.optLong("at"),
-            o.optInt("links"), o.optInt("fake"), o.optString("answer"))
+            o.optInt("links"), o.optInt("fake"), o.optString("answer"), o.optLong("viewed"))
     }.getOrDefault(RSearch())
 
     /**
@@ -141,6 +146,9 @@ object RemakeFind {
     }
 
     // ---------- the line of videos ----------
+
+    /** Id of the [k]-th video of a batch: letters and digits only, others are dropped when the history is read. */
+    fun itemId(ts: String, k: Int): String = "r${ts}n%03d".format(k)
 
     /** The next video of [queue] to make: the first one still in [items] and not done. */
     fun next(queue: List<String>, items: Map<String, RItem>): String? = queue.firstOrNull { items[it]?.done == false }
@@ -224,8 +232,8 @@ object RemakeBatch {
                     }
                     BgTasks.checkpoint()
                     val have = good.map { it.id }.toSet()
-                    val fit = videos.filter { RemakeFind.fits(it.duration, maxSec, it.id, srcId) && it.id !in have }.map {
-                        RFound(it.id, it.url, it.title, it.channel, it.duration * 1000, it.views, it.thumb.ifBlank { "https://i.ytimg.com/vi/${it.id}/mqdefault.jpg" }, it.isShort, it.uploadText)
+                    val fit = videos.filter { RemakeFind.fitsVideo(it.duration, it.isShort, maxSec) && it.id != srcId && it.id !in have }.map {
+                        RFound(it.id, it.url, it.title, it.channel, maxOf(0L, it.duration) * 1000, it.views, it.thumb.ifBlank { "https://i.ytimg.com/vi/${it.id}/mqdefault.jpg" }, it.isShort, it.uploadText)
                     }
                     RemakeLog.i("", "search ${queries.size} queries: found ${videos.size}, fit ${fit.size}")
                     val more = if (fit.size <= need) fit else {
@@ -244,7 +252,9 @@ object RemakeBatch {
             }
             if (found.isEmpty()) error(if (answer.isBlank()) t("Gemini не ответил. Попробуйте позже или выберите другую модель в ⚙.", "Gemini did not answer. Try later or pick another model in ⚙.")
                 else t("Ничего подходящего не нашлось. Напишите промпт иначе или разрешите видео длиннее.", "Nothing fitting was found. Word the prompt otherwise or allow longer videos."))
-            search = search.copy(found = found, picked = found.map { it.id }.toSet(), queries = queries, at = System.currentTimeMillis(),
+            // those voiced before stay in the list with a mark, but not ticked
+            val marks = RemakeUsed.marks()
+            search = search.copy(found = found, picked = found.map { it.id }.filter { marks.of(it) == RMark.NEW }.toSet(), queries = queries, at = System.currentTimeMillis(),
                 links = ids.size, fake = fake, answer = answer.take(4000))
             found.size
         }, { e -> if (e !is CancellationException) RemakeLog.w("", "batch search failed: ${e.message}", e); onEnd(e) }) { onEnd(null) }
@@ -262,16 +272,37 @@ object RemakeBatch {
 
     /** Why the line stands ("" — it goes). */
     val paused: String get() = p.getString(PAUSE, "") ?: ""
-    private fun pause(why: String) = p.edit().putString(PAUSE, why).apply()
+    /** When a line that stands on a daily limit goes on by itself (0 — only by hand). */
+    val resumeAt: Long get() = if (autoResume) p.getLong("remake_queue_until", 0) else 0
+    private fun pause(why: String, until: Long = 0) = p.edit().putString(PAUSE, why).putLong("remake_queue_until", until).apply()
+
+    /** The line goes on by itself when the daily limit of Gemini is renewed. */
+    var autoResume: Boolean
+        get() = p.getBoolean("remake_auto_resume", true)
+        set(v) = p.edit().putBoolean("remake_auto_resume", v).apply()
+
+    private const val JOB_LINE = 49_203
+    private fun wakeAt(ctx: Context, at: Long) = runCatching {
+        val wait = maxOf(1000L, at - System.currentTimeMillis())
+        ctx.getSystemService(android.app.job.JobScheduler::class.java).schedule(
+            android.app.job.JobInfo.Builder(JOB_LINE, android.content.ComponentName(ctx, RemakeMorningJob::class.java)).setMinimumLatency(wait).setPersisted(true)
+                .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
+                .setExtras(android.os.PersistableBundle().apply { putString("kind", "line") }).build())
+    }.onFailure { RemakeLog.w("", "line job: ${it.message}") }
+
+    private fun working() = BgTasks.running().any { it.key.startsWith(RemakeJob.PREFIX) && it.key != RemakeJob.PREFIX + FIND && it.key != RemakeJob.PREFIX + RemakeTopics.TASK }
+
+    /** Videos of the line are being made or are about to be. */
+    fun busy(): Boolean = paused.isEmpty() && (working() || queue.isNotEmpty())
 
     /** Videos of [found] made one by one with [prompt] and [opt]; returns the id of the batch. */
     fun add(ctx: Context, found: List<RFound>, prompt: String, opt: ROptions): String {
-        val ts = SimpleDateFormat("yyyyMMddHHmmssSSS", Locale.US).format(Date())
+        val ts = synchronized(lock) { Thread.sleep(2); SimpleDateFormat("yyyyMMddHHmmssSSS", Locale.US).format(Date()) }
         val batch = "b$ts"
         val now = System.currentTimeMillis()
         // the first one on top of the history: it is made first
         val ids = found.mapIndexed { k, f ->
-            RemakeJob.put(RItem("r${ts}_%03d".format(k), f.url, now - k, prompt, opt, state = "new", srcTitle = f.title, channel = f.channel, batch = batch)).id
+            RemakeJob.put(RItem(RemakeFind.itemId(ts, k), f.url, now - k, prompt, opt, state = "new", srcTitle = f.title, channel = f.channel, batch = batch)).id
         }
         RemakeLog.i("", "batch $batch: ${ids.size} videos · mode ${opt.mode} · model ${opt.model}")
         setQueue(queue + ids)
@@ -282,8 +313,8 @@ object RemakeBatch {
 
     /** Starts the next video of the line when nothing else is being made. */
     fun kick(ctx: Context) {
-        if (paused.isNotEmpty()) return
-        if (BgTasks.running().any { it.key.startsWith(RemakeJob.PREFIX) && it.key != RemakeJob.PREFIX + FIND }) return
+        if (paused.isNotEmpty()) { if (resumeAt in 1..System.currentTimeMillis()) pause("") else return }
+        if (working()) return
         val items = RemakeJob.list().associateBy { it.id }
         val left = queue.filter { items[it]?.done == false }
         if (left != queue) setQueue(left)
@@ -296,6 +327,12 @@ object RemakeBatch {
             val llm = (e as? LlmException) ?: (e?.cause as? LlmException)
             when {
                 e is CancellationException -> pause(t("Остановлено", "Stopped"))
+                llm?.fatal == LlmErrors.Kind.DAILY -> {
+                    // three minutes after midnight in California
+                    val at = GeminiKeys.until(GeminiKeys.Why.DAILY, System.currentTimeMillis()) + 3 * 60_000L
+                    pause(t("Дневной лимит Gemini: ", "Daily limit of Gemini: ") + (llm.message ?: "").take(160), at)
+                    if (autoResume) wakeAt(ctx.applicationContext, at)
+                }
                 llm?.fatal != null -> pause(t("Лимит или ключ Gemini: ", "Gemini limit or key: ") + (llm.message ?: "").take(160))
                 // done, or failed for its own reasons: it stays in the history, the line goes on
                 else -> setQueue(queue - id)

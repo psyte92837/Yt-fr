@@ -433,7 +433,7 @@ object Llm {
         for ((i, m) in chain.withIndex()) {
             try {
                 return GeminiPool.run(key) { k -> speechOne(e.copy(key = k), m, text, voice, style, task, pid, started) }
-                    .also { if (chain.size > 1) speechOk = m }
+                    .also { speechUsed = m; if (chain.size > 1) speechOk = m }
             } catch (x: LlmException) {
                 last = x
                 if (i == chain.lastIndex || !GeminiVoice.tryNext(x.code, x.raw.ifBlank { x.message.orEmpty() })) throw x
@@ -449,6 +449,10 @@ object Llm {
 
     /** Voice model that answered last ("Auto" starts with it). */
     @Volatile private var speechOk: String? = null
+
+    /** Voice model of the last successful answer (for the log). */
+    @Volatile var speechUsed: String = ""
+        private set
 
     private fun speechOne(e: LlmEndpoint, model: String, text: String, voice: String, style: String, task: String, pid: String, started: Long): String {
         return try {

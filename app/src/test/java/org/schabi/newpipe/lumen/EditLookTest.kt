@@ -138,7 +138,7 @@ class EditLookTest {
         val c = VClip("c3", 100, 900, filter = "film", filterK = 0.6f, bright = 0.2f, contrast = -0.1f, sat = 0.4f, warm = -0.3f, trans = "flash", transMs = 800)
         val back = EditTrack.from(EditTrack.json(listOf(c)))
         assertEquals(listOf(c), back)
-        val bad = EditTrack.clean(c.copy(filter = "nope", bright = 5f, trans = "spin", transMs = 99_999))
+        val bad = EditTrack.clean(c.copy(filter = "nope", bright = 5f, trans = "no-such", transMs = 99_999))
         assertEquals("", bad.filter)
         assertEquals(1f, bad.bright, 0f)
         assertEquals("", bad.trans)

@@ -36,17 +36,11 @@ object EditColor {
     }
 
     /** Transitions into a piece from the one before it ("" = a plain cut). */
-    val TRANSITIONS = listOf("", "dissolve", "black", "white", "flash")
+    val TRANSITIONS = listOf("") + EditTrans.IDS
     val TRANS_MS = listOf(300L, 500L, 800L, 1200L)
     const val DEFAULT_TRANS_MS = 500L
 
-    fun transName(id: String): String = when (id) {
-        "black" -> t("Через чёрный", "Dip to black")
-        "white" -> t("Через белый", "Dip to white")
-        "flash" -> t("Вспышка", "Flash")
-        "dissolve" -> t("Растворение", "Dissolve")
-        else -> t("Без перехода", "None")
-    }
+    fun transName(id: String): String = if (EditTrans.known(id)) EditTrans.name(id, Settings.lang == "ru") else t("Без перехода", "None")
 
     private val ID = floatArrayOf(
         1f, 0f, 0f, 0f, 0f,
@@ -173,7 +167,8 @@ object EditColor {
         var best: Fade? = null
         for (k in clips.indices) {
             val c = clips[k]
-            if (c.trans.isEmpty() || (c.trans == "dissolve" && k > 0)) continue
+            // a mix of two pictures is drawn by [dissolveAt]; at the very start there is no picture before: from black
+            if (c.trans.isEmpty() || (EditTrans.mixes(c.trans) && k > 0)) continue
             val half = max(1L, c.transMs / 2)
             val seam = st[k]
             val d = abs(tMs - seam)
@@ -191,7 +186,7 @@ object EditColor {
         return best?.takeIf { it.alpha > 0.002f }
     }
 
-    private fun color(trans: String): Int = if (trans == "black" || trans == "dissolve") 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+    private fun color(trans: String): Int = if (trans == "white" || trans == "flash") 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
 
     /**
      * A dissolve into piece k: over its first [VClip.transMs] the last picture of the piece before fades out over it.
@@ -202,7 +197,7 @@ object EditColor {
         val st = EditTrack.starts(clips)
         for (k in 1 until clips.size) {
             val c = clips[k]
-            if (c.trans != "dissolve") continue
+            if (!EditTrans.mixes(c.trans)) continue
             val d = tMs - st[k]
             val len = min(c.transMs, c.outMs)
             if (d in 0 until len) return (1f - d.toFloat() / max(1L, len)) to k - 1
@@ -211,7 +206,7 @@ object EditColor {
     }
 
     /** The piece [k] ends in a dissolve: its last pictures are kept for the next one. */
-    fun dissolvesAfter(clips: List<VClip>, k: Int): Boolean = clips.getOrNull(k + 1)?.trans == "dissolve"
+    fun dissolvesAfter(clips: List<VClip>, k: Int): Boolean = clips.getOrNull(k + 1)?.trans?.let { EditTrans.mixes(it) } == true
 
     /** [still] laid over the first [n] pixels of [pix] at opacity [a], in place. */
     fun mixInto(pix: IntArray, still: IntArray, a: Float, n: Int = pix.size) {
@@ -580,7 +575,8 @@ object EditCaptions {
                  motion: String = "", font: String = ""): List<EBlock> {
         val list = blocks.filterNot { isSub(it) }.toMutableList()
         var next = (list.mapNotNull { it.id.removePrefix("b").toIntOrNull() }.maxOrNull() ?: 0) + 1
-        for (c in cues(words, size)) {
+        // never two captions at once: what starts past the end is not pressed onto the last one, and the last one ends with the video
+        for (c in cues(words, size).filter { it.startMs <= totalMs - StudioEdit.MIN_MS }) {
             val text = if (size == 1) c.text.uppercase() else c.text
             val ratio = StudioEdit.textRatio(text)
             val w = StudioEdit.fitWidth(StudioEdit.defaultWidth("text", fh >= fw), ratio, fw, fh)

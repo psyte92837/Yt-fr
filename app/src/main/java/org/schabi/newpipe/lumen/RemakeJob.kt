@@ -39,7 +39,8 @@ object RemakePrefs {
                 if (hasClip) p.getString("remake_clip", "end") ?: "end" else "", p.getLong("remake_clip_at", 0),
                 p.getBoolean("remake_proofread", true), p.getString("remake_mode", Remake.BY_VIDEO) ?: Remake.BY_VIDEO, p.getBoolean("remake_fit", false),
                 p.getInt("remake_proof_sec", Remake.PROOF_SEC), p.getBoolean("remake_by_shot", true), 0L, p.getString("remake_tail", "") ?: "",
-                p.getFloat("remake_max_tempo", Remake.TEMPO.toFloat()).toDouble(), p.getBoolean("remake_by_shot_own", false)
+                p.getFloat("remake_max_tempo", Remake.TEMPO.toFloat()).toDouble(), p.getBoolean("remake_by_shot_own", false),
+                p.getString("remake_clip_trans", d.clipTrans) ?: d.clipTrans, p.getLong("remake_clip_trans_ms", d.clipTransMs)
             )
         }
         set(v) {
@@ -48,6 +49,7 @@ object RemakePrefs {
                 .putFloat("remake_sub_y", v.subY).putString("remake_model", v.model).putBoolean("remake_proofread", v.proof).putString("remake_mode", v.mode).putBoolean("remake_fit", v.fit).putInt("remake_proof_sec", v.proofSec)
                 .putBoolean("remake_by_shot", v.byShot).putString("remake_tail", v.tail)
                 .putFloat("remake_max_tempo", v.maxTempo.toFloat()).putBoolean("remake_by_shot_own", v.byShotOwn)
+                .putString("remake_clip_trans", v.clipTrans).putLong("remake_clip_trans_ms", v.clipTransMs)
                 .apply { if (hasClip) putString("remake_clip", v.clip).putLong("remake_clip_at", v.clipAtMs) }.apply()
         }
 
@@ -57,15 +59,68 @@ object RemakePrefs {
     val clipName: String get() = p.getString("remake_clip_name", "") ?: ""
     val clipMs: Long get() = if (hasClip) p.getLong("remake_clip_ms", 0) else 0
 
-    /** Keeps a copy of the video [uri] as the author's clip (worker thread); a file without video is refused. */
+    /** The author's clip is a picture (made into a still video of [imageSec]). */
+    val clipIsImage: Boolean get() = hasClip && p.getString("remake_clip_kind", "") == "image"
+    private val imageFile: File get() = File(RemakeJob.root, "clip_image")
+    var imageSec: Int
+        get() = p.getInt("remake_clip_img_sec", 3)
+        private set(v) = p.edit().putInt("remake_clip_img_sec", v).apply()
+    val IMAGE_SECS = listOf(2, 3, 4, 5, 7, 10)
+
+    /** The author's picture as a still video of [sec] seconds (worker thread). */
+    fun makeImage(sec: Int) {
+        val img = decode(imageFile.readBytes()) ?: error(t("Картинка не открывается", "The picture cannot be opened"))
+        try {
+            val tmp = File(RemakeJob.root, "clip_img.mp4")
+            StudioEditRender.still(img, sec * 1000L, tmp)
+            clipFile.delete()
+            if (!tmp.renameTo(clipFile)) { tmp.copyTo(clipFile, overwrite = true); tmp.delete() }
+        } finally {
+            img.recycle()
+        }
+        imageSec = sec
+        p.edit().putLong("remake_clip_ms", sec * 1000L).apply()
+    }
+
+    private fun decode(bytes: ByteArray): android.graphics.Bitmap? {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        var k = 1
+        while (maxOf(o.outWidth, o.outHeight) / k > 2160) k *= 2
+        val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = k }) ?: return null
+        // a photo turned by its EXIF mark
+        val deg = runCatching {
+            when (android.media.ExifInterface(bytes.inputStream()).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> 0
+            }
+        }.getOrDefault(0)
+        if (deg == 0) return b
+        val r = android.graphics.Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(deg.toFloat()) }, true)
+        if (r !== b) b.recycle()
+        return r
+    }
+
+    /** Keeps a copy of the video or picture [uri] as the author's clip (worker thread); a file without video is refused. */
     fun setClip(ctx: Context, uri: Uri, name: String) {
+        if (ctx.contentResolver.getType(uri)?.startsWith("image/") == true || name.lowercase().matches(Regex(".*\\.(jpe?g|png|webp|heic|heif|gif|bmp)$"))) {
+            val bytes = (ctx.contentResolver.openInputStream(uri) ?: error(t("Картинка не открывается", "The picture cannot be opened"))).use { it.readBytes() }
+            imageFile.writeBytes(bytes)
+            makeImage(imageSec)
+            p.edit().putString("remake_clip_name", name).putString("remake_clip_kind", "image")
+                .apply { if (p.getString("remake_clip", "end").isNullOrEmpty()) putString("remake_clip", "end") }.apply()
+            return
+        }
         val tmp = File(RemakeJob.root, "clip.tmp")
         try {
             (ctx.contentResolver.openInputStream(uri) ?: error(t("Видео не открывается", "The video cannot be opened"))).use { i -> tmp.outputStream().use { i.copyTo(it) } }
             val pr = StudioEditRender.probe(tmp)
             clipFile.delete()
             if (!tmp.renameTo(clipFile)) tmp.copyTo(clipFile, overwrite = true)
-            p.edit().putString("remake_clip_name", name).putLong("remake_clip_ms", pr.durMs)
+            imageFile.delete()
+            p.edit().putString("remake_clip_name", name).putLong("remake_clip_ms", pr.durMs).putString("remake_clip_kind", "video")
                 // a clip just picked is meant to be used
                 .apply { if (p.getString("remake_clip", "end").isNullOrEmpty()) putString("remake_clip", "end") }.apply()
         } finally {
@@ -75,7 +130,8 @@ object RemakePrefs {
 
     fun removeClip() {
         clipFile.delete()
-        p.edit().remove("remake_clip_name").remove("remake_clip_ms").apply()
+        imageFile.delete()
+        p.edit().remove("remake_clip_name").remove("remake_clip_ms").remove("remake_clip_kind").apply()
     }
 }
 
@@ -377,7 +433,7 @@ object RemakeJob {
         else t("Gemini смотрит видео и пишет реплики…", "Gemini is watching the video and writing the lines…"))
         val text = if (own) Remake.placePrompt(Prompts.get(Remake.promptKey(i.opt.mode)), phrases, i.srcTitle, i.durMs, i.opt.lang, shorten, ui)
         else Remake.prompt(Prompts.get(Remake.promptKey(i.opt.mode)), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui) +
-            (if (i.opt.shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)
+            Remake.langRule(i.opt.lang) + (if (i.opt.shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)
         save { it.copy(sent = text) }
         val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
         val none = t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
@@ -441,6 +497,8 @@ object RemakeJob {
     private fun voice(ctx: Context, i: RItem, pdir: File, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
         val lines = i.plan!!.lines
         val texts = lines.map { it.text }
+        val lang = i.opt.lang.ifBlank { i.plan!!.lang }
+        val spoken = texts.map { Remake.spoken(it, lang) }
         val chunks = Remake.chunks(lines, i.opt.voiceName)
         val pieces = arrayOfNulls<Remake.Piece>(lines.size)
         var rate = 24_000
@@ -456,17 +514,19 @@ object RemakeJob {
             val f = File(pdir, "voice_raw_$k.wav")
             val t0 = System.currentTimeMillis()
             val (raw, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }
-                ?: GeminiVoice.audio(Llm.speech(GeminiVoice.text(texts, c), c.voice, i.opt.voiceModel, "", "remake_voice")).also { (d, dr) -> wav(f, d, dr) }
-            RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
+                ?: GeminiVoice.audio(Llm.speech(GeminiVoice.text(spoken, c), c.voice, i.opt.voiceModel, "", "remake_voice")).also { (d, dr) -> wav(f, d, dr) }
+            RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${Llm.speechUsed} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
             if (k == 0) rate = r
             val pcm = if (r == rate) raw else Studio.resample(raw, r, rate)
-            Remake.cut(texts, c, pcm, rate).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
+            Remake.cut(texts, c, pcm, rate, spoken).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
         }
         val idx = lines.indices.filter { (pieces[it]?.pcm?.size ?: 0) > 0 }
         if (idx.isEmpty()) error(t("Gemini не вернул речь. Попробуйте другой голос.", "Gemini returned no speech. Try another voice."))
         if (kept == null) keepVoice(pdir, texts, pieces, rate)
         val total = i.durMs
         val slots = Remake.place(idx.map { lines[it] }, idx.map { Studio.durationMs(pieces[it]!!.pcm.size, rate) }, total, i.opt.maxTempo)
+        lines.forEachIndexed { n, l -> RemakeLog.i(i.id, "line ${n + 1}: ${l.text}" + if (spoken[n] != l.text) " ⇒ said as: ${spoken[n]}" else "") }
+        slots.lastOrNull()?.let { if (it.startMs + it.lenMs > total) RemakeLog.w(i.id, "the voice is ${it.startMs + it.lenMs - total} ms longer than the video: its last picture stands still") }
         if (idx.size < lines.size) RemakeLog.w(i.id, "no speech for lines ${lines.indices.filter { it !in idx }.map { it + 1 }}")
         RemakeLog.i(i.id, "placed: " + slots.joinToString(" ") { "${it.startMs}+${it.lenMs}×" + "%.2f".format(Locale.US, it.tempo) })
         var p = Remake.withoutClip(StudioEditStore.load(pdir)!!)

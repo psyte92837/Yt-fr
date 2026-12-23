@@ -422,17 +422,21 @@ object Llm {
      * Gemini text-to-speech: the raw answer with base64 audio ([GeminiVoice.audio] reads it).
      * Journaled like a completion; not sent through SendGate (the author's own script, read aloud).
      */
-    fun speech(text: String, voice: String, model: String, style: String, task: String = "studio_tts_gemini", pid: String = ""): String {
+    fun speech(text: String, voice: String, model: String, style: String, task: String = "studio_tts_gemini", pid: String = "",
+               /** The style goes only to the models that do not read it aloud, and those are asked first. */
+               careful: Boolean = false, onModel: (String) -> Unit = {}): String {
         val key = geminiKey() ?: throw LlmException(t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini.", "A Gemini key is needed: Settings → AI → Google Gemini."))
         val started = System.currentTimeMillis()
         BgTasks.checkpoint()
         val e = LlmEndpoint(ApiKind.GEMINI, Provider.GEMINI.baseUrl, key)
         // "Auto": always from the best model on every key; a weaker one only when the better is spent on all of them
-        val chain = GeminiPool.modelOrder(GeminiVoice.chain(model), key)
+        val chain = GeminiPool.modelOrder(GeminiVoice.chain(model).let { l -> if (careful && style.isNotBlank()) l.sortedBy { !GeminiVoice.obeys(it) } else l }, key)
         var last: Exception? = null
         for ((i, m) in chain.withIndex()) {
+            val st = if (careful && !GeminiVoice.obeys(m)) "" else style
             try {
-                return GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, text, voice, style, task, pid, started) }
+                onModel(m)
+                return GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, text, voice, st, task, pid, started) }
                     .also { speechUsed = m }
             } catch (x: LlmException) {
                 last = x
@@ -702,6 +706,13 @@ object GeminiPool {
     /** [GeminiKeys.modelOrder] by the limits met so far. */
     fun modelOrder(models: List<String>, primary: String?): List<String> =
         if (!switches()) models else GeminiKeys.modelOrder(models, all(primary).map { GeminiKeys.id(it) }, resting(), System.currentTimeMillis())
+
+    /** Until when [model] is at its limit on every key; 0 — it can be asked now (as far as known). */
+    fun spentUntil(model: String): Long {
+        val ids = all().map { GeminiKeys.id(it) }
+        val r = resting()
+        return if (GeminiKeys.spent(ids, r, model, System.currentTimeMillis())) GeminiKeys.restFor(ids, r, model).values.min() else 0
+    }
 
     /** [call] for [model] with the first key that is not at its limit; every key is tried before the error goes out. */
     fun <T> run(primary: String?, model: String, call: (String) -> T): T {

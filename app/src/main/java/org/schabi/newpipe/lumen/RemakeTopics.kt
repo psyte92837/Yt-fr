@@ -1,0 +1,495 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Lumen contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package org.schabi.newpipe.lumen
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.os.PersistableBundle
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** A theme whose new videos are gathered every morning, with the choices of the videos made from it. */
+data class RTopic(
+    val id: String, val name: String = "", val request: String = "",
+    val count: Int = 100, val maxSec: Int = 60,
+    /** Freshness as in [SearchFilters.period]. */
+    val period: String = "month",
+    /** Favourite channels: links, @names or names, one per line. */
+    val channels: String = "",
+    /** Words a title or a channel must not have, by commas or lines. */
+    val stop: String = "",
+    /** Texts on the picture: 0 — none at all, 1 — small marks are fine, 2 — not checked. */
+    val strict: Int = 1,
+    /** Searched every morning. */
+    val on: Boolean = true,
+    val prompt: String = "", val opt: ROptions = ROptions(),
+    val queries: List<String> = emptyList(), val queriesAt: Long = 0, val queriesFor: String = "",
+    /** The morning (yyyy-mm-dd) it was last searched for. */
+    val lastDay: String = ""
+)
+
+/** What became of a found video: nothing yet, voiced before, in work now, started but not finished. */
+enum class RMark { NEW, USED, WORK, FAILED }
+
+/** Themes, pure part. */
+object TopicLogic {
+    val COUNTS = listOf(10, 20, 30, 50, 100, 150, 200, 300)
+    const val MAX_COUNT = 500
+    val PERIODS = listOf("today", "week", "month", "year", "any")
+    /** Videos on one contact sheet. */
+    const val SHEET = 20
+    /** At most this many of one channel in a list (favourite channels are free of it). */
+    const val PER_CHANNEL = 5
+    const val QUERIES_MS = 3 * 86_400_000L
+    /** Longest list kept for a theme. */
+    const val KEEP = 600
+
+    fun topicJson(t: RTopic): JSONObject = JSONObject().put("id", t.id).put("name", t.name).put("request", t.request).put("count", t.count).put("maxSec", t.maxSec)
+        .put("period", t.period).put("channels", t.channels).put("stop", t.stop).put("strict", t.strict).put("on", t.on)
+        .put("make", Remake.itemJson(RItem("x", "", 0, t.prompt, t.opt)))
+        .put("queries", JSONArray(t.queries)).put("queriesAt", t.queriesAt).put("queriesFor", t.queriesFor).put("lastDay", t.lastDay)
+
+    fun topicFrom(o: JSONObject): RTopic? {
+        val id = o.optString("id").takeIf { it.isNotEmpty() && it.all { c -> c.isLetterOrDigit() } } ?: return null
+        val make = o.optJSONObject("make")?.let { Remake.itemFrom(it) }
+        return RTopic(id, o.optString("name"), o.optString("request"), o.optInt("count", 100).coerceIn(1, MAX_COUNT), o.optInt("maxSec", 60), o.optString("period", "month"),
+            o.optString("channels"), o.optString("stop"), o.optInt("strict", 1).coerceIn(0, 2), o.optBoolean("on", true), make?.prompt.orEmpty(), make?.opt ?: ROptions(),
+            o.optJSONArray("queries")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(), o.optLong("queriesAt"), o.optString("queriesFor"), o.optString("lastDay"))
+    }
+
+    fun toJson(l: List<RTopic>): String = JSONArray().apply { l.forEach { put(topicJson(it)) } }.toString()
+    fun fromJson(s: String): List<RTopic> = runCatching { JSONArray(s).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { topicFrom(it) } } }.getOrDefault(emptyList())
+
+    /** The next [hour]:[min] by the clock of [zone], later than [now]. */
+    fun nextAt(now: Long, hour: Int, min: Int, zone: ZoneId): Long {
+        val day = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val at = { d: java.time.LocalDate -> d.atTime(LocalTime.of(hour, min)).atZone(zone).toInstant().toEpochMilli() }
+        return at(day).takeIf { it > now } ?: at(day.plusDays(1))
+    }
+
+    fun dayOf(at: Long, zone: ZoneId): String = Instant.ofEpochMilli(at).atZone(zone).toLocalDate().toString()
+
+    fun words(s: String): List<String> = s.split(',', '\n', ';').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
+    fun stopped(f: RFound, stop: List<String>): Boolean = (f.title + " " + f.channel).lowercase().let { s -> stop.any { it in s } }
+
+    /** Favourite channels: (links to open, names to search for). */
+    fun channels(s: String): Pair<List<String>, List<String>> {
+        val links = ArrayList<String>()
+        val names = ArrayList<String>()
+        for (x in s.lines().map { it.trim().trimEnd('/') }.filter { it.isNotEmpty() }) when {
+            x.startsWith("@") && ' ' !in x -> links += "https://www.youtube.com/$x"
+            "youtube.com/" in x -> links += (if (x.startsWith("http")) x else "https://$x").substringBefore('?').removeSuffix("/shorts").removeSuffix("/videos").removeSuffix("/featured")
+            else -> names += x
+        }
+        return links.distinct() to names.distinct()
+    }
+
+    /** One from every query in turn, at most [per] of a channel: a list of different videos, not one query to its end. */
+    fun mix(found: List<Pair<String, RFound>>, per: Int = PER_CHANNEL): List<RFound> {
+        val groups = found.groupBy({ it.first }, { it.second }).values.map { ArrayDeque(it) }
+        val out = LinkedHashMap<String, RFound>()
+        val of = HashMap<String, Int>()
+        while (groups.any { it.isNotEmpty() }) for (g in groups) {
+            val f = g.removeFirstOrNull() ?: continue
+            val ch = f.channel.lowercase()
+            if (f.id in out || (ch.isNotEmpty() && (of[ch] ?: 0) >= per)) continue
+            out[f.id] = f
+            of[ch] = (of[ch] ?: 0) + 1
+        }
+        return out.values.toList()
+    }
+
+    /** Is a video with [text] on it (−1 unknown, 0 none, 1 small, 2 large) good for [strict]? An unknown one stays, marked. */
+    fun textOk(text: Int, strict: Int): Boolean = strict >= 2 || text <= strict
+
+    val TEXT_SCHEMA: JSONObject get() = JSONObject("""{"type":"OBJECT","properties":{"videos":{"type":"ARRAY","items":{"type":"OBJECT","properties":""" +
+        """{"n":{"type":"INTEGER"},"text":{"type":"INTEGER"}},"required":["n","text"]}}},"required":["videos"]}""")
+    val QUERY_SCHEMA: JSONObject get() = JSONObject("""{"type":"OBJECT","properties":{"queries":{"type":"ARRAY","items":{"type":"STRING"}}},"required":["queries"]}""")
+
+    /** Number of a video on the sheet (from 1) → its text level. */
+    fun parseTexts(answer: String, n: Int): Map<Int, Int> {
+        val a = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("videos") ?: return emptyMap()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.has("text") && it.optInt("n") in 1..n }.associate { it.optInt("n") to it.optInt("text").coerceIn(0, 2) }
+    }
+
+    /** The new list of a theme: fresh videos first, then those of before that are ticked or were never looked at. */
+    fun merge(old: RSearch, fresh: List<RFound>, used: Set<String>, now: Long): RSearch {
+        val unseen = old.viewedAt < old.at
+        val have = fresh.map { it.id }.toSet()
+        val keep = old.found.filter { it.id !in have && it.id !in used && (unseen || it.id in old.picked) }
+        val all = (fresh + keep).take(KEEP)
+        return old.copy(found = all, picked = old.picked.filter { p -> keep.any { it.id == p } }.toSet(), at = now)
+    }
+
+    /** What became of the video [id]; [items] — the history by YouTube id. */
+    fun mark(id: String, items: Map<String, List<RItem>>, used: Map<String, Long>, busy: (String) -> Boolean): RMark {
+        val mine = items[id].orEmpty()
+        return when {
+            mine.any { busy(it.id) } -> RMark.WORK
+            id in used || mine.any { it.done } -> RMark.USED
+            mine.isNotEmpty() -> RMark.FAILED
+            else -> RMark.NEW
+        }
+    }
+}
+
+/** Source videos that already became the author's: kept apart from the history, so deleting a video does not forget them. */
+object RemakeUsed {
+    private val file get() = File(RemakeJob.root, "used.json")
+    private val lock = Any()
+
+    fun all(): Map<String, Long> = synchronized(lock) {
+        runCatching { JSONObject(file.readText()).let { o -> o.keys().asSequence().associateWith { o.optLong(it) } } }.getOrDefault(emptyMap())
+    }
+
+    fun set(id: String, on: Boolean) = synchronized(lock) {
+        val m = all().toMutableMap()
+        if (on) m[id] = System.currentTimeMillis() else m.remove(id)
+        file.writeText(JSONObject(m as Map<*, *>).toString())
+    }
+
+    /** Marks of the videos of a list, read once for the whole screen. */
+    class Marks(private val used: Map<String, Long>, private val items: Map<String, List<RItem>>, private val queue: Set<String>) {
+        fun of(id: String): RMark = TopicLogic.mark(id, items, used) { it in queue || RemakeJob.task(it) != null }
+        fun at(id: String): Long = used[id] ?: items[id].orEmpty().firstOrNull { it.done }?.at ?: 0
+        fun item(id: String): RItem? = items[id].orEmpty().let { l -> l.firstOrNull { it.done } ?: l.firstOrNull() }
+        val ids: Set<String> get() = used.keys + items.keys
+    }
+
+    fun marks(): Marks = Marks(all(), RemakeJob.list().filter { YtQuery.videoIdFromUrl(it.url) != null }.groupBy { YtQuery.videoIdFromUrl(it.url)!! }, RemakeBatch.queue.toSet())
+}
+
+/** Themes: storage, the search of new videos without repeats, the check for texts on the picture, the morning run. */
+object RemakeTopics {
+    const val TASK = "topics"
+    private const val JOB_FIND = 49_201
+    private const val JOB_NOTE = 49_202
+    private const val NOTE_ID = 8_871
+    /** The search starts this long before the chosen time: Android moves background work as it likes. */
+    private const val LEAD_MS = 90 * 60_000L
+    private val p get() = Lumen.prefs
+    private val lock = Any()
+    private val dir get() = File(RemakeJob.root, "topics").also { it.mkdirs() }
+    private val file get() = File(dir, "topics.json")
+    private val seenFile get() = File(dir, "seen.txt")
+
+    fun list(): List<RTopic> = synchronized(lock) { if (file.exists()) TopicLogic.fromJson(file.readText()) else emptyList() }
+    fun get(id: String): RTopic? = list().firstOrNull { it.id == id }
+
+    fun put(t: RTopic) = synchronized(lock) {
+        val l = list().toMutableList()
+        val k = l.indexOfFirst { it.id == t.id }
+        if (k >= 0) l[k] = t else l += t
+        write(l)
+    }
+
+    private fun write(l: List<RTopic>) {
+        val tmp = File(dir, "topics.tmp")
+        tmp.writeText(TopicLogic.toJson(l))
+        if (!tmp.renameTo(file)) tmp.copyTo(file, overwrite = true)
+    }
+
+    private fun edit(id: String, f: (RTopic) -> RTopic) = synchronized(lock) { get(id)?.let { put(f(it)) } }
+
+    fun remove(id: String) = synchronized(lock) {
+        write(list().filter { it.id != id })
+        File(dir, "$id.json").delete()
+    }
+
+    fun found(id: String): RSearch = synchronized(lock) { File(dir, "$id.json").let { if (it.exists()) RemakeFind.searchFrom(it.readText()) else RSearch() } }
+    fun setFound(id: String, s: RSearch) = synchronized(lock) { File(dir, "$id.json").writeText(RemakeFind.searchJson(s)) }
+
+    /** Videos shown (or thrown out for their texts) before: never offered again. */
+    private fun seen(): Set<String> = synchronized(lock) { if (seenFile.exists()) seenFile.readLines().filter { it.isNotBlank() }.toSet() else emptySet() }
+    private fun addSeen(ids: Collection<String>) = synchronized(lock) {
+        val l = (seen() + ids).toList()
+        seenFile.writeText(l.takeLast(50_000).joinToString("\n"))
+    }
+    fun forgetSeen() = synchronized(lock) { seenFile.delete() }
+    fun seenCount(): Int = seen().size
+
+    // ---------- the morning ----------
+
+    var morning: Boolean
+        get() = p.getBoolean("remake_morning", false)
+        set(v) = p.edit().putBoolean("remake_morning", v).apply()
+    var minute: Int
+        get() = p.getInt("remake_morning_min", 8 * 60)
+        set(v) = p.edit().putInt("remake_morning_min", v.coerceIn(0, 1439)).apply()
+
+    private fun next(now: Long) = TopicLogic.nextAt(now, minute / 60, minute % 60, ZoneId.systemDefault())
+
+    /** Sets the next morning search ([again] — also over the one that is set already). */
+    fun schedule(ctx: Context, again: Boolean = false) {
+        val js = ctx.getSystemService(JobScheduler::class.java) ?: return
+        val ids = listOf(JOB_FIND, JOB_FIND + 10)
+        if (!morning) { (ids + JOB_NOTE).forEach { js.cancel(it) }; return }
+        if (!again && js.allPendingJobs.any { it.id in ids }) return
+        if (again) ids.forEach { js.cancel(it) }
+        val now = System.currentTimeMillis()
+        val today = next(now)
+        // the morning that is being got ready was searched already: the one after it
+        val done = list().filter { it.on }.let { l -> l.isNotEmpty() && l.all { it.lastDay == TopicLogic.dayOf(today, ZoneId.systemDefault()) } }
+        val at = if (done) next(today + 1000) else today
+        set(ctx, at)
+    }
+
+    /** Two numbers in turn: a job that sets the next one must not replace itself while it runs. */
+    private fun set(ctx: Context, at: Long) = System.currentTimeMillis().let { now ->
+        job(ctx, JOB_FIND + (if ((at + 12 * 3_600_000L) / 86_400_000L % 2 == 0L) 0 else 10), "find", at, maxOf(1000L, at - LEAD_MS - now), maxOf(60_000L, at - now), true)
+    }
+
+    private fun job(ctx: Context, id: Int, kind: String, at: Long, wait: Long, deadline: Long, net: Boolean) {
+        val b = JobInfo.Builder(id, ComponentName(ctx, RemakeMorningJob::class.java)).setMinimumLatency(wait).setOverrideDeadline(maxOf(deadline, wait)).setPersisted(true)
+            .setExtras(PersistableBundle().apply { putString("kind", kind); putLong("at", at) })
+        if (net) b.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+        runCatching { ctx.getSystemService(JobScheduler::class.java).schedule(b.build()) }.onFailure { RemakeLog.w("", "morning job: ${it.message}") }
+    }
+
+    /** The morning search for the time [at]; [onEnd] (main thread) — true when it has to be tried again. */
+    fun runMorning(ctx: Context, at: Long, onEnd: (Boolean) -> Unit) {
+        if (task() != null) return onEnd(true)
+        val day = TopicLogic.dayOf(at, ZoneId.systemDefault())
+        val todo = list().filter { it.on && it.lastDay != day }
+        RemakeLog.i("", "morning search for $day: ${todo.size} themes")
+        fun finish() {
+            val now = System.currentTimeMillis()
+            if (todo.isNotEmpty()) job(ctx, JOB_NOTE, "note", at, maxOf(1000L, at - now), maxOf(60_000L, at - now + 5 * 60_000L), false)
+            // the morning after this one, even when a theme failed: no endless repeats
+            if (morning) set(ctx, next(maxOf(now, at) + 1000))
+        }
+        if (todo.isEmpty()) { finish(); return onEnd(false) }
+        run(ctx, todo, day) { e ->
+            if (e != null && e !is CancellationException && System.currentTimeMillis() < at + 6 * 3_600_000L) onEnd(true) else { finish(); onEnd(false) }
+        }
+    }
+
+    /** "Cars: 100 new · Animals: 80 new". */
+    fun note(ctx: Context) {
+        val l = list().filter { it.on }.mapNotNull { t -> found(t.id).let { s -> if (s.viewedAt < s.at && s.found.isNotEmpty()) t.name to s.found.size else null } }
+        val title = if (l.isEmpty()) t("🌅 Новых видео не нашлось", "🌅 No new videos were found") else t("🌅 Новые видео: ", "🌅 New videos: ") + l.sumOf { it.second }
+        val body = if (l.isEmpty()) t("Откройте «Темы»: там видно, что случилось.", "Open Themes to see what happened.") else l.joinToString(" · ") { "${it.first}: ${it.second}" }
+        Notify.channels(ctx)
+        val b = Notify.builder(ctx, Notify.doneChannel()).setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(title).setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true)
+            .setContentIntent(Nav.pending(ctx, NOTE_ID, RemakeActivity.intent(ctx).putExtra("tab", RemakeActivity.TAB_TOPICS)))
+        try {
+            ctx.getSystemService(NotificationManager::class.java).notify(NOTE_ID, b.build())
+        } catch (e: SecurityException) {
+            // notifications permission not granted
+        }
+    }
+
+    // ---------- the search ----------
+
+    fun task(): BgTasks.Task? = RemakeJob.task(TASK)
+
+    /** Searches [topics] one after another; a failed one does not stop the others. [day] — the morning it is for. */
+    fun run(ctx: Context, topics: List<RTopic>, day: String = "", onEnd: (Throwable?) -> Unit) {
+        if (task() != null || topics.isEmpty()) return
+        val key = RemakeJob.PREFIX + TASK
+        BgTasks.run(ctx.applicationContext, key, t("Новые видео по темам", "New videos of the themes"), RemakeActivity.intent(ctx).putExtra("tab", RemakeActivity.TAB_TOPICS), { task ->
+            var bad: Throwable? = null
+            var good = 0
+            for ((n, x) in topics.withIndex()) {
+                BgTasks.checkpoint()
+                val head = (if (topics.size > 1) "${n + 1}/${topics.size} · " else "") + x.name + ": "
+                try {
+                    val k = one(x, task) { s -> BgTasks.progress(key, head + s) }
+                    good++
+                    RemakeLog.i("", "theme ${x.name}: $k new")
+                    if (day.isNotEmpty()) edit(x.id) { it.copy(lastDay = day) }
+                } catch (e: Exception) {
+                    if (e is CancellationException || task.cancelled) throw e
+                    RemakeLog.w("", "theme ${x.name}: ${e.message}", e)
+                    bad = e
+                }
+            }
+            if (good == 0) bad?.let { throw it }
+            good
+        }, { e -> onEnd(e) }) { onEnd(null) }.ownReport = true
+    }
+
+    private fun one(t0: RTopic, task: BgTasks.Task, say: (String) -> Unit): Int {
+        val now = System.currentTimeMillis()
+        val stop = AtomicBoolean(false)
+        fun tick() { if (task.cancelled) stop.set(true) }
+        val t = queries(t0, say)
+        val marks = RemakeUsed.marks()
+        val skip = seen() + marks.ids
+        val words = TopicLogic.words(t.stop)
+        fun ok(v: Video) = v.id !in skip && RemakeFind.fitsVideo(v.duration, v.isShort, t.maxSec)
+        fun of(v: Video) = RFound(v.id, v.url, v.title, v.channel, maxOf(0L, v.duration) * 1000, v.views, "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", v.isShort, v.uploadText)
+        val (links, names) = TopicLogic.channels(t.channels)
+        val own = ArrayList<RFound>()
+        for (u in links) {
+            tick()
+            say(t("канал ", "channel ") + u.substringAfterLast('/'))
+            runCatching { YouTube.importList(u, 60, SearchFilters(period = t.period), stop, shorts = t.maxSec <= 60) }
+                .onSuccess { l -> own += l.filter { ok(it) }.map { of(it).let { f -> if (f.channel.isBlank()) f.copy(channel = u.substringAfterLast('/')) else f } } }
+                .onFailure { e -> if (e is CancellationException) throw e; RemakeLog.w("", "channel $u: ${e.message}") }
+        }
+        // texts throw out many: search with a reserve
+        val limit = (t.count * (if (t.strict < 2) 4 else 2)).coerceIn(60, 1200)
+        val tag = if (t.maxSec <= 60) " shorts" else ""
+        val q = (names + t.queries).map { if ("short" in it.lowercase() || "шортс" in it.lowercase()) it else it + tag }.distinctBy { it.lowercase() }
+        val videos = YouTube.search(q, SearchFilters(limit = limit, period = t.period), stop, { !ok(it) }) { n, s -> tick(); say(t("ищу: $n · $s", "searching: $n · $s")) }
+        BgTasks.checkpoint()
+        val all = (own.distinctBy { it.id } + TopicLogic.mix(videos.map { it.query to of(it) })).distinctBy { it.id }.filterNot { TopicLogic.stopped(it, words) }
+        RemakeLog.i("", "theme ${t.name}: channels ${own.size}, search ${videos.size} by ${q.size} queries, to check ${all.size}")
+        if (all.isEmpty()) error(t("Новых видео не нашлось. Измените запрос, возьмите период больше или нажмите «Забыть показанные».", "No new videos. Change the request, take a longer period or tap \"Forget the shown ones\"."))
+        val good = ArrayList<RFound>()
+        val out = ArrayList<String>()
+        if (t.strict >= 2) good += all.take(t.count)
+        else for (part in all.chunked(TopicLogic.SHEET)) {
+            if (good.size >= t.count) break
+            BgTasks.checkpoint()
+            say(t("проверяю надписи: подходит ${good.size} из ${t.count}", "checking for texts: ${good.size} of ${t.count} fit"))
+            val lv = runCatching { texts(part) }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "text check: ${e.message}"); emptyMap() }
+            for ((k, f) in part.withIndex()) (lv[k + 1] ?: -1).let { x -> if (TopicLogic.textOk(x, t.strict)) good += f.copy(text = x) else out += f.id }
+        }
+        val list = good.take(t.count)
+        RemakeLog.i("", "theme ${t.name}: ${list.size} fit, ${out.size} with texts, ${list.count { it.text < 0 }} not checked")
+        // those with texts are not looked at again tomorrow; a looser choice later may want them, then "forget the shown ones"
+        addSeen(list.map { it.id } + out)
+        if (list.isEmpty()) error(t("Все найденные видео с надписями. Смягчите проверку в настройках темы.", "Every found video has texts on it. Loosen the check in the settings of the theme."))
+        setFound(t.id, TopicLogic.merge(found(t.id), list, marks.ids, now))
+        return list.size
+    }
+
+    /** Search queries of the theme: new ones from Gemini every three days, else the old ones or the request itself. */
+    private fun queries(t: RTopic, say: (String) -> Unit): RTopic {
+        val ask = t.request.ifBlank { t.name }.trim()
+        if (t.queries.isNotEmpty() && t.queriesFor == ask && System.currentTimeMillis() - t.queriesAt < TopicLogic.QUERIES_MS) return t
+        say(t("Gemini придумывает запросы…", "Gemini thinks up the queries…"))
+        val old = if (t.queriesFor == ask) t.queries else emptyList()
+        val got = runCatching {
+            val text = Prompts.get("remake_topic").replace("{old}", old.joinToString("; ").ifBlank { "—" }).replace("{length}", if (t.maxSec <= 60) "шортсы" else "видео до ${t.maxSec / 60} мин").replace("{request}", ask)
+            RemakeJob.ask("", "queries", light()) { m ->
+                Llm.complete(Provider.GEMINI, m, "", text, json = true, maxTokens = 3000, task = "remake_topic", schema = TopicLogic.QUERY_SCHEMA, neighbours = false, light = true)
+            }.text.let { a -> RemakeFind.parseAnswer(a, null).queries }
+        }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "queries: ${e.message}"); emptyList() }
+        RemakeLog.i("", "theme ${t.name}: queries $got")
+        val q = got.ifEmpty { old }.ifEmpty { listOf(ask.take(100)) }
+        val n = t.copy(queries = q, queriesAt = if (got.isEmpty()) 0 else System.currentTimeMillis(), queriesFor = ask)
+        edit(t.id) { it.copy(queries = n.queries, queriesAt = n.queriesAt, queriesFor = n.queriesFor) }
+        return n
+    }
+
+    /** Small tasks go to the light models first: the strong ones have 20 requests a day, and the lines need them. */
+    private fun light() = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest") + Remake.models(Remake.MODEL, false).filter { it != "gemini-3.5-flash-lite" }
+
+    private fun texts(part: List<RFound>): Map<Int, Int> {
+        val (jpg, shown) = sheet(part)
+        if (shown.isEmpty()) return emptyMap()
+        val a = RemakeJob.ask("", "texts", light()) { m ->
+            Llm.complete(Provider.GEMINI, m, "", Prompts.get("remake_text").replace("{count}", part.size.toString()), json = true, maxTokens = 4000, task = "remake_text",
+                image = Base64.encodeToString(jpg, Base64.NO_WRAP), schema = TopicLogic.TEXT_SCHEMA, neighbours = false, light = true)
+        }.text
+        // a video without frames was not seen by anyone
+        return TopicLogic.parseTexts(a, part.size).filterKeys { it in shown }
+    }
+
+    private const val CW = 202
+    private const val CH = 360
+
+    /** Three frames of every video on one picture, numbered; the numbers that have at least one frame. */
+    private fun sheet(part: List<RFound>): Pair<ByteArray, Set<Int>> {
+        val frames = Par.map(part.flatMap { f -> (1..3).map { f to it } }, 8) { _, (f, k) -> frame(f.id, k) }
+        val cols = 4
+        val rows = (part.size + cols - 1) / cols
+        val w = cols * (3 * CW + 14)
+        val bmp = Bitmap.createBitmap(w, rows * (CH + 34), Bitmap.Config.RGB_565)
+        val shown = HashSet<Int>()
+        try {
+            val c = Canvas(bmp)
+            c.drawColor(Color.WHITE)
+            val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 28f; isFakeBoldText = true }
+            val img = Paint(Paint.FILTER_BITMAP_FLAG)
+            for (n in part.indices) {
+                val x = (n % cols) * (3 * CW + 14)
+                val y = (n / cols) * (CH + 34)
+                c.drawText("#${n + 1}", x + 4f, y + 27f, ink)
+                for (k in 0..2) {
+                    val b = frames[n * 3 + k] ?: continue
+                    shown += n + 1
+                    val box = Rect(x + k * CW, y + 32, x + k * CW + CW - 2, y + 32 + CH)
+                    // a vertical video stands in the middle of a wide frame
+                    if (part[n].short) (b.height * 9 / 16).coerceAtMost(b.width).let { cw -> c.drawBitmap(b, Rect((b.width - cw) / 2, 0, (b.width + cw) / 2, b.height), box, img) }
+                    else (box.width() * b.height / b.width).let { h -> c.drawBitmap(b, null, Rect(box.left, box.top, box.right, box.top + h), img) }
+                    b.recycle()
+                }
+            }
+            val o = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, 85, o)
+            return o.toByteArray() to shown
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    /** Frame [k] (1…3) that YouTube itself takes from the video. */
+    private fun frame(id: String, k: Int): Bitmap? = runCatching {
+        val c = URL("https://i.ytimg.com/vi/$id/hq$k.jpg").openConnection() as HttpURLConnection
+        c.connectTimeout = 10_000
+        c.readTimeout = 10_000
+        try {
+            if (c.responseCode != 200) null else c.inputStream.use { BitmapFactory.decodeStream(it) }
+        } finally {
+            c.disconnect()
+        }
+    }.getOrNull()
+}
+
+/** Background work of the section: the morning search, its notification, the line of videos after a limit is renewed. */
+class RemakeMorningJob : JobService() {
+    @Volatile private var stopped = false
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        Lumen.init(this)
+        when (params.extras.getString("kind")) {
+            "find" -> RemakeTopics.runMorning(applicationContext, params.extras.getLong("at")) { again -> jobFinished(params, again) }
+            "note" -> { RemakeTopics.note(applicationContext); return false }
+            "line" -> {
+                RemakeBatch.kick(applicationContext)
+                // Android lets the work go on while the job is held
+                Thread {
+                    do Thread.sleep(5000) while (!stopped && RemakeBatch.busy())
+                    if (!stopped) jobFinished(params, false)
+                }.apply { isDaemon = true; start() }
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        stopped = true
+        return true
+    }
+}

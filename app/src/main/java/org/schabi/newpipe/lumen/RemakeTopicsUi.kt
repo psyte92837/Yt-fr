@@ -1,0 +1,230 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Lumen contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package org.schabi.newpipe.lumen
+
+import android.app.AlertDialog
+import android.app.TimePickerDialog
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.CancellationException
+
+/** The "Themes" tab of [RemakeActivity]: the morning, the themes, the list of a theme with ticks, its settings. */
+internal class RemakeTopicsUi(private val a: RemakeActivity) {
+    /** The theme whose list is open, "" — all themes. */
+    var open = ""
+    private var filter = "new"
+    private var shown = PAGE
+
+    private companion object { const val PAGE = 40 }
+
+    private fun redraw() { if (!a.isDestroyed) a.redraw() }
+    private fun ended(e: Throwable?) {
+        if (e != null && e !is CancellationException) a.toast((e.message ?: t("Не получилось", "Failed")).take(250))
+        redraw()
+    }
+
+    fun main(c: Col) {
+        val topic = RemakeTopics.get(open)
+        if (topic != null) return list(c, topic)
+        open = ""
+        val all = RemakeTopics.list()
+        c.muted(t("Каждое утро Lumen сам ищет новые видео по вашим темам и убирает те, что с надписями и что уже были. Вы отмечаете нужные — ролики делаются по очереди, каждый с настройками своей темы.",
+            "Every morning Lumen finds new videos on your themes and drops those with texts on the picture and those shown before. You tick the ones you need — the videos are made in turn, each with the settings of its theme."))
+        running(c)
+        c.card {
+            h2(t("🌅 Утро", "🌅 Morning"))
+            check(t("Искать новые видео каждое утро", "Find new videos every morning"), RemakeTopics.morning) {
+                RemakeTopics.morning = it
+                RemakeTopics.schedule(a, again = true)
+                if (it) a.askNotes()
+            }
+            val time = btn(ctx, clock(), style = BtnStyle.TONAL) {}
+            time.setOnClickListener {
+                TimePickerDialog(a, { _, h, m -> RemakeTopics.minute = h * 60 + m; time.text = clock(); RemakeTopics.schedule(a, again = true) }, RemakeTopics.minute / 60, RemakeTopics.minute % 60, true).show()
+            }
+            add(time, 4)
+            muted(t("Поиск начинается примерно за полтора часа, а уведомление приходит к этому времени. Android может его сдвинуть, если телефон экономит заряд: тогда разрешите Lumen работать без ограничений батареи.",
+                "The search starts about an hour and a half earlier, the notification comes by this time. Android may shift it when saving power: allow Lumen to run without battery limits then."))
+            check(t("Продолжать очередь роликов, когда обновится лимит Gemini", "Go on with the line of videos when the Gemini limit is renewed"), RemakeBatch.autoResume) { RemakeBatch.autoResume = it }
+        }
+        val marks = RemakeUsed.marks()
+        var ticked = 0
+        for (x in all) {
+            val s = RemakeTopics.found(x.id)
+            val fresh = s.found.count { marks.of(it.id) == RMark.NEW }
+            ticked += s.picked.size
+            c.card {
+                h2(x.name.ifBlank { x.request.take(40) } + if (s.viewedAt < s.at && s.found.isNotEmpty()) " 🔵" else "")
+                muted(listOfNotNull(t("новых: $fresh", "new: $fresh"), (s.found.size - fresh).takeIf { it > 0 }?.let { t("использовано: $it", "used: $it") },
+                    s.picked.size.takeIf { it > 0 }?.let { t("отмечено: $it", "ticked: $it") }, if (s.at > 0) day(s.at) else t("ещё не искали", "not searched yet"),
+                    if (x.on) null else t("утром не искать", "not in the morning")).joinToString(" · "))
+                row(
+                    btn(ctx, t("Открыть список", "Open the list"), primary = s.found.isNotEmpty()) { show(x) },
+                    btn(ctx, t("🔎 Найти", "🔎 Find"), style = BtnStyle.TONAL) { find(listOf(x)) },
+                    btn(ctx, "⚙", style = BtnStyle.TEXT) { settings(x) }
+                )
+            }
+        }
+        c.row(
+            btn(a, t("＋ Новая тема", "＋ New theme"), primary = all.isEmpty()) { create() },
+            btn(a, t("🔎 Найти по всем", "🔎 Find for all"), style = BtnStyle.TONAL) { if (all.isEmpty()) a.toast(t("Сначала добавьте тему", "Add a theme first")) else find(all) }
+        )
+        if (all.isEmpty()) {
+            c.muted(t("Готовые темы:", "Ready themes:"))
+            c.add(choiceChips(a, READY.map { it.first to it.first }, "") { n -> settings(blank(n, READY.first { it.first == n }.second)) }, 4)
+        }
+        if (ticked > 0) c.button(t("🎬 Сделать отмеченные во всех темах ($ticked)", "🎬 Make the ticked in all themes ($ticked)"), primary = true) { make(all) }
+        val seen = RemakeTopics.seenCount()
+        if (seen > 0) c.button(t("Забыть показанные видео ($seen)", "Forget the videos shown before ($seen)"), style = BtnStyle.TEXT) {
+            AlertDialog.Builder(a).setTitle(t("Забыть показанные?", "Forget the shown ones?"))
+                .setMessage(t("Поиск снова сможет предложить видео, которые вы уже видели. Озвученные раньше он всё равно не предложит.", "The search may offer videos you have already seen. Those voiced before are still not offered."))
+                .setPositiveButton(t("Забыть", "Forget")) { _, _ -> RemakeTopics.forgetSeen(); redraw() }.setNegativeButton(t("Отмена", "Cancel"), null).show()
+        }
+    }
+
+    private fun clock() = "🕗 " + String.format(Locale.US, "%02d:%02d", RemakeTopics.minute / 60, RemakeTopics.minute % 60)
+    private fun day(at: Long) = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(at))
+
+    private fun running(c: Col) {
+        val task = RemakeTopics.task() ?: return
+        c.card {
+            val (tv, _) = working(task.message.ifBlank { t("Ищу…", "Searching…") })
+            a.follow(RemakeTopics.TASK, tv)
+            button(t("■ Остановить", "■ Stop"), style = BtnStyle.TEXT) { BgTasks.stop(task) }
+        }
+    }
+
+    private fun show(x: RTopic) {
+        open = x.id
+        filter = "new"
+        shown = PAGE
+        redraw()
+    }
+
+    private fun find(l: List<RTopic>) {
+        if (RemakeTopics.task() != null) return a.toast(t("Поиск уже идёт", "The search is already running"))
+        if (Llm.geminiKey() == null) a.toast(t("Без ключа Gemini надписи не проверяются", "Texts are not checked without a Gemini key"))
+        RemakeTopics.run(a, l) { ended(it) }
+        redraw()
+    }
+
+    // ---------- the list of a theme ----------
+
+    private fun list(c: Col, x: RTopic) {
+        var s = RemakeTopics.found(x.id)
+        if (s.viewedAt < s.at) { s = s.copy(viewedAt = System.currentTimeMillis()); RemakeTopics.setFound(x.id, s) }
+        val marks = RemakeUsed.marks()
+        c.row(
+            btn(a, t("← Темы", "← Themes"), style = BtnStyle.TEXT) { open = ""; redraw() },
+            btn(a, t("🔎 Найти ещё", "🔎 Find more"), style = BtnStyle.TONAL) { find(listOf(x)) },
+            btn(a, "⚙", style = BtnStyle.TEXT) { settings(x) }
+        )
+        running(c)
+        c.h2(x.name)
+        if (s.found.isEmpty()) { c.muted(t("Пока пусто. Нажмите «🔎 Найти ещё».", "Empty so far. Tap \"🔎 Find more\".")); return }
+        val used = s.found.count { marks.of(it.id) != RMark.NEW }
+        c.add(choiceChips(a, listOf("new" to t("Новые · ${s.found.size - used}", "New · ${s.found.size - used}"), "used" to t("Использованные · $used", "Used · $used"), "all" to t("Все", "All")), filter) {
+            filter = it; shown = PAGE; redraw()
+        }, 4)
+        val part = s.found.filter { f -> filter == "all" || (marks.of(f.id) == RMark.NEW) == (filter == "new") }
+        lateinit var go: android.widget.TextView
+        fun label() { go.text = RemakeTopics.found(x.id).picked.size.let { n -> if (n == 0) t("Отметьте видео", "Tick videos") else t("🎬 Сделать отмеченные ($n)", "🎬 Make the ticked ($n)") } }
+        fun pick(f: (Set<String>) -> Set<String>) = RemakeTopics.found(x.id).let { RemakeTopics.setFound(x.id, it.copy(picked = f(it.picked))) }
+        c.row(
+            btn(a, t("Отметить новые", "Tick the new"), style = BtnStyle.TEXT) { pick { p -> p + s.found.map { it.id }.filter { marks.of(it) == RMark.NEW } }; redraw() },
+            btn(a, t("Снять все", "Untick all"), style = BtnStyle.TEXT) { pick { emptySet() }; redraw() }
+        )
+        go = btn(a, "", primary = true) { make(listOf(x)) }
+        label()
+        c.add(go, 4)
+        for (f in part.take(shown)) c.card { a.foundRow(this, f, f.id in s.picked, marks) { v -> pick { p -> if (v) p + f.id else p - f.id }; label() } }
+        if (part.isEmpty()) c.muted(t("Здесь ничего нет", "Nothing here"))
+        if (part.size > shown) c.button(t("Показать ещё (${part.size - shown})", "Show more (${part.size - shown})"), style = BtnStyle.TONAL) { shown += PAGE; redraw() }
+    }
+
+    /** Puts the ticked videos of [topics] into one line, each with the prompt and choices of its theme. */
+    private fun make(topics: List<RTopic>) {
+        val marks = RemakeUsed.marks()
+        val jobs = topics.map { x -> x to RemakeTopics.found(x.id).let { s -> s.found.filter { it.id in s.picked && marks.of(it.id) != RMark.WORK } } }.filter { it.second.isNotEmpty() }
+        val n = jobs.sumOf { it.second.size }
+        if (n == 0) return a.toast(t("Отметьте видео в списке", "Tick videos in the list"))
+        val again = jobs.sumOf { (_, l) -> l.count { marks.of(it.id) == RMark.USED } }
+        val empty = jobs.firstOrNull { it.first.opt.mode == Remake.BY_TOPIC && it.first.prompt.isBlank() }
+        if (empty != null) return a.toast(t("В теме «${empty.first.name}» напишите в ⚙, о чём рассказать", "In \"${empty.first.name}\" write in ⚙ what to tell about"))
+        AlertDialog.Builder(a).setTitle(t("Сделать роликов: $n?", "Make $n videos?"))
+            .setMessage(jobs.joinToString("\n") { (x, l) -> "${x.name}: ${l.size}" } + (if (again > 0) t("\n\nИз них уже использованы раньше: $again.", "\n\nUsed before: $again of them.") else "") +
+                t("\n\nРолики делаются по одному, на каждый 2–3 запроса Gemini. Когда дневной лимит кончится, очередь подождёт", "\n\nThe videos are made one by one, 2–3 Gemini requests each. When the daily limit is spent the line waits") +
+                (if (RemakeBatch.autoResume) t(" его обновления и продолжит сама.", " for it to be renewed and goes on by itself.") else t(", пока вы её не продолжите.", " until you continue it.")))
+            .setPositiveButton(t("Сделать", "Make")) { _, _ ->
+                a.askNotes()
+                for ((x, l) in jobs) {
+                    // proofreading and the author's clip are switched for the whole section
+                    val now = RemakePrefs.opt
+                    val o = x.opt.copy(clip = if (RemakePrefs.hasClip) x.opt.clip else "", proof = now.proof, proofSec = now.proofSec, voiceModel = now.voiceModel, model = now.model)
+                    val text = x.prompt.replace(Regex("\\s*\\[[^\\[\\]]{2,60}]"), "").trim().ifBlank { Remake.PLAIN }
+                    RemakeBatch.add(a, l, text, o)
+                    RemakeTopics.found(x.id).let { s -> RemakeTopics.setFound(x.id, s.copy(picked = s.picked - l.map { it.id }.toSet())) }
+                }
+                a.toMine()
+            }.setNegativeButton(t("Отмена", "Cancel"), null).show()
+    }
+
+    // ---------- settings of a theme ----------
+
+    private fun blank(name: String = "", request: String = "") = RTopic("t" + System.currentTimeMillis(), name, request, opt = RemakePrefs.opt.let { if (it.mode == Remake.BY_TEXT) it.copy(mode = Remake.BY_VIDEO) else it })
+    private fun create() = settings(blank())
+
+    private fun settings(start: RTopic) {
+        var x = start
+        var gone = false
+        a.bottomSheet(t("⚙ Тема", "⚙ Theme"), onDismiss = {
+            val name = x.name.trim().ifBlank { x.request.trim().take(30) }
+            // what the search has learnt meanwhile is kept
+            if (!gone && name.isNotEmpty()) RemakeTopics.put((RemakeTopics.get(x.id) ?: x).let { cur -> x.copy(name = name, queries = cur.queries, queriesAt = cur.queriesAt, queriesFor = cur.queriesFor, lastDay = cur.lastDay) })
+            redraw()
+        }) { dismiss ->
+            edit(t("Название: Автомобили", "Name: Cars"), x.name).addTextChangedListener(a.changed { x = x.copy(name = it) })
+            edit(t("Что искать: красивые кадры автомобилей, запуск двигателя, дрифт", "What to find: beautiful car shots, engine starts, drift"), x.request, multiline = true)
+                .addTextChangedListener(a.changed { x = x.copy(request = it) })
+            muted(t("Gemini раз в три дня придумывает по этому описанию новые запросы для YouTube, чтобы видео не повторялись.", "Every three days Gemini thinks up new YouTube queries from this, so the videos do not repeat."))
+            check(t("Искать каждое утро", "Find every morning"), x.on) { x = x.copy(on = it) }
+            val own = edit(t("Сколько видео (от 1 до ${TopicLogic.MAX_COUNT})", "How many videos (1 to ${TopicLogic.MAX_COUNT})"), x.count.toString(), number = true)
+            own.addTextChangedListener(a.changed { s -> s.trim().toIntOrNull()?.let { x = x.copy(count = it.coerceIn(1, TopicLogic.MAX_COUNT)) } })
+            add(choiceChips(ctx, TopicLogic.COUNTS.map { it to it.toString() }, x.count) { own.setText(it.toString()) }, 0)
+            spinner(t("Длина", "Length"), RemakeFind.LENGTHS.map { s -> s to if (s <= 60) t("Шортсы, до 1 мин", "Shorts, up to 1 min") else t("до ${s / 60} мин", "up to ${s / 60} min") }, x.maxSec) { x = x.copy(maxSec = it) }
+            spinner(t("Свежесть", "Freshness"), TopicLogic.PERIODS.map { it to when (it) {
+                "today" -> t("за день", "a day"); "week" -> t("за неделю", "a week"); "month" -> t("за месяц", "a month"); "year" -> t("за год", "a year"); else -> t("любая", "any")
+            } }, x.period) { x = x.copy(period = it) }
+            spinner(t("Надписи на видео", "Texts on the picture"), listOf(0 to t("Совсем без надписей", "None at all"), 1 to t("Мелкие можно (ник, логотип)", "Small ones are fine (a nick, a logo)"), 2 to t("Не проверять", "Do not check")), x.strict) { x = x.copy(strict = it) }
+            muted(t("Gemini смотрит по три кадра каждого видео, 20 видео за один запрос. Короткая надпись между кадрами может проскочить.", "Gemini looks at three frames of every video, 20 videos in one request. A short text between the frames may slip through."))
+            edit(t("Любимые каналы: ссылка или @имя, по одному в строке", "Favourite channels: a link or @name, one per line"), x.channels, multiline = true).addTextChangedListener(a.changed { x = x.copy(channels = it) })
+            edit(t("Стоп-слова через запятую: реакция, сборник", "Stop words by commas: reaction, compilation"), x.stop, multiline = true).addTextChangedListener(a.changed { x = x.copy(stop = it) })
+            h2(t("Как делать ролики этой темы", "How the videos of this theme are made"))
+            add(segBar(ctx, listOf(t("🎞 По смыслу видео", "🎞 By the video"), t("✍ Свой контент", "✍ My content")), if (x.opt.mode == Remake.BY_TOPIC) 1 else 0) {
+                x = x.copy(opt = x.opt.copy(mode = if (it == 0) Remake.BY_VIDEO else Remake.BY_TOPIC))
+            }, 4)
+            val pr = edit(t("Промпт: о чём и как говорить (необязательно)", "Prompt: what to say and how (optional)"), x.prompt, multiline = true)
+            pr.addTextChangedListener(a.changed { x = x.copy(prompt = it) })
+            button(t("📚 100 готовых промптов", "📚 100 ready prompts"), style = BtnStyle.TONAL) { a.templates { s -> pr.setText(s) } }
+            edit(t("Текст в конце (необязательно)", "Text at the end (optional)"), x.opt.tail, multiline = true).addTextChangedListener(a.changed { s -> x = x.copy(opt = x.opt.copy(tail = s.trim())) })
+            with(a) { options(x.opt, full = true, section = false) { o -> x = x.copy(opt = o.copy(tail = x.opt.tail, mode = x.opt.mode)) } }
+            button(t("Готово", "Done"), primary = true) { dismiss() }
+            button(t("🗑 Удалить тему", "🗑 Delete the theme"), style = BtnStyle.TEXT) {
+                AlertDialog.Builder(ctx).setTitle(t("Удалить тему?", "Delete the theme?")).setMessage(t("Сделанные ролики останутся.", "The videos already made stay."))
+                    .setPositiveButton(t("Удалить", "Delete")) { _, _ -> gone = true; RemakeTopics.remove(x.id); if (open == x.id) open = ""; dismiss() }.setNegativeButton(t("Отмена", "Cancel"), null).show()
+            }
+        }
+    }
+
+    private val READY get() = listOf(
+        t("🚗 Автомобили", "🚗 Cars") to t("красивые кадры автомобилей: суперкары, классика, запуск двигателя, дрифт, салон", "beautiful car shots: supercars, classics, engine starts, drift, interiors"),
+        t("🐾 Животные", "🐾 Animals") to t("милые и смешные животные: кошки, собаки, дикая природа", "cute and funny animals: cats, dogs, wildlife"),
+        t("🏔 Природа и места", "🏔 Nature and places") to t("красивая природа, города с дрона, необычные места мира", "beautiful nature, cities from a drone, unusual places of the world"),
+        t("🍳 Еда", "🍳 Food") to t("приготовление еды крупным планом, уличная еда, десерты", "cooking close up, street food, desserts"),
+        t("🛠 Как это сделано", "🛠 How it is made") to t("производство, ремесло, реставрация, работа станков", "production, crafts, restoration, machines at work"),
+        t("🏠 Дома и интерьеры", "🏠 Homes and interiors") to t("красивые дома, интерьеры, ремонт до и после, архитектура", "beautiful homes, interiors, makeovers, architecture"),
+    )
+}

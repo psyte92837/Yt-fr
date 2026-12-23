@@ -40,7 +40,8 @@ object RemakePrefs {
                 p.getBoolean("remake_proofread", true), p.getString("remake_mode", Remake.BY_VIDEO) ?: Remake.BY_VIDEO, p.getBoolean("remake_fit", false),
                 p.getInt("remake_proof_sec", Remake.PROOF_SEC), p.getBoolean("remake_by_shot", true), 0L, p.getString("remake_tail", "") ?: "",
                 p.getFloat("remake_max_tempo", Remake.TEMPO.toFloat()).toDouble(), p.getBoolean("remake_by_shot_own", false),
-                p.getString("remake_clip_trans", d.clipTrans) ?: d.clipTrans, p.getLong("remake_clip_trans_ms", d.clipTransMs)
+                p.getString("remake_clip_trans", d.clipTrans) ?: d.clipTrans, p.getLong("remake_clip_trans_ms", d.clipTransMs),
+                p.getString("remake_tone", "") ?: "", p.getString("remake_wish", "") ?: ""
             )
         }
         set(v) {
@@ -50,6 +51,7 @@ object RemakePrefs {
                 .putBoolean("remake_by_shot", v.byShot).putString("remake_tail", v.tail)
                 .putFloat("remake_max_tempo", v.maxTempo.toFloat()).putBoolean("remake_by_shot_own", v.byShotOwn)
                 .putString("remake_clip_trans", v.clipTrans).putLong("remake_clip_trans_ms", v.clipTransMs)
+                .putString("remake_tone", v.tone).putString("remake_wish", v.wish)
                 .apply { if (hasClip) putString("remake_clip", v.clip).putLong("remake_clip_at", v.clipAtMs) }.apply()
         }
 
@@ -218,6 +220,7 @@ object RemakeJob {
         }) { i ->
             RemakeLog.i(id, "done · ${i.w}×${i.h} · ${i.bytes} B · took ${RemakeLog.took(i.tookMs)} · ${i.saved}")
             note(app, id, "✓ 🎬 " + i.name, if (i.saved.isNotEmpty()) t("Сохранено: ", "Saved: ") + i.saved else t("Ролик готов", "The video is ready"), output(i))
+            YtQuery.videoIdFromUrl(i.url)?.let { v -> runCatching { RemakeUsed.set(v, true) } }
             onEnd(i, null)
             RemakeBatch.ended(app, id, null)
         }
@@ -431,16 +434,18 @@ object RemakeJob {
             "Your text takes about ${Remake.speechMs(i.prompt) / 1000} s to say, the video lasts ${i.durMs / 1000} s. Shorten the text, take a longer video or allow shortening."))
         say(if (own) t("Gemini смотрит видео и раскладывает ваш текст по кадрам…", "Gemini is watching the video and laying your text over the shots…")
         else t("Gemini смотрит видео и пишет реплики…", "Gemini is watching the video and writing the lines…"))
-        val text = if (own) Remake.placePrompt(Prompts.get(Remake.promptKey(i.opt.mode)), phrases, i.srcTitle, i.durMs, i.opt.lang, shorten, ui)
+        val auto = i.opt.voice && i.opt.tone == Remake.TONE_AUTO
+        val text = (if (own) Remake.placePrompt(Prompts.get(Remake.promptKey(i.opt.mode)), phrases, i.srcTitle, i.durMs, i.opt.lang, shorten, ui)
         else Remake.prompt(Prompts.get(Remake.promptKey(i.opt.mode)), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui) +
-            Remake.langRule(i.opt.lang) + (if (i.opt.shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)
+            Remake.langRule(i.opt.lang) + (if (i.opt.shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)) + if (auto) Remake.MANNER_RULE else ""
         save { it.copy(sent = text) }
         val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
         val none = t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
         val (r, plan) = ask(i.id, "lines", Remake.models(i.opt.model, false)) { m ->
             val a = Llm.complete(Provider.GEMINI, m, Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
                 media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), neighbours = false,
-                schema = if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (i.opt.shots) Remake.SHOT_SCHEMA else Remake.SCHEMA)
+                schema = (if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (i.opt.shots) Remake.SHOT_SCHEMA else Remake.SCHEMA)
+                    .let { s -> if (auto) Remake.withManner(s) else s })
             // an answer without lines is as good as none: the next model is asked
             val got = if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs, i.opt.shots)
             if (got == null) RemakeLog.w(i.id, "no lines in the answer of $m (${a.text.length} chars): ${a.text.take(1500)}")
@@ -496,10 +501,23 @@ object RemakeJob {
     /** Voices the lines, usually with one request, and puts every line on its shot. */
     private fun voice(ctx: Context, i: RItem, pdir: File, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
         val lines = i.plan!!.lines
+        weakTold.removeIf { it.startsWith(i.id) }
         val texts = lines.map { it.text }
         val lang = i.opt.lang.ifBlank { i.plan!!.lang }
         val spoken = texts.map { Remake.spoken(it, lang) }
         val chunks = Remake.chunks(lines, i.opt.voiceName)
+        val style = Remake.voiceStyle(i.opt, i.plan!!.manner, lang)
+        if (style.isNotEmpty()) RemakeLog.i(i.id, "wishes for the voice: ${style.trim()}")
+        var used = i.voiceUsed
+        var off = i.wishOff
+        fun ask(c: GeminiVoice.Chunk, st: String, head: String): Pair<ShortArray, Int> = GeminiVoice.audio(
+            Llm.speech(GeminiVoice.text(spoken, c), c.voice, i.opt.voiceModel, st, "remake_voice", careful = true) { m ->
+                // only "Auto" slips to a weaker model by itself
+                if (m != GeminiVoice.BEST && i.opt.voiceModel == GeminiVoice.AUTO) {
+                    say("⚠ " + t("Озвучивает запасная модель ", "A spare voice model is reading: ") + GeminiVoice.shortName(m) + "…")
+                    weakNote(ctx, i, m, st.isNotEmpty())
+                } else say(head)
+            }).also { used = Llm.speechUsed; off = st.isNotEmpty() && !GeminiVoice.obeys(used) }
         val pieces = arrayOfNulls<Remake.Piece>(lines.size)
         var rate = 24_000
         // the lines voiced before, unstretched: only laid out again (another reading speed)
@@ -509,12 +527,19 @@ object RemakeJob {
             kept.second.forEachIndexed { n, p -> pieces[n] = p }
             RemakeLog.i(i.id, "voice laid out again from the kept pieces · max tempo ${i.opt.maxTempo}")
         } else chunks.forEachIndexed { k, c ->
-            say(t("Озвучиваю ", "Voicing ") + "${k + 1}/${chunks.size}…")
+            val head = t("Озвучиваю ", "Voicing ") + "${k + 1}/${chunks.size}…"
+            say(head)
             // a chunk voiced before an error is not asked for again
             val f = File(pdir, "voice_raw_$k.wav")
             val t0 = System.currentTimeMillis()
             val (raw, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }
-                ?: GeminiVoice.audio(Llm.speech(GeminiVoice.text(spoken, c), c.voice, i.opt.voiceModel, "", "remake_voice")).also { (d, dr) -> wav(f, d, dr) }
+                ?: ask(c, style, head).let { a ->
+                    val ms = Studio.durationMs(a.first.size, a.second)
+                    if (style.isEmpty() || off || !Remake.wishHeard(ms, GeminiVoice.text(spoken, c))) a else {
+                        RemakeLog.w(i.id, "$ms ms is too long for this text: the wishes were probably read aloud, once more without them")
+                        ask(c, "", head).also { off = true }
+                    }
+                }.also { (d, dr) -> wav(f, d, dr) }
             RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${Llm.speechUsed} · key ${GeminiPool.used} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
             if (k == 0) rate = r
             val pcm = if (r == rate) raw else Studio.resample(raw, r, rate)
@@ -546,7 +571,8 @@ object RemakeJob {
         File(pdir, StudioEditStore.WORDS).writeText(StudioMix.wordsJson(words))
         StudioEditStore.save(ctx, p)
         pdir.listFiles()?.filter { it.name.startsWith("voice_raw_") }?.forEach { it.delete() }
-        return save { it.copy(state = "voice", plan = it.plan!!.copy(lines = done)) }
+        if (off) RemakeLog.w(i.id, "the wishes for the voice were not applied by $used")
+        return save { it.copy(state = "voice", plan = it.plan!!.copy(lines = done), voiceUsed = used, wishOff = off) }
     }
 
     /** Index of the unstretched voice pieces: texts, rate and the words of every line. */
@@ -586,6 +612,27 @@ object RemakeJob {
     }
 
     // ---------- notification ----------
+
+    private val weakTold: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** The strong voice model is at its limit: the video goes on with a spare one, the author is told once per video (one notification for all). */
+    private fun weakNote(ctx: Context, i: RItem, model: String, wish: Boolean) {
+        RemakeLog.w(i.id, "spare voice model: $model")
+        if (!weakTold.add(i.id + model)) return
+        val until = GeminiPool.spentUntil(GeminiVoice.BEST)
+        val body = t("«${i.name}» озвучивает ${GeminiVoice.shortName(model)}: сильная ${GeminiVoice.shortName(GeminiVoice.BEST)} недоступна", "\"${i.name}\" is read by ${GeminiVoice.shortName(model)}: the strong ${GeminiVoice.shortName(GeminiVoice.BEST)} is not available") +
+            (if (until > 0) t(", лимит до ", ", its limit lasts until ") + SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(until)) else "") + ". " +
+            (if (wish && !GeminiVoice.obeys(model)) t("Пожелания к голосу эта модель не выполняет. ", "This model does not follow the wishes for the voice. ") else "") +
+            t("Потом можно переозвучить сильной: кнопка на карточке ролика.", "You can voice it again with the strong one later: the button on the video.")
+        Notify.channels(ctx)
+        val b = Notify.builder(ctx, Notify.doneChannel()).setSmallIcon(android.R.drawable.stat_notify_error).setContentTitle(t("⚠ Озвучка слабой моделью", "⚠ A weaker voice model"))
+            .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(Nav.pending(ctx, NOTE_ERR, RemakeActivity.intent(ctx, i.id)))
+        try {
+            ctx.getSystemService(NotificationManager::class.java).notify(NOTE_ERR, b.build())
+        } catch (x: SecurityException) {
+            // notifications permission not granted: the card of the video says the same
+        }
+    }
 
     private fun note(ctx: Context, id: String, title: String, body: String, file: File?) {
         val n = NOTE_ERR + 1 + (id.hashCode() and 0x3FF)

@@ -83,6 +83,16 @@ val REMAKE_PROMPTS = linkedMapOf(
             "Выбери до {count} лучших по смыслу запроса, самые подходящие первыми. Пропусти то, что не по теме, повторы одного ролика, " +
             "сборники и компиляции, если запрос их не просит. Верни JSON: picked — номера в порядке от лучшего."
         ),
+    "remake_topic" to (
+        "Каждое утро человек ищет на YouTube новые исходники для своих роликов ({length}). Тема: {request}\n" +
+            "Придумай 10 коротких поисковых запросов YouTube (2–5 слов), которые дадут как можно больше РАЗНЫХ видео по теме: разные предметы, действия, места, марки и приёмы съёмки. " +
+            "Половина на английском, половина на русском; если тема требует другого языка — на нём. Без кавычек и хэштегов.\nЭти запросы уже были, придумай другие: {old}\nВерни JSON: queries."
+        ),
+    "remake_text" to (
+        "На картинке {count} видео. У каждого номер (#1, #2…) и под ним три кадра подряд. Для каждого видео скажи, есть ли в кадрах текст, НАЛОЖЕННЫЙ на видео при монтаже.\n" +
+            "text: 0 — наложенного текста нет; 1 — только мелкий: водяной знак, ник, логотип в углу; 2 — крупные надписи: субтитры, заголовки, подписи. " +
+            "Текст, который снят камерой (номер машины, вывеска, марка на кузове, приборы), не считается: это 0. Сомневаешься между 1 и 2 — ставь 2. Верни JSON videos со всеми номерами от 1 до {count}."
+        ),
     "remake_proof" to (
         "Реплики озвучки короткого ролика, язык — {lang}. Запрос автора: «{request}». О чём видео: {summary}\n\n" +
             "Проверь каждую реплику как придирчивый носитель и верни их все в том же порядке: n — номер, text — готовая реплика, tr — точный перевод готовой реплики на язык {ui}.\n" +
@@ -106,7 +116,9 @@ data class RLine(val fromMs: Long, val toMs: Long, val text: String, val tr: Str
 
 data class RPlan(
     val title: String, val lang: String, val summary: String, val speech: Boolean, val sound: String,
-    val scenes: List<RScene>, val lines: List<RLine>
+    val scenes: List<RScene>, val lines: List<RLine>,
+    /** How the lines are to be read, by Gemini ([ROptions.tone] "auto"). */
+    val manner: String = ""
 )
 
 /** A blurred area of the frame (fractions, left-top-right-bottom) from [fromMs] to [toMs]. */
@@ -146,7 +158,10 @@ data class ROptions(
     val byShotOwn: Boolean = false,
     /** Transition into the author's clip and out of it ([EditTrans], "" — a plain cut) and its length. */
     val clipTrans: String = "dissolve",
-    val clipTransMs: Long = 500
+    val clipTransMs: Long = 500,
+    /** Manner of the reading: "" — none, "auto" — Gemini picks it with the lines, or an id of [VoiceTone]; and the author's own words on it. */
+    val tone: String = "",
+    val wish: String = ""
 ) {
     /** Lines go by shots in this variant. */
     val shots: Boolean get() = byShot && (mode == Remake.BY_VIDEO || byShotOwn)
@@ -166,7 +181,9 @@ data class RItem(
     val w: Int = 0, val h: Int = 0, val bytes: Long = 0, val tookMs: Long = 0,
     val areas: List<RArea> = emptyList(),
     /** The batch the video was made in ("" — made alone). */
-    val batch: String = ""
+    val batch: String = "",
+    /** The voice model that answered, and whether the wishes for the voice were left out (it would read them aloud). */
+    val voiceUsed: String = "", val wishOff: Boolean = false
 ) {
     val done: Boolean get() = state == "done"
     val name: String get() = plan?.title?.ifBlank { null } ?: srcTitle.ifBlank { url }
@@ -440,7 +457,7 @@ object Remake {
     /** The plan of answer [o] with ready [lines]. */
     private fun head(o: JSONObject, durMs: Long, lines: List<RLine>): RPlan =
         RPlan(o.optString("title").trim(), o.optString("lang").trim().lowercase().substringBefore('-'), o.optString("summary").trim(),
-            o.optBoolean("speech_in_source"), o.optString("source_sound").trim(), scenes(o, durMs), lines)
+            o.optBoolean("speech_in_source"), o.optString("source_sound").trim(), scenes(o, durMs), lines, o.optString("manner").trim())
 
     /** The shots up to the end of the video: a list that stops early (a light model does so) gets its last shot stretched. */
     fun shotsToEnd(shots: List<RScene>, durMs: Long): List<RScene> =
@@ -496,6 +513,30 @@ object Remake {
         "\n\nЯЗЫК: title и text всех реплик целиком на языке: ${langRu(lang).lowercase()}. Запрос может быть на другом языке — это задание, а не готовые фразы: " +
             "примеры и слова из него переводи. Слов и оборотов другого языка в text быть не должно, кроме имён и марок; единицы и сокращения («л.с.», «км/ч») — словами этого языка." +
             (if (lang in SPELL) " Числа в text пиши словами." else "")
+
+    // ---------- the manner of the voice ----------
+
+    const val TONE_AUTO = "auto"
+
+    /** One short sentence before the text: longer notes are read aloud even by the models that understand them. "" — no wishes. */
+    fun voiceStyle(opt: ROptions, manner: String, lang: String): String {
+        val tone = when (opt.tone) { "" -> ""; TONE_AUTO -> manner; else -> VoiceTone.of(opt.tone).sayRu }
+        val said = listOf(tone.take(120), opt.wish.take(300)).map { it.replace(Regex("\\s+"), " ").trim().trim('.', ':', ';', ',') }.filter { it.isNotEmpty() }
+        if (said.isEmpty()) return ""
+        val l = langRu(lang).lowercase()
+        return "Прочитай " + (if (l.endsWith("ий")) "по-" + l.dropLast(1) + ", " else "") + said.joinToString(", ") + ":\n"
+    }
+
+    /** Speech much longer than its text: the wishes were probably read aloud too. */
+    fun wishHeard(ms: Long, text: String): Boolean = ms > speechMs(text) * 3 + 3000
+
+    const val MANNER_RULE = "\n\nПОДАЧА: в поле manner напиши, как диктору прочитать этот текст: 3–8 слов по-русски, наречия и настроение («бодро, с интригой в начале»), без цифр и двоеточий."
+
+    fun withManner(schema: JSONObject): JSONObject = schema.apply {
+        getJSONObject("properties").put("manner", JSONObject().put("type", "STRING"))
+        getJSONArray("required").put("manner")
+        optJSONArray("propertyOrdering")?.put("manner")
+    }
 
     // ---------- the author's ending ----------
 
@@ -899,7 +940,7 @@ object Remake {
 
     // ---------- history ----------
 
-    private fun planJson(p: RPlan) = JSONObject().put("title", p.title).put("lang", p.lang).put("summary", p.summary).put("speech", p.speech).put("sound", p.sound)
+    private fun planJson(p: RPlan) = JSONObject().put("title", p.title).put("manner", p.manner).put("lang", p.lang).put("summary", p.summary).put("speech", p.speech).put("sound", p.sound)
         .put("scenes", JSONArray().apply { p.scenes.forEach { put(JSONObject().put("from", it.fromMs).put("to", it.toMs).put("what", it.what).put("text", it.onScreen)) } })
         .put("lines", JSONArray().apply {
             p.lines.forEach { put(JSONObject().put("from", it.fromMs).put("to", it.toMs).put("text", it.text).put("tr", it.tr).put("at", it.atMs).put("len", it.lenMs).put("detail", it.detail)) }
@@ -909,13 +950,13 @@ object Remake {
 
     private fun planFrom(o: JSONObject) = RPlan(o.optString("title"), o.optString("lang"), o.optString("summary"), o.optBoolean("speech"), o.optString("sound"),
         objects(o.optJSONArray("scenes")).map { RScene(it.optLong("from"), it.optLong("to"), it.optString("what"), it.optString("text")) },
-        objects(o.optJSONArray("lines")).map { RLine(it.optLong("from"), it.optLong("to"), it.optString("text"), it.optString("tr"), it.optLong("at", -1), it.optLong("len"), it.optString("detail")) })
+        objects(o.optJSONArray("lines")).map { RLine(it.optLong("from"), it.optLong("to"), it.optString("text"), it.optString("tr"), it.optLong("at", -1), it.optLong("len"), it.optString("detail")) }, o.optString("manner"))
 
     fun itemJson(i: RItem): JSONObject = JSONObject().put("id", i.id).put("url", i.url).put("at", i.at).put("prompt", i.prompt)
         .put("lang", i.opt.lang).put("quality", i.opt.quality).put("voice", i.opt.voice).put("voiceName", i.opt.voiceName).put("voiceModel", i.opt.voiceModel)
         .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit).put("proofSec", i.opt.proofSec)
         .put("byShot", i.opt.byShot).put("shift", i.opt.shiftMs).put("tail", i.opt.tail).put("maxTempo", i.opt.maxTempo).put("byShotOwn", i.opt.byShotOwn)
-        .put("clipTrans", i.opt.clipTrans).put("clipTransMs", i.opt.clipTransMs)
+        .put("clipTrans", i.opt.clipTrans).put("clipTransMs", i.opt.clipTransMs).put("tone", i.opt.tone).put("wish", i.opt.wish).put("voiceUsed", i.voiceUsed).put("wishOff", i.wishOff)
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
         .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs).put("batch", i.batch)
@@ -925,14 +966,14 @@ object Remake {
         .apply { i.plan?.let { put("plan", planJson(it)) } }
 
     fun itemFrom(o: JSONObject): RItem? {
-        val id = o.optString("id").takeIf { it.isNotEmpty() && it.all { c -> c.isLetterOrDigit() } } ?: return null
+        val id = o.optString("id").takeIf { it.isNotEmpty() && it.all { c -> c.isLetterOrDigit() || c == '_' } } ?: return null
         val d = ROptions()
         return RItem(id, o.optString("url"), o.optLong("at"), o.optString("prompt"),
             ROptions(o.optString("lang"), o.optInt("quality", d.quality), o.optBoolean("voice", true), o.optString("voiceName", d.voiceName), o.optString("voiceModel", d.voiceModel),
                 o.optInt("original", d.original).coerceIn(0, 100), o.optString("subs"), o.optString("style", d.style), o.optDouble("subY", d.subY.toDouble()).toFloat(), o.optString("model", MODEL),
                 o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true), o.optString("mode", BY_VIDEO), o.optBoolean("fit"), o.optInt("proofSec", PROOF_SEC),
                 o.optBoolean("byShot", false), o.optLong("shift"), o.optString("tail"), o.optDouble("maxTempo", 2.0), o.optBoolean("byShotOwn", false),
-                o.optString("clipTrans", ""), o.optLong("clipTransMs", 500)),
+                o.optString("clipTrans", ""), o.optLong("clipTransMs", 500), o.optString("tone"), o.optString("wish")),
             o.optString("state", "error"), o.optString("error"), o.optString("srcTitle"), o.optString("channel"), o.optLong("dur"),
             o.optString("sent"), o.optString("usedModel"), o.optInt("inTok"), o.optInt("outTok"), o.optJSONObject("plan")?.let { planFrom(it) },
             o.optString("project"), o.optString("file"), o.optString("saved"), o.optInt("w"), o.optInt("h"), o.optLong("bytes"), o.optLong("took"),
@@ -940,7 +981,7 @@ object Remake {
                 val b = a.optJSONArray("box")?.takeIf { it.length() == 4 } ?: return@mapNotNull null
                 fun f(k: Int) = b.optDouble(k, 0.0).toFloat()
                 RArea(f(0), f(1), f(2), f(3), a.optLong("from"), a.optLong("to"), a.optDouble("k", 0.7).toFloat())
-            }, o.optString("batch"))
+            }, o.optString("batch"), o.optString("voiceUsed"), o.optBoolean("wishOff"))
     }
 
     fun toJson(list: List<RItem>): String = JSONObject().put("protocol", PROTOCOL).put("items", JSONArray().apply { list.forEach { put(itemJson(it)) } }).toString()
@@ -976,7 +1017,8 @@ object Remake {
         line(t("Длина", "Length"), StudioEdit.clock(i.durMs))
         line(t("Язык", "Language"), i.plan?.lang.orEmpty())
         line(t("Модель", "Model"), i.usedModel.ifBlank { i.opt.model } + if (i.inTok > 0) " · ${i.inTok} → ${i.outTok} ток." else "")
-        line(t("Озвучка", "Voice"), if (i.opt.voice) i.opt.voiceName else t("нет", "none"))
+        line(t("Озвучка", "Voice"), if (i.opt.voice) i.opt.voiceName + (if (i.voiceUsed.isBlank()) "" else " · " + GeminiVoice.shortName(i.voiceUsed)) else t("нет", "none"))
+        line(t("Манера голоса", "Manner of the voice"), voiceStyle(i.opt, i.plan?.manner.orEmpty(), "").trim() + if (i.wishOff) t(" (не применена)", " (not applied)") else "")
         line(t("Звук оригинала", "Original sound"), "${i.opt.original}%")
         line(t("Мой ролик", "My clip"), clipName(i.opt.clip) + if (i.opt.clip == "at") " " + StudioEdit.clock(i.opt.clipAtMs) else "")
         if (i.w > 0) line(t("Файл", "File"), "${i.w}×${i.h} · " + "%.1f".format(i.bytes / 1_048_576.0) + t(" МБ", " MB") + if (i.saved.isNotBlank()) " · ${i.saved}" else "")

@@ -424,6 +424,19 @@ class RemakeActivity : LumenBase() {
         fill()
     }
 
+    private fun transLabel(id: String) = "⇆ " + EditColor.transName(id)
+
+    /** The 50 transitions by groups; a tap picks one. */
+    private fun transSheet(current: String, onPick: (String) -> Unit) = bottomSheet(t("⇆ Переход", "⇆ Transition")) { dismiss ->
+        muted(t("Так ролик переходит в вашу концовку (и обратно, если она вставлена в середину или в начало).",
+            "How the video goes into your clip (and back, when it is put at the start or in the middle)."))
+        add(choiceChips(ctx, listOf("" to t("Без перехода (склейка)", "None (a cut)")), current) { onPick(it); dismiss() }, 8)
+        for (g in EditTrans.GROUPS) {
+            add(text(ctx, if (ru) g.ru else g.en, 14f, bold = true), 12)
+            add(choiceChips(ctx, EditTrans.inGroup(g.id).map { it.id to if (ru) it.ru else it.en }, current) { onPick(it); dismiss() }, 4)
+        }
+    }
+
     private fun tempoChoices() = Remake.TEMPOS.map { k ->
         k.toString() to when (k) {
             1.0 -> t("Не ускорять никогда (обычная скорость)", "Never (normal speed)")
@@ -477,17 +490,33 @@ class RemakeActivity : LumenBase() {
         spinner(t("Модель голоса", "Voice model"), GeminiVoice.MODELS.map { it.first to if (ru) it.second else it.third }, opt.voiceModel) { opt = opt.copy(voiceModel = it); RemakePrefs.opt = opt }
         h2(t("🎞 Мой ролик: концовка или заставка", "🎞 My clip: outro or intro"))
         if (RemakePrefs.hasClip) {
-            p(RemakePrefs.clipName.ifBlank { t("Видео", "Video") } + " · " + StudioEdit.clock(RemakePrefs.clipMs), 14f)
+            p((if (RemakePrefs.clipIsImage) "🖼 " else "🎬 ") + RemakePrefs.clipName.ifBlank { if (RemakePrefs.clipIsImage) t("Картинка", "Picture") else t("Видео", "Video") } +
+                " · " + StudioEdit.clock(RemakePrefs.clipMs), 14f)
             spinner(t("Куда вклеивать", "Where to glue it in"), places() + ("" to t("Не вставлять", "Do not insert")), opt.clip) { opt = opt.copy(clip = it); RemakePrefs.opt = opt }
             muted(t("Время для «В момент…» задаётся на экране создания.", "The time for \"At a moment…\" is set on the main screen."))
+            if (RemakePrefs.clipIsImage) spinner(t("Сколько показывать картинку", "How long the picture is shown"),
+                RemakePrefs.IMAGE_SECS.map { it.toString() to t("$it с", "$it s") }, RemakePrefs.imageSec.toString()) { v ->
+                val sec = v.toIntOrNull() ?: return@spinner
+                if (sec == RemakePrefs.imageSec) return@spinner
+                toast(t("Пересобираю картинку…", "Making the picture again…"))
+                Lumen.async({ RemakePrefs.makeImage(sec) }, { err(it) }) { toast(t("Готово: ", "Done: ") + t("$sec с", "$sec s")) }
+            }
+            val trBtn = btn(ctx, transLabel(opt.clipTrans), style = BtnStyle.OUTLINED) {}
+            add(text(ctx, t("Переход к ролику и обратно", "Transition into the clip and back"), 14f, bold = true), 12)
+            add(trBtn, 4)
+            trBtn.setOnClickListener { transSheet(opt.clipTrans) { id -> opt = opt.copy(clipTrans = id); RemakePrefs.opt = opt; trBtn.text = transLabel(id) } }
+            spinner(t("Длительность перехода", "Length of the transition"), EditColor.TRANS_MS.map { it.toString() to StudioEdit.secs(it) + t(" с", " s") },
+                (EditColor.TRANS_MS.firstOrNull { it == opt.clipTransMs } ?: EditColor.DEFAULT_TRANS_MS).toString()) {
+                opt = opt.copy(clipTransMs = it.toLongOrNull() ?: EditColor.DEFAULT_TRANS_MS); RemakePrefs.opt = opt
+            }
             row(
                 btn(ctx, t("Заменить…", "Replace…"), style = BtnStyle.TONAL) { pickClip(dismiss) },
                 btn(ctx, t("🗑 Убрать", "🗑 Remove"), style = BtnStyle.TEXT) { RemakePrefs.removeClip(); opt = RemakePrefs.opt; dismiss() }
             )
         } else {
-            muted(t("Выберите своё видео — оно будет само вклеиваться в каждый ролик в конце монтажа. Не выбрано — ролик собирается без склейки.",
-                "Pick your own video — it will be glued into every video at the end of the editing. Nothing picked — no gluing."))
-            button(t("＋ Выбрать видео…", "＋ Pick a video…"), style = BtnStyle.TONAL) { pickClip(dismiss) }
+            muted(t("Выберите своё видео или картинку (логотип, QR-код, заставку) — оно будет само вклеиваться в каждый ролик с выбранным переходом. Не выбрано — ролик собирается без склейки.",
+                "Pick your own video or picture (a logo, a QR code, a title card) — it is glued into every video with the chosen transition. Nothing picked — no gluing."))
+            button(t("＋ Выбрать видео или картинку…", "＋ Pick a video or picture…"), style = BtnStyle.TONAL) { pickClip(dismiss) }
         }
         h2(t("📦 Пачка", "📦 Batch"))
         spinner(t("Кто ищет видео для пачки", "Who finds videos for a batch"), listOf("" to t("Та же модель, что пишет текст", "The model that writes the text")) + modelChoices().filter { it.first != opt.model } +
@@ -519,7 +548,8 @@ class RemakeActivity : LumenBase() {
         clipDone = done
         try {
             @Suppress("DEPRECATION")
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*"), REQ_CLIP)
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/*", "image/*")), REQ_CLIP)
         } catch (e: Exception) {
             err(e)
         }
@@ -533,7 +563,7 @@ class RemakeActivity : LumenBase() {
         if (requestCode != REQ_CLIP || resultCode != RESULT_OK || uri == null) return
         val done = clipDone
         clipDone = null
-        toast(t("Копирую видео…", "Copying the video…"))
+        toast(t("Копирую…", "Copying…"))
         Lumen.async({
             val name = runCatching {
                 contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0) else null }

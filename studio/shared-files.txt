@@ -21,6 +21,7 @@ EditSoundPreview.kt
 EditSuggest.kt
 EditTheme.kt
 EditTrack.kt
+EditTrans.kt
 EditTracker.kt
 EditVoiceBase.kt
 FreeAi.kt

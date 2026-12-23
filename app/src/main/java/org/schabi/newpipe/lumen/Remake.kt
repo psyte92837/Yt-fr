@@ -143,7 +143,10 @@ data class ROptions(
     /** Fastest a line may be read to fit before the next one: 1.0 — never faster, 2.0 — up to twice as fast. */
     val maxTempo: Double = Remake.TEMPO,
     /** Lines on their shots in the "own content" variants as well (their text is not about the video). */
-    val byShotOwn: Boolean = false
+    val byShotOwn: Boolean = false,
+    /** Transition into the author's clip and out of it ([EditTrans], "" — a plain cut) and its length. */
+    val clipTrans: String = "dissolve",
+    val clipTransMs: Long = 500
 ) {
     /** Lines go by shots in this variant. */
     val shots: Boolean get() = byShot && (mode == Remake.BY_VIDEO || byShotOwn)
@@ -803,7 +806,8 @@ object Remake {
             val at = EditTrack.starts(clips)[i]
             val len = clips[i].outMs
             blocks = blocks.map { b -> if (b.startMs >= at + len) b.copy(startMs = b.startMs - len) else if (b.startMs >= at) b.copy(startMs = at) else b }
-            clips = clips.filterIndexed { k, _ -> k != i }
+            // the transition out of the clip goes with it
+            clips = clips.filterIndexed { k, _ -> k != i }.mapIndexed { k, c -> if (k == i && c.trans.isNotEmpty()) c.copy(trans = "", transMs = EditColor.DEFAULT_TRANS_MS) else c }
             // the two halves of the piece cut for the clip are one again
             val a = clips.getOrNull(i - 1)
             val b = clips.getOrNull(i)
@@ -814,13 +818,17 @@ object Remake {
     }
 
     /** Project with the clip of [lenMs] ms ([CLIP_FILE] in its folder) glued in at [place]; the rest after it moves on. */
-    fun withClip(p0: EProject, lines: List<RLine>, lenMs: Long, place: String, atMs: Long): EProject {
+    fun withClip(p0: EProject, lines: List<RLine>, lenMs: Long, place: String, atMs: Long, trans: String = "", transMs: Long = 500): EProject {
         val p = withoutClip(p0)
         if (place !in CLIP_PLACES || lenMs < EditTrack.MIN_MS) return p
         val old = EditTrack.of(p)
         val total = EditTrack.total(old)
         val want = when (place) { "start" -> 0L; "at" -> seam(lines, atMs, total); else -> total }
-        val (clips, i) = EditTrack.insert(old, want, VClip("c0", 0, lenMs, src = CLIP_FILE), place == "end")
+        val (inserted, i) = EditTrack.insert(old, want, VClip("c0", 0, lenMs, src = CLIP_FILE), place == "end")
+        // the transition into the clip and out of it back into the video; at the very start the clip comes in plainly
+        val tr = trans.takeIf { EditTrans.known(it) } ?: ""
+        val len = transMs.coerceIn(200, max(200L, lenMs / 2))
+        val clips = if (tr.isEmpty()) inserted else inserted.mapIndexed { j, c -> if ((j == i && i > 0) || j == i + 1) c.copy(trans = tr, transMs = len) else c }
         val at = EditTrack.starts(clips)[i]
         val blocks = ArrayList<EBlock>()
         for (b in p.blocks) when {
@@ -863,7 +871,7 @@ object Remake {
         if (words.isNotEmpty()) blocks = EditCaptions.withSubs(blocks, words, st?.words ?: 3, st?.look ?: "shadow", opt.subY.coerceIn(0.1f, 0.92f),
             st?.anim ?: "fade", fw, fh, total, st?.motion.orEmpty(), fontFor(words.joinToString(" ") { it.text }, opt.style))
         val out = p.copy(blocks = blocks, clips = clips)
-        return if (clipMs > 0) withClip(out, lines, clipMs, opt.clip, opt.clipAtMs) else out
+        return if (clipMs > 0) withClip(out, lines, clipMs, opt.clip, opt.clipAtMs, opt.clipTrans, opt.clipTransMs) else out
     }
 
     // ---------- history ----------
@@ -884,6 +892,7 @@ object Remake {
         .put("lang", i.opt.lang).put("quality", i.opt.quality).put("voice", i.opt.voice).put("voiceName", i.opt.voiceName).put("voiceModel", i.opt.voiceModel)
         .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit).put("proofSec", i.opt.proofSec)
         .put("byShot", i.opt.byShot).put("shift", i.opt.shiftMs).put("tail", i.opt.tail).put("maxTempo", i.opt.maxTempo).put("byShotOwn", i.opt.byShotOwn)
+        .put("clipTrans", i.opt.clipTrans).put("clipTransMs", i.opt.clipTransMs)
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
         .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs).put("batch", i.batch)
@@ -899,7 +908,8 @@ object Remake {
             ROptions(o.optString("lang"), o.optInt("quality", d.quality), o.optBoolean("voice", true), o.optString("voiceName", d.voiceName), o.optString("voiceModel", d.voiceModel),
                 o.optInt("original", d.original).coerceIn(0, 100), o.optString("subs"), o.optString("style", d.style), o.optDouble("subY", d.subY.toDouble()).toFloat(), o.optString("model", MODEL),
                 o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true), o.optString("mode", BY_VIDEO), o.optBoolean("fit"), o.optInt("proofSec", PROOF_SEC),
-                o.optBoolean("byShot", false), o.optLong("shift"), o.optString("tail"), o.optDouble("maxTempo", 2.0), o.optBoolean("byShotOwn", false)),
+                o.optBoolean("byShot", false), o.optLong("shift"), o.optString("tail"), o.optDouble("maxTempo", 2.0), o.optBoolean("byShotOwn", false),
+                o.optString("clipTrans", ""), o.optLong("clipTransMs", 500)),
             o.optString("state", "error"), o.optString("error"), o.optString("srcTitle"), o.optString("channel"), o.optLong("dur"),
             o.optString("sent"), o.optString("usedModel"), o.optInt("inTok"), o.optInt("outTok"), o.optJSONObject("plan")?.let { planFrom(it) },
             o.optString("project"), o.optString("file"), o.optString("saved"), o.optInt("w"), o.optInt("h"), o.optLong("bytes"), o.optLong("took"),

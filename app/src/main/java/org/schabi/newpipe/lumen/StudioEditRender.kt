@@ -778,7 +778,8 @@ object StudioEditRender {
             var tinted = IntArray(vw * vh)
             val mixed = IntArray(w * h)
             // dissolves: the last picture of the piece before (and which piece it was)
-            val dissolves = clips.any { it.trans == "dissolve" }
+            val dissolves = clips.any { EditTrans.mixes(it.trans) }
+            val transTmp = IntArray(if (dissolves) w * h else 0)
             val still = IntArray(if (dissolves) w * h else 0)
             var stillOf = -1
             val tail = IntArray(if (dissolves) w * h else 0)
@@ -944,7 +945,8 @@ object StudioEditRender {
                         System.arraycopy(tail, 0, still, 0, tail.size)
                         stillOf = k0
                     }
-                    if (k0 == stillOf) EditColor.mixInto(mixed, still, a)
+                    // the transition into the next piece: the old picture over the new one, its own way
+                    if (k0 == stillOf) EditTrans.apply(clips[k0 + 1].trans, mixed, still, 1f - a, w, h, transTmp)
                 }
                 if (EditColor.dissolvesAfter(clips, pos.index)) {
                     System.arraycopy(mixed, 0, tail, 0, mixed.size)
@@ -983,6 +985,62 @@ object StudioEditRender {
             painter.close()
             src?.let { s -> runCatching { s.close() } }
             audio.close()
+            runCatching { enc.stop() }
+            enc.release()
+            if (sink.started) runCatching { muxer.stop() }
+            runCatching { muxer.release() }
+            if (!ok) out.delete()
+        }
+    }
+
+    /**
+     * A still picture [img] as a silent MP4 [out] of [ms] (long side at most [maxSide]): an outro or intro made of an
+     * image. Worker thread.
+     */
+    fun still(img: Bitmap, ms: Long, out: File, maxSide: Int = 1080, fps: Int = 15) {
+        val (w, h) = StudioEdit.outSize(img.width, img.height, maxSide)
+        val n = max(1, (ms * fps / 1000).toInt())
+        out.parentFile?.mkdirs()
+        val enc = MediaCodec.createEncoderByType(MIME)
+        enc.configure(videoFormat(w, h, fps, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        enc.start()
+        val muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        val sink = VideoSink(enc, muxer, NoAudio)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(bmp).drawBitmap(img, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+        val pix = IntArray(w * h)
+        bmp.getPixels(pix, 0, w, 0, 0, w, h)
+        bmp.recycle()
+        val y = ByteArray(w * h)
+        val u = ByteArray(w * h / 4)
+        val v = ByteArray(w * h / 4)
+        Studio.argbToYuv420(pix, w, h, y, u, v)
+        val size = w * h * 3 / 2
+        var ok = false
+        try {
+            for (i in 0 until n) {
+                var idx: Int
+                while (true) {
+                    idx = enc.dequeueInputBuffer(TIMEOUT)
+                    if (idx >= 0) break
+                    sink.drain(false)
+                }
+                val image = enc.getInputImage(idx)
+                if (image != null) StudioVideo.writeImage(image, w, h, y, u, v) else StudioVideo.writeNv12(enc.getInputBuffer(idx)!!, w, h, y, u, v)
+                enc.queueInputBuffer(idx, 0, size, Studio.frameTimeUs(i, fps), 0)
+                sink.drain(false)
+            }
+            while (true) {
+                val idx = enc.dequeueInputBuffer(TIMEOUT)
+                if (idx >= 0) {
+                    enc.queueInputBuffer(idx, 0, 0, Studio.frameTimeUs(n, fps), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    break
+                }
+                sink.drain(false)
+            }
+            sink.drain(true)
+            ok = true
+        } finally {
             runCatching { enc.stop() }
             enc.release()
             if (sink.started) runCatching { muxer.stop() }

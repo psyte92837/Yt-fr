@@ -1387,7 +1387,7 @@ class StudioEditorActivity : LumenBase() {
         val prev = list[curClip]
         val n = list[i]
         // a dissolve: the last picture of this piece is kept on top and fades out over the next one
-        if (n.trans == "dissolve") runCatching {
+        if (EditTrans.mixes(n.trans)) runCatching {
             val tv = texture ?: return@runCatching
             stillView?.setImageBitmap(tv.getBitmap(max(1, tv.width / 2), max(1, tv.height / 2)))
             stillOf = curClip
@@ -3493,6 +3493,7 @@ class StudioEditorActivity : LumenBase() {
                 "The seam between pieces $k and ${k + 1} (${StudioEdit.clock(st)}). A tap on the white square at a seam of the timeline opens this too."))
             label(this, t("Вид", "Kind"))
             add(choiceChips(ctx, EditColor.TRANSITIONS.map { it to EditColor.transName(it) }, c.trans) { v -> clipSet(k) { it.copy(trans = v) } })
+            muted(t("В просмотре сложные переходы показаны растворением; точный вид — в готовом ролике.", "The preview shows complex transitions as a dissolve; the exact look is in the exported video."))
             label(this, t("Длительность", "Length"))
             add(choiceChips(ctx, EditColor.TRANS_MS.map { it to StudioEdit.secs(it) + t(" с", " s") }, c.transMs.takeIf { it in EditColor.TRANS_MS } ?: EditColor.DEFAULT_TRANS_MS) { v ->
                 clipSet(k) { it.copy(transMs = v) }

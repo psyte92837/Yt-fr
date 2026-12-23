@@ -82,4 +82,20 @@ class RemakeBatchTest {
         assertFalse(Remake.loadAgain("Видео длиннее 10 минут"))
         assertFalse(Remake.loadAgain(null))
     }
+
+    @Test
+    fun againWithTheSameVideoTakesTheOriginalDownloadedBefore() {
+        val dir = java.nio.file.Files.createTempDirectory("reuse").toFile()
+        val base = java.io.File(dir, "base.mp4").apply { writeBytes(ByteArray(10)) }
+        fun item(id: String, url: String, q: Int) = RItem(id, url, 0, "p", ROptions(quality = q))
+        val old = item("r1", "https://youtube.com/shorts/litqvIpX0S0?si=x", 480)
+        val other = item("r2", "https://youtube.com/shorts/i9bwnBcAZLA", 480)
+        val files = mapOf("r1" to base)
+        val again = item("r3", "https://www.youtube.com/watch?v=litqvIpX0S0", 480)
+        assertEquals("r1", RemakeFind.reuse(listOf(other, old, again), again) { files[it.id] }?.first?.id)
+        // another quality is downloaded anew, and so is a video whose file is gone
+        assertNull(RemakeFind.reuse(listOf(old), again.copy(opt = again.opt.copy(quality = 720))) { files[it.id] })
+        assertNull(RemakeFind.reuse(listOf(old), again) { null })
+        dir.deleteRecursively()
+    }
 }

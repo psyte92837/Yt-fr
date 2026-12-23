@@ -201,6 +201,14 @@ object RemakeJob {
         val seen = java.util.concurrent.atomic.AtomicBoolean(false)
         fun ready() = i.project.isNotEmpty() && StudioEditStore.load(StudioEditStore.dir(ctx, i.project)) != null
 
+        // "Again with this video": the original downloaded before is taken from the earlier video, not from YouTube
+        val src0 = source(id)
+        if (!ready() && src0.length() <= 0) RemakeFind.reuse(list(), i)?.let { (from, file) ->
+            say(t("Беру видео, скачанное раньше…", "Taking the video downloaded before…"))
+            file.copyTo(src0, overwrite = true)
+            RemakeLog.i(id, "original from ${from.id}: ${src0.length()} B, no download")
+            if (i.durMs <= 0 && from.durMs > 0) i = save { it.copy(srcTitle = from.srcTitle, channel = from.channel, durMs = from.durMs) }
+        }
         if (i.durMs <= 0) {
             say(t("Смотрю, что за видео…", "Reading the video page…"))
             val info = RemakeLog.step(id, "video page") { StreamInfo.getInfo(ServiceList.YouTube, i.url) }

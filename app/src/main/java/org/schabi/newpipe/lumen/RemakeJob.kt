@@ -38,7 +38,8 @@ object RemakePrefs {
                 p.getFloat("remake_sub_y", d.subY), p.getString("remake_model", d.model)?.ifBlank { null } ?: d.model,
                 if (hasClip) p.getString("remake_clip", "end") ?: "end" else "", p.getLong("remake_clip_at", 0),
                 p.getBoolean("remake_proofread", true), p.getString("remake_mode", Remake.BY_VIDEO) ?: Remake.BY_VIDEO, p.getBoolean("remake_fit", false),
-                p.getInt("remake_proof_sec", Remake.PROOF_SEC), p.getBoolean("remake_by_shot", true), 0L, p.getString("remake_tail", "") ?: ""
+                p.getInt("remake_proof_sec", Remake.PROOF_SEC), p.getBoolean("remake_by_shot", true), 0L, p.getString("remake_tail", "") ?: "",
+                p.getFloat("remake_max_tempo", Remake.TEMPO.toFloat()).toDouble(), p.getBoolean("remake_by_shot_own", false)
             )
         }
         set(v) {
@@ -46,6 +47,7 @@ object RemakePrefs {
                 .putString("remake_voice_model", v.voiceModel).putInt("remake_original", v.original).putString("remake_subs", v.subs).putString("remake_style", v.style)
                 .putFloat("remake_sub_y", v.subY).putString("remake_model", v.model).putBoolean("remake_proofread", v.proof).putString("remake_mode", v.mode).putBoolean("remake_fit", v.fit).putInt("remake_proof_sec", v.proofSec)
                 .putBoolean("remake_by_shot", v.byShot).putString("remake_tail", v.tail)
+                .putFloat("remake_max_tempo", v.maxTempo.toFloat()).putBoolean("remake_by_shot_own", v.byShotOwn)
                 .apply { if (hasClip) putString("remake_clip", v.clip).putLong("remake_clip_at", v.clipAtMs) }.apply()
         }
 
@@ -169,7 +171,11 @@ object RemakeJob {
     /** New look, sound level, blurred areas or place of the author's clip for a video already voiced: no request to the AI. */
     fun rebuild(ctx: Context, id: String, opt: ROptions, areas: List<RArea>, onEnd: (RItem?, Throwable?) -> Unit = { _, _ -> }) {
         val i = get(id) ?: return
-        put(i.copy(opt = opt, areas = areas, state = "video", error = ""))
+        val pl = i.plan
+        // another reading speed: the voice is laid out again from the kept pieces, no request to Gemini
+        val again = pl != null && opt.voice && opt.maxTempo != i.opt.maxTempo && i.project.isNotEmpty() &&
+            File(StudioEditStore.dir(ctx, i.project), VOICE_SRC).exists()
+        put(i.copy(opt = opt, areas = areas, state = "video", error = "", plan = if (again) Remake.unvoiced(pl) else pl))
         go(ctx, id, onEnd)
     }
 
@@ -179,7 +185,7 @@ object RemakeJob {
         val pl = i.plan ?: return go(ctx, id, onEnd)
         val lines = pl.lines.mapIndexedNotNull { n, l -> texts.getOrElse(n) { l.text }.trim().takeIf { it.isNotEmpty() }?.let { l.copy(text = it) } }
         if (lines.isEmpty()) return
-        if (i.project.isNotEmpty()) StudioEditStore.dir(ctx, i.project).listFiles()?.filter { it.name.startsWith("voice_raw_") }?.forEach { it.delete() }
+        if (i.project.isNotEmpty()) StudioEditStore.dir(ctx, i.project).listFiles()?.filter { it.name.startsWith("voice_raw_") || it.name.startsWith("voice_src") }?.forEach { it.delete() }
         put(i.copy(opt = opt, plan = Remake.unvoiced(pl.copy(lines = lines)), state = "plan", error = ""))
         go(ctx, id, onEnd)
     }
@@ -371,16 +377,16 @@ object RemakeJob {
         else t("Gemini смотрит видео и пишет реплики…", "Gemini is watching the video and writing the lines…"))
         val text = if (own) Remake.placePrompt(Prompts.get(Remake.promptKey(i.opt.mode)), phrases, i.srcTitle, i.durMs, i.opt.lang, shorten, ui)
         else Remake.prompt(Prompts.get(Remake.promptKey(i.opt.mode)), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui) +
-            (if (i.opt.byShot) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)
+            (if (i.opt.shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)
         save { it.copy(sent = text) }
         val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
         val none = t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
         val (r, plan) = ask(i.id, "lines", Remake.models(i.opt.model, false)) { m ->
             val a = Llm.complete(Provider.GEMINI, m, Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
                 media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), neighbours = false,
-                schema = if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (i.opt.byShot) Remake.SHOT_SCHEMA else Remake.SCHEMA)
+                schema = if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (i.opt.shots) Remake.SHOT_SCHEMA else Remake.SCHEMA)
             // an answer without lines is as good as none: the next model is asked
-            val got = if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs, i.opt.byShot)
+            val got = if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs, i.opt.shots)
             if (got == null) RemakeLog.w(i.id, "no lines in the answer of $m (${a.text.length} chars): ${a.text.take(1500)}")
             a to (got ?: throw LlmException(none, code = 500))
         }
@@ -438,7 +444,13 @@ object RemakeJob {
         val chunks = Remake.chunks(lines, i.opt.voiceName)
         val pieces = arrayOfNulls<Remake.Piece>(lines.size)
         var rate = 24_000
-        chunks.forEachIndexed { k, c ->
+        // the lines voiced before, unstretched: only laid out again (another reading speed)
+        val kept = keptVoice(pdir, texts)
+        if (kept != null) {
+            rate = kept.first
+            kept.second.forEachIndexed { n, p -> pieces[n] = p }
+            RemakeLog.i(i.id, "voice laid out again from the kept pieces · max tempo ${i.opt.maxTempo}")
+        } else chunks.forEachIndexed { k, c ->
             say(t("Озвучиваю ", "Voicing ") + "${k + 1}/${chunks.size}…")
             // a chunk voiced before an error is not asked for again
             val f = File(pdir, "voice_raw_$k.wav")
@@ -452,8 +464,9 @@ object RemakeJob {
         }
         val idx = lines.indices.filter { (pieces[it]?.pcm?.size ?: 0) > 0 }
         if (idx.isEmpty()) error(t("Gemini не вернул речь. Попробуйте другой голос.", "Gemini returned no speech. Try another voice."))
+        if (kept == null) keepVoice(pdir, texts, pieces, rate)
         val total = i.durMs
-        val slots = Remake.place(idx.map { lines[it] }, idx.map { Studio.durationMs(pieces[it]!!.pcm.size, rate) }, total)
+        val slots = Remake.place(idx.map { lines[it] }, idx.map { Studio.durationMs(pieces[it]!!.pcm.size, rate) }, total, i.opt.maxTempo)
         if (idx.size < lines.size) RemakeLog.w(i.id, "no speech for lines ${lines.indices.filter { it !in idx }.map { it + 1 }}")
         RemakeLog.i(i.id, "placed: " + slots.joinToString(" ") { "${it.startMs}+${it.lenMs}×" + "%.2f".format(Locale.US, it.tempo) })
         var p = Remake.withoutClip(StudioEditStore.load(pdir)!!)
@@ -475,6 +488,36 @@ object RemakeJob {
         pdir.listFiles()?.filter { it.name.startsWith("voice_raw_") }?.forEach { it.delete() }
         return save { it.copy(state = "voice", plan = it.plan!!.copy(lines = done)) }
     }
+
+    /** Index of the unstretched voice pieces: texts, rate and the words of every line. */
+    const val VOICE_SRC = "voice_src.json"
+
+    private fun keepVoice(pdir: File, texts: List<String>, pieces: Array<Remake.Piece?>, rate: Int) = runCatching {
+        val a = org.json.JSONArray()
+        texts.forEachIndexed { n, t ->
+            val p = pieces[n]
+            if (p != null && p.pcm.isNotEmpty()) wav(File(pdir, "voice_src_$n.wav"), p.pcm, rate)
+            a.put(org.json.JSONObject().put("text", t).put("words", if (p == null) "[]" else StudioMix.wordsJson(p.words)).put("has", p != null && p.pcm.isNotEmpty()))
+        }
+        File(pdir, VOICE_SRC).writeText(org.json.JSONObject().put("rate", rate).put("lines", a).toString())
+    }
+
+    /** The kept pieces when they were voiced from exactly [texts]; null — voice again. */
+    private fun keptVoice(pdir: File, texts: List<String>): Pair<Int, List<Remake.Piece?>>? = runCatching {
+        val o = org.json.JSONObject(File(pdir, VOICE_SRC).readText())
+        val a = o.getJSONArray("lines")
+        if (a.length() != texts.size) return null
+        val out = texts.indices.map { n ->
+            val l = a.getJSONObject(n)
+            if (l.optString("text") != texts[n]) return null
+            if (!l.optBoolean("has")) null else {
+                val f = File(pdir, "voice_src_$n.wav")
+                val (pcm, _) = Studio.readWav(f.readBytes()) ?: return null
+                Remake.Piece(pcm, StudioMix.wordsFromJson(l.optString("words")))
+            }
+        }
+        o.getInt("rate") to out
+    }.getOrNull()
 
     private fun wav(f: File, pcm: ShortArray, rate: Int) {
         val b = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)

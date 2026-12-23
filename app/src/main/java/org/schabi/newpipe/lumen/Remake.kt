@@ -139,8 +139,15 @@ data class ROptions(
     /** Voice and subtitles moved by this much against the picture, ms (quick editor, −3…+3 s). */
     val shiftMs: Long = 0,
     /** The author's words said at the very end after Gemini's text (a call to subscribe, to buy…); "" — none. */
-    val tail: String = ""
-)
+    val tail: String = "",
+    /** Fastest a line may be read to fit before the next one: 1.0 — never faster, 2.0 — up to twice as fast. */
+    val maxTempo: Double = Remake.TEMPO,
+    /** Lines on their shots in the "own content" variants as well (their text is not about the video). */
+    val byShotOwn: Boolean = false
+) {
+    /** Lines go by shots in this variant. */
+    val shots: Boolean get() = byShot && (mode == Remake.BY_VIDEO || byShotOwn)
+}
 
 /** A made video in the history, with everything it was made from. */
 data class RItem(
@@ -202,6 +209,11 @@ object Remake {
     /** Silence kept between two voiced lines. */
     const val GAP_MS = 120L
     const val TAIL_MS = 200L
+    /** Fastest reading by default: barely noticeable. */
+    const val TEMPO = 1.1
+    /** Choices of [ROptions.maxTempo]. */
+    val TEMPOS = listOf(1.0, 1.1, 1.25, 2.0)
+
     /** Largest shift of the voice and subtitles against the picture, ms. */
     const val SHIFT_MAX = 3_000L
 
@@ -444,7 +456,8 @@ object Remake {
             val s = shots.getOrNull(k)
             if (s == null) { out += l; continue }
             val start = if (k != lastShot) s.fromMs + SHOT_LEAD_MS else max(free, s.fromMs + SHOT_LEAD_MS)
-            val len = max(1000L, speechMs(l.text))
+            // a voice reads slower than [speechMs] guesses: room for a calm reading
+            val len = max(1000L, speechMs(l.text) * 5 / 4)
             out += l.copy(fromMs = start, toMs = start + len)
             free = start + len + GAP_MS
             lastShot = k
@@ -635,9 +648,11 @@ object Remake {
      * Places voiced lines of [lens] ms: each at its planned start, a little faster when it does not fit before the next
      * one, later when even that is not enough; when the end of the video is passed, the lines are moved back.
      */
-    fun place(lines: List<RLine>, lens: List<Long>, durMs: Long): List<Slot> {
+    fun place(lines: List<RLine>, lens: List<Long>, durMs: Long, maxTempo: Double = 2.0): List<Slot> {
         if (lines.isEmpty()) return emptyList()
-        for (top in listOf(1.25, 1.45, 1.7, 2.0)) {
+        val most = maxTempo.coerceIn(1.0, 2.0)
+        val tops = listOf(1.25, 1.45, 1.7, 2.0).filter { it < most } + most
+        for (top in tops) {
             val out = ArrayList<Slot>()
             var free = 0L
             for (i in lines.indices) {
@@ -654,8 +669,8 @@ object Remake {
                 if (s.startMs + s.lenMs > limit) out[i] = s.copy(startMs = limit - s.lenMs)
                 limit = out[i].startMs - GAP_MS
             }
-            if (out.first().startMs >= 0 || top == 2.0) {
-                // even twice as fast is too long: from the start, one after another
+            if (out.first().startMs >= 0 || top == most) {
+                // even the fastest allowed reading is too long: from the start, one after another (the end may be cut off)
                 if (out.first().startMs < 0) {
                     var t = 0L
                     for (i in out.indices) { out[i] = out[i].copy(startMs = t); t += out[i].lenMs + 40 }
@@ -868,7 +883,7 @@ object Remake {
     fun itemJson(i: RItem): JSONObject = JSONObject().put("id", i.id).put("url", i.url).put("at", i.at).put("prompt", i.prompt)
         .put("lang", i.opt.lang).put("quality", i.opt.quality).put("voice", i.opt.voice).put("voiceName", i.opt.voiceName).put("voiceModel", i.opt.voiceModel)
         .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit).put("proofSec", i.opt.proofSec)
-        .put("byShot", i.opt.byShot).put("shift", i.opt.shiftMs).put("tail", i.opt.tail)
+        .put("byShot", i.opt.byShot).put("shift", i.opt.shiftMs).put("tail", i.opt.tail).put("maxTempo", i.opt.maxTempo).put("byShotOwn", i.opt.byShotOwn)
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
         .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs).put("batch", i.batch)
@@ -884,7 +899,7 @@ object Remake {
             ROptions(o.optString("lang"), o.optInt("quality", d.quality), o.optBoolean("voice", true), o.optString("voiceName", d.voiceName), o.optString("voiceModel", d.voiceModel),
                 o.optInt("original", d.original).coerceIn(0, 100), o.optString("subs"), o.optString("style", d.style), o.optDouble("subY", d.subY.toDouble()).toFloat(), o.optString("model", MODEL),
                 o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true), o.optString("mode", BY_VIDEO), o.optBoolean("fit"), o.optInt("proofSec", PROOF_SEC),
-                o.optBoolean("byShot", false), o.optLong("shift"), o.optString("tail")),
+                o.optBoolean("byShot", false), o.optLong("shift"), o.optString("tail"), o.optDouble("maxTempo", 2.0), o.optBoolean("byShotOwn", false)),
             o.optString("state", "error"), o.optString("error"), o.optString("srcTitle"), o.optString("channel"), o.optLong("dur"),
             o.optString("sent"), o.optString("usedModel"), o.optInt("inTok"), o.optInt("outTok"), o.optJSONObject("plan")?.let { planFrom(it) },
             o.optString("project"), o.optString("file"), o.optString("saved"), o.optInt("w"), o.optInt("h"), o.optLong("bytes"), o.optLong("took"),

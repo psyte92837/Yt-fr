@@ -433,7 +433,7 @@ object RemakeJob {
         else t("Gemini смотрит видео и пишет реплики…", "Gemini is watching the video and writing the lines…"))
         val text = if (own) Remake.placePrompt(Prompts.get(Remake.promptKey(i.opt.mode)), phrases, i.srcTitle, i.durMs, i.opt.lang, shorten, ui)
         else Remake.prompt(Prompts.get(Remake.promptKey(i.opt.mode)), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui) +
-            (if (i.opt.shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)
+            Remake.langRule(i.opt.lang) + (if (i.opt.shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)
         save { it.copy(sent = text) }
         val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
         val none = t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
@@ -497,6 +497,8 @@ object RemakeJob {
     private fun voice(ctx: Context, i: RItem, pdir: File, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
         val lines = i.plan!!.lines
         val texts = lines.map { it.text }
+        val lang = i.opt.lang.ifBlank { i.plan!!.lang }
+        val spoken = texts.map { Remake.spoken(it, lang) }
         val chunks = Remake.chunks(lines, i.opt.voiceName)
         val pieces = arrayOfNulls<Remake.Piece>(lines.size)
         var rate = 24_000
@@ -512,17 +514,19 @@ object RemakeJob {
             val f = File(pdir, "voice_raw_$k.wav")
             val t0 = System.currentTimeMillis()
             val (raw, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }
-                ?: GeminiVoice.audio(Llm.speech(GeminiVoice.text(texts, c), c.voice, i.opt.voiceModel, "", "remake_voice")).also { (d, dr) -> wav(f, d, dr) }
-            RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
+                ?: GeminiVoice.audio(Llm.speech(GeminiVoice.text(spoken, c), c.voice, i.opt.voiceModel, "", "remake_voice")).also { (d, dr) -> wav(f, d, dr) }
+            RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${Llm.speechUsed} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
             if (k == 0) rate = r
             val pcm = if (r == rate) raw else Studio.resample(raw, r, rate)
-            Remake.cut(texts, c, pcm, rate).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
+            Remake.cut(texts, c, pcm, rate, spoken).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
         }
         val idx = lines.indices.filter { (pieces[it]?.pcm?.size ?: 0) > 0 }
         if (idx.isEmpty()) error(t("Gemini не вернул речь. Попробуйте другой голос.", "Gemini returned no speech. Try another voice."))
         if (kept == null) keepVoice(pdir, texts, pieces, rate)
         val total = i.durMs
         val slots = Remake.place(idx.map { lines[it] }, idx.map { Studio.durationMs(pieces[it]!!.pcm.size, rate) }, total, i.opt.maxTempo)
+        lines.forEachIndexed { n, l -> RemakeLog.i(i.id, "line ${n + 1}: ${l.text}" + if (spoken[n] != l.text) " ⇒ said as: ${spoken[n]}" else "") }
+        slots.lastOrNull()?.let { if (it.startMs + it.lenMs > total) RemakeLog.w(i.id, "the voice is ${it.startMs + it.lenMs - total} ms longer than the video: its last picture stands still") }
         if (idx.size < lines.size) RemakeLog.w(i.id, "no speech for lines ${lines.indices.filter { it !in idx }.map { it + 1 }}")
         RemakeLog.i(i.id, "placed: " + slots.joinToString(" ") { "${it.startMs}+${it.lenMs}×" + "%.2f".format(Locale.US, it.tempo) })
         var p = Remake.withoutClip(StudioEditStore.load(pdir)!!)

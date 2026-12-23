@@ -575,7 +575,8 @@ object EditCaptions {
                  motion: String = "", font: String = ""): List<EBlock> {
         val list = blocks.filterNot { isSub(it) }.toMutableList()
         var next = (list.mapNotNull { it.id.removePrefix("b").toIntOrNull() }.maxOrNull() ?: 0) + 1
-        for (c in cues(words, size)) {
+        // never two captions at once: what starts past the end is not pressed onto the last one, and the last one ends with the video
+        for (c in cues(words, size).filter { it.startMs <= totalMs - StudioEdit.MIN_MS }) {
             val text = if (size == 1) c.text.uppercase() else c.text
             val ratio = StudioEdit.textRatio(text)
             val w = StudioEdit.fitWidth(StudioEdit.defaultWidth("text", fh >= fw), ratio, fw, fh)

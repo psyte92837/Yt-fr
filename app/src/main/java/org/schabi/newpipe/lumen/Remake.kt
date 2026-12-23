@@ -485,6 +485,18 @@ object Remake {
         line.put("propertyOrdering", JSONArray(listOf("scene", "from", "to", "detail", "text", "tr")))
     }
 
+    /** [text] as the voice has to say it in [lang]: Tatar gets its figures in words. */
+    fun spoken(text: String, lang: String): String = if (lang == "tt") TatarSay.say(text) else text
+
+    /** Languages whose figures a voice tends to read in Russian (Tatar is done by [spoken]). */
+    private val SPELL = setOf("ba", "kk", "ky", "uz", "az", "tg", "cv")
+
+    /** Added to the request: the text in one language only, whatever the request itself is written in. */
+    fun langRule(lang: String): String = if (lang.isBlank()) "" else
+        "\n\nЯЗЫК: title и text всех реплик целиком на языке: ${langRu(lang).lowercase()}. Запрос может быть на другом языке — это задание, а не готовые фразы: " +
+            "примеры и слова из него переводи. Слов и оборотов другого языка в text быть не должно, кроме имён и марок; единицы и сокращения («л.с.», «км/ч») — словами этого языка." +
+            (if (lang in SPELL) " Числа в text пиши словами." else "")
+
     // ---------- the author's ending ----------
 
     /** How long the end of the video is kept for the author's ending [tail]: its speech and a breath, at most 40 % of the video. */
@@ -631,9 +643,9 @@ object Remake {
     }
 
     /** Cuts the sound of a chunk into its lines; every piece is trimmed to its speech. */
-    fun cut(texts: List<String>, c: GeminiVoice.Chunk, pcm: ShortArray, rate: Int): List<Piece> {
+    fun cut(texts: List<String>, c: GeminiVoice.Chunk, pcm: ShortArray, rate: Int, spoken: List<String> = texts): List<Piece> {
         val says = c.scenes.map { texts[it] }
-        val b = borders(pcm, rate, says.map { s -> Studio.tokens(s).sumOf { Studio.spokenWeight(it) }.coerceAtLeast(1.0) })
+        val b = borders(pcm, rate, c.scenes.map { spoken[it] }.map { s -> Studio.tokens(s).sumOf { Studio.spokenWeight(it) }.coerceAtLeast(1.0) })
         return says.mapIndexed { i, s ->
             val part = pcm.copyOfRange((b[i] * rate / 1000).toInt().coerceIn(0, pcm.size), (b[i + 1] * rate / 1000).toInt().coerceIn(0, pcm.size))
             val sp = Studio.speechSpans(part, rate, minPauseMs = 200)
@@ -817,6 +829,10 @@ object Remake {
         return if (clips === p.clips) p else p.copy(clips = clips, blocks = blocks)
     }
 
+    /** The project without the still picture put after the video for a long voice. */
+    fun withoutHold(p: EProject): EProject =
+        if (p.clips.size > 1 && p.clips.last().let { it.isHold && it.src.isEmpty() && it.fromMs == max(0L, p.durMs - 1) }) p.copy(clips = p.clips.dropLast(1)) else p
+
     /** Project with the clip of [lenMs] ms ([CLIP_FILE] in its folder) glued in at [place]; the rest after it moves on. */
     fun withClip(p0: EProject, lines: List<RLine>, lenMs: Long, place: String, atMs: Long, trans: String = "", transMs: Long = 500): EProject {
         val p = withoutClip(p0)
@@ -850,23 +866,30 @@ object Remake {
      * in the full editor stays. [voiced] — the words of the voice, [clipMs] — length of the author's clip (0 = none).
      */
     fun dress(p0: EProject, opt: ROptions, lines: List<RLine>, voiced: List<SWord>, areas: List<RArea>, clipMs: Long = 0): EProject {
-        val p = withoutClip(p0)
+        val p = withoutHold(withoutClip(p0))
         val (fw, fh) = EditCanvas.frame(p)
-        val total = EditTrack.total(EditTrack.of(p))
+        val filmed = EditTrack.total(EditTrack.of(p))
         val vol = opt.original.coerceIn(0, 100) / 100f
-        val clips = if (p.clips.isEmpty() && vol == 1f) emptyList() else EditTrack.of(p).map { it.copy(volume = vol) }
+        // a voice longer than the video: the last picture stands still until everything is said
+        val spokenTo = if (!opt.voice) 0L else lines.filter { it.atMs >= 0 && it.lenMs > 0 }.maxOfOrNull { it.atMs + it.lenMs + opt.shiftMs.coerceIn(-SHIFT_MAX, SHIFT_MAX) } ?: 0L
+        val hold = if (spokenTo > filmed) max(EditTrack.MIN_MS, spokenTo + TAIL_MS - filmed) else 0L
+        val total = filmed + hold
+        val clips = if (p.clips.isEmpty() && vol == 1f && hold == 0L) emptyList() else EditTrack.of(p).map { it.copy(volume = vol) }
+            .let { l -> if (hold == 0L) l else l + VClip(EditTrack.newId(l), max(0L, p.durMs - 1), p.durMs, volume = 0f, holdMs = hold) }
         var blocks = p.blocks.filterNot { StudioEdit.isArea(it) || EditCaptions.isSub(it) }
             .map { if (isVoice(it)) it.copy(volume = if (opt.voice) 1f else 0f) else it }
-        for (a in areas) blocks = blocks + areaBlock(StudioEdit.nextId(blocks), cleanArea(a, total), fw, fh)
+        for (a in areas) blocks = blocks + areaBlock(StudioEdit.nextId(blocks), cleanArea(if (a.toMs >= filmed - 100) a.copy(toMs = total) else a, total), fw, fh)
         // the voice and the subtitles moved against the picture: from where the voice was put, so a new shift does not add up
         val shift = opt.shiftMs.coerceIn(-SHIFT_MAX, SHIFT_MAX)
         if (shift != 0L || blocks.any { isVoice(it) }) blocks = blocks.map { b ->
             val li = if (isVoice(b)) Regex("""voice_(\d+)\.wav""").find(b.file)?.groupValues?.get(1)?.toIntOrNull() else null
-            val at = li?.let { lines.getOrNull(it) }?.takeIf { it.atMs >= 0 && it.lenMs > 0 }?.atMs
-            if (at == null) b else b.copy(startMs = (at + shift).coerceIn(0L, max(0L, total - b.durMs)))
+            val l = li?.let { lines.getOrNull(it) }?.takeIf { it.atMs >= 0 && it.lenMs > 0 }
+            if (l == null) b else max(StudioEdit.MIN_MS, l.lenMs).let { d -> b.copy(startMs = (l.atMs + shift).coerceIn(0L, max(0L, total - d)), durMs = d) }
         }
         val words = subWords(lines.map { it.copy(fromMs = max(0L, it.fromMs + shift), toMs = max(300L, it.toMs + shift), atMs = if (it.atMs >= 0) max(0L, it.atMs + shift) else it.atMs) },
             opt.subs, voiced.map { w -> val a = max(0L, w.startMs + shift); w.copy(startMs = a, endMs = max(a + 1, w.endMs + shift)) })
+            // a caption past the end would be pressed onto the last ones
+            .filter { it.startMs < total - StudioEdit.MIN_MS }
         val st = TextStyles.of(opt.style)
         if (words.isNotEmpty()) blocks = EditCaptions.withSubs(blocks, words, st?.words ?: 3, st?.look ?: "shadow", opt.subY.coerceIn(0.1f, 0.92f),
             st?.anim ?: "fade", fw, fh, total, st?.motion.orEmpty(), fontFor(words.joinToString(" ") { it.text }, opt.style))

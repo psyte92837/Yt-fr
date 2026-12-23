@@ -37,13 +37,14 @@ object RemakePrefs {
                 p.getInt("remake_original", d.original).coerceIn(0, 100), p.getString("remake_subs", d.subs) ?: d.subs, p.getString("remake_style", d.style) ?: d.style,
                 p.getFloat("remake_sub_y", d.subY), p.getString("remake_model", d.model)?.ifBlank { null } ?: d.model,
                 if (hasClip) p.getString("remake_clip", "end") ?: "end" else "", p.getLong("remake_clip_at", 0),
-                p.getBoolean("remake_proofread", true), p.getString("remake_mode", Remake.BY_VIDEO) ?: Remake.BY_VIDEO, p.getBoolean("remake_fit", false)
+                p.getBoolean("remake_proofread", true), p.getString("remake_mode", Remake.BY_VIDEO) ?: Remake.BY_VIDEO, p.getBoolean("remake_fit", false),
+                p.getInt("remake_proof_sec", Remake.PROOF_SEC)
             )
         }
         set(v) {
             p.edit().putString("remake_lang", v.lang).putInt("remake_quality", v.quality).putBoolean("remake_voice", v.voice).putString("remake_voice_name", v.voiceName)
                 .putString("remake_voice_model", v.voiceModel).putInt("remake_original", v.original).putString("remake_subs", v.subs).putString("remake_style", v.style)
-                .putFloat("remake_sub_y", v.subY).putString("remake_model", v.model).putBoolean("remake_proofread", v.proof).putString("remake_mode", v.mode).putBoolean("remake_fit", v.fit)
+                .putFloat("remake_sub_y", v.subY).putString("remake_model", v.model).putBoolean("remake_proofread", v.proof).putString("remake_mode", v.mode).putBoolean("remake_fit", v.fit).putInt("remake_proof_sec", v.proofSec)
                 .apply { if (hasClip) putString("remake_clip", v.clip).putLong("remake_clip_at", v.clipAtMs) }.apply()
         }
 
@@ -132,8 +133,6 @@ object RemakeJob {
         return i
     }
 
-    /** Longest proofreading: after it the draft goes on as it is. */
-    const val PROOF_MS = 90_000L
     private val proofing: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val skipped: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
@@ -339,7 +338,7 @@ object RemakeJob {
             while (!job.isDone) {
                 BgTasks.checkpoint()
                 val long = System.currentTimeMillis() - t0
-                if (i.id in skipped || long > PROOF_MS) {
+                if (i.id in skipped || (i.opt.proofSec > 0 && long > i.opt.proofSec * 1000L)) {
                     RemakeLog.w(i.id, "proofreading " + (if (i.id in skipped) "skipped by the author" else "took too long") + " after ${RemakeLog.took(long)}: the draft goes on")
                     return made
                 }

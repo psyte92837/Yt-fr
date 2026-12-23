@@ -359,6 +359,10 @@ class RemakeActivity : LumenBase() {
         muted(t("По умолчанию 3.5 Flash: на проверке точнее всех попала в склейки и связно написала по-татарски. Если модель перегружена, ответит запасная.",
             "3.5 Flash by default: in our check it hit the cuts best and wrote coherent Tatar. When it is overloaded a spare model answers."))
         check(t("Вычитывать текст вторым запросом (грамотнее, +10–30 с)", "Proofread the text with a second request (better language, +10–30 s)"), opt.proof) { opt = opt.copy(proof = it); RemakePrefs.opt = opt }
+        spinner(t("Вычитка: ждать не дольше", "Proofreading: wait no longer than"), Remake.PROOF_LIMITS.map { sec ->
+            sec.toString() to if (sec == 0) t("без ограничения", "no limit") else if (sec < 60) t("$sec с", "$sec s") else t("${sec / 60} мин", "${sec / 60} min") + if (sec % 60 != 0) t(" ${sec % 60} с", " ${sec % 60} s") else ""
+        }, opt.proofSec.toString()) { opt = opt.copy(proofSec = it.toIntOrNull() ?: Remake.PROOF_SEC); RemakePrefs.opt = opt }
+        muted(t("Потом ролик идёт дальше с черновиком. Отключить вычитку — галочка выше.", "Then the video goes on with the draft. To turn the proofreading off, untick the box above."))
         spinner(t("Модель голоса", "Voice model"), GeminiVoice.MODELS.map { it.first to if (ru) it.second else it.third }, opt.voiceModel) { opt = opt.copy(voiceModel = it); RemakePrefs.opt = opt }
         h2(t("🎞 Мой ролик: концовка или заставка", "🎞 My clip: outro or intro"))
         if (RemakePrefs.hasClip) {
@@ -474,8 +478,9 @@ class RemakeActivity : LumenBase() {
                 muted(t("Экран можно закрыть: прогресс и готовый ролик придут уведомлением.", "You can close the screen: progress and the video come as a notification."))
                 proofShown = RemakeJob.proofing(i.id)
                 if (proofShown) {
-                    muted(t("Вычитка необязательна: если Gemini долго не отвечает, через ${RemakeJob.PROOF_MS / 1000} с ролик пойдёт дальше с черновиком.",
-                        "Proofreading is optional: if Gemini keeps silent, the video goes on with the draft after ${RemakeJob.PROOF_MS / 1000} s."))
+                    muted(if (i.opt.proofSec > 0) t("Вычитка необязательна: если Gemini долго не отвечает, через ${i.opt.proofSec} с ролик пойдёт дальше с черновиком.",
+                        "Proofreading is optional: if Gemini keeps silent, the video goes on with the draft after ${i.opt.proofSec} s.")
+                    else t("Вычитка необязательна: ждём без ограничения, пропустить можно кнопкой.", "Proofreading is optional: no time limit, skip it with the button."))
                     button(t("⏭ Пропустить вычитку", "⏭ Skip the proofreading"), style = BtnStyle.TONAL) { RemakeJob.skipProof(i.id); toast(t("Иду дальше без вычитки", "Going on without proofreading")) }
                 }
                 button(t("■ Остановить", "■ Stop"), style = BtnStyle.TEXT) { BgTasks.stop(task) }

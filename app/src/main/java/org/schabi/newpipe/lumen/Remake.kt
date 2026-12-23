@@ -112,7 +112,9 @@ data class ROptions(
     /** Where the words come from: "video" — the meaning of the video, "own" — the author's topic, "text" — the author's ready text. */
     val mode: String = Remake.BY_VIDEO,
     /** A ready text too long for the video may be shortened. */
-    val fit: Boolean = false
+    val fit: Boolean = false,
+    /** Longest proofreading, seconds; after it the draft goes on (0 — wait as long as it takes). */
+    val proofSec: Int = Remake.PROOF_SEC
 )
 
 /** A made video in the history, with everything it was made from. */
@@ -146,6 +148,9 @@ object Remake {
     const val PROTOCOL = "lumen.remake v1"
     const val TASK = "remake"
     const val BY_VIDEO = "video"
+    const val PROOF_SEC = 90
+    /** Limits of the proofreading offered in the settings, seconds (0 — none). */
+    val PROOF_LIMITS = listOf(30, 60, 90, 120, 180, 300, 0)
     const val BY_TOPIC = "own"
     const val BY_TEXT = "text"
     /** Request of the first variant when the author typed nothing. */
@@ -744,7 +749,7 @@ object Remake {
 
     fun itemJson(i: RItem): JSONObject = JSONObject().put("id", i.id).put("url", i.url).put("at", i.at).put("prompt", i.prompt)
         .put("lang", i.opt.lang).put("quality", i.opt.quality).put("voice", i.opt.voice).put("voiceName", i.opt.voiceName).put("voiceModel", i.opt.voiceModel)
-        .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit)
+        .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit).put("proofSec", i.opt.proofSec)
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
         .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs)
@@ -759,7 +764,7 @@ object Remake {
         return RItem(id, o.optString("url"), o.optLong("at"), o.optString("prompt"),
             ROptions(o.optString("lang"), o.optInt("quality", d.quality), o.optBoolean("voice", true), o.optString("voiceName", d.voiceName), o.optString("voiceModel", d.voiceModel),
                 o.optInt("original", d.original).coerceIn(0, 100), o.optString("subs"), o.optString("style", d.style), o.optDouble("subY", d.subY.toDouble()).toFloat(), o.optString("model", MODEL),
-                o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true), o.optString("mode", BY_VIDEO), o.optBoolean("fit")),
+                o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true), o.optString("mode", BY_VIDEO), o.optBoolean("fit"), o.optInt("proofSec", PROOF_SEC)),
             o.optString("state", "error"), o.optString("error"), o.optString("srcTitle"), o.optString("channel"), o.optLong("dur"),
             o.optString("sent"), o.optString("usedModel"), o.optInt("inTok"), o.optInt("outTok"), o.optJSONObject("plan")?.let { planFrom(it) },
             o.optString("project"), o.optString("file"), o.optString("saved"), o.optInt("w"), o.optInt("h"), o.optLong("bytes"), o.optLong("took"),

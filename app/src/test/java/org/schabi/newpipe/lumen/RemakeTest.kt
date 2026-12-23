@@ -171,10 +171,12 @@ class RemakeTest {
         assertFalse(Remake.SCHEMA.getJSONObject("properties").has("source_lang"))
         val o = Remake.prompt(REMAKE_PROMPTS.getValue("remake_own"), "мои курсы", "V", "", 30_000, "", "Русский")
         assertTrue("«мои курсы»" in o && !Regex("\\{[a-z]+}").containsMatchIn(o))
-        val i = RItem("r1", "u", 1, "текст", ROptions(mode = Remake.BY_TEXT, fit = true))
+        val i = RItem("r1", "u", 1, "текст", ROptions(mode = Remake.BY_TEXT, fit = true, proofSec = 0))
         assertEquals(i, Remake.fromJson(Remake.toJson(listOf(i))).single())
         // videos made before the variants existed
         assertEquals(Remake.BY_VIDEO, Remake.itemFrom(JSONObject().put("id", "r2"))!!.opt.mode)
+        assertEquals(Remake.PROOF_SEC, Remake.itemFrom(JSONObject().put("id", "r2"))!!.opt.proofSec)
+        assertTrue(Remake.PROOF_SEC in Remake.PROOF_LIMITS && 0 in Remake.PROOF_LIMITS)
     }
 
     // ---------- the voice ----------

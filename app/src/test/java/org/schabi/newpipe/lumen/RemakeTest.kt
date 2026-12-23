@@ -91,6 +91,21 @@ class RemakeTest {
         assertEquals(p, Remake.proofread(p, "ошибка"))
     }
 
+    // ---------- journal ----------
+
+    @Test
+    fun journalKeepsNoKeysAndStaysSmall() {
+        val key = "AIza" + "Sy" + "0123456789abcdefghijklmnopqrstu"
+        val r = RemakeLog.compose(listOf("app" to "x"), listOf("Журнал" to listOf("→ lines · gemini-3.5-flash", "url ?key=$key", ""), "Пусто" to emptyList()))
+        assertFalse(key in r)
+        assertTrue("### Журнал" in r && "→ lines" in r && "(пусто)" in r)
+        val big = (1..5000).joinToString("\n") { "строка $it" }
+        val cut = RemakeLog.keepTail(big, 1000)
+        assertTrue(cut.length < 1100 && cut.endsWith("строка 5000") && "\nстрока" in cut)
+        assertEquals("1:05", RemakeLog.took(65_400))
+        assertEquals("t I a b\n    at x\n", RemakeLog.line("t", "I", "a\nb", "at x"))
+    }
+
     // ---------- the author's own content ----------
 
     @Test

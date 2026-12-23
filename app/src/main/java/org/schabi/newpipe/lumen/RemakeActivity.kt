@@ -57,6 +57,8 @@ class RemakeActivity : LumenBase() {
     private var shown = ""
     /** Tab of the section: 0 — a new video, 1 — the ones made before. */
     private var tab = 0
+    /** The "skip the proofreading" button is on the screen. */
+    private var proofShown = false
     /** Areas being edited (quick editor), null = closed. */
     private var areas: MutableList<RArea>? = null
     private var picked = -1
@@ -74,9 +76,11 @@ class RemakeActivity : LumenBase() {
         if (!isDestroyed) {
             val n = BgTasks.running().count { it.key.startsWith(RemakeJob.PREFIX) }
             status?.let { (id, tv) -> RemakeJob.task(id)?.message?.takeIf { it.isNotBlank() }?.let { tv.text = it } }
-            // a video is ready or failed: show it (not while something is being edited or typed)
-            if (n != hadTasks) {
+            // a video is ready or failed, or its proofreading started or ended: show it (not while something is being edited or typed)
+            val pf = shown.isNotEmpty() && RemakeJob.proofing(shown)
+            if (n != hadTasks || pf != proofShown) {
                 hadTasks = n
+                proofShown = pf
                 if (areas == null && openSheetsNone()) keepTyped { render() }
             }
         }
@@ -159,7 +163,7 @@ class RemakeActivity : LumenBase() {
         val made = RemakeJob.list().size
         c.add(segBar(this, listOf(t("＋ Новый ролик", "＋ New video"), t("Мои ролики", "My videos") + if (made > 0) " · $made" else ""), tab) { keepTyped { tab = it; render() } }, 0)
         if (tab == 1) history(c) else form(c)
-        page(t("🎬 Ролики", "🎬 Clips"), c.root, actions = listOf("⚙" to { settings() }), keepScroll = true)
+        page(t("🎬 Ролики", "🎬 Clips"), c.root, actions = listOf("🐞" to { RemakeLog.share(this, null) }, "⚙" to { settings() }), keepScroll = true)
     }
 
     private fun form(c: Col) {
@@ -468,9 +472,16 @@ class RemakeActivity : LumenBase() {
                 val (tv, _) = working(task.message.ifBlank { t("Делаю…", "Working…") })
                 status = i.id to tv
                 muted(t("Экран можно закрыть: прогресс и готовый ролик придут уведомлением.", "You can close the screen: progress and the video come as a notification."))
+                proofShown = RemakeJob.proofing(i.id)
+                if (proofShown) {
+                    muted(t("Вычитка необязательна: если Gemini долго не отвечает, через ${RemakeJob.PROOF_MS / 1000} с ролик пойдёт дальше с черновиком.",
+                        "Proofreading is optional: if Gemini keeps silent, the video goes on with the draft after ${RemakeJob.PROOF_MS / 1000} s."))
+                    button(t("⏭ Пропустить вычитку", "⏭ Skip the proofreading"), style = BtnStyle.TONAL) { RemakeJob.skipProof(i.id); toast(t("Иду дальше без вычитки", "Going on without proofreading")) }
+                }
                 button(t("■ Остановить", "■ Stop"), style = BtnStyle.TEXT) { BgTasks.stop(task) }
             } else if (!i.done) {
                 muted(stateLabel(i))
+                if (i.error.isNotBlank()) button(t("🐞 Отправить журнал разработчику", "🐞 Send the log to the developer"), style = BtnStyle.TONAL) { RemakeLog.share(this@RemakeActivity, i) }
                 button(t("▶ Продолжить", "▶ Continue"), primary = true) { RemakeJob.go(this@RemakeActivity, i.id, ::ended); render() }
                 if (i.plan == null && i.opt.mode == Remake.BY_TEXT && !i.opt.fit && i.durMs > 0 && Remake.tooLong(i.prompt, i.durMs))
                     button(t("✂ Сократить текст и продолжить", "✂ Shorten the text and continue"), style = BtnStyle.TONAL) { RemakeJob.put(i.copy(opt = i.opt.copy(fit = true))); RemakeJob.go(this@RemakeActivity, i.id, ::ended); render() }
@@ -487,6 +498,10 @@ class RemakeActivity : LumenBase() {
                 if (i.saved.isNotEmpty()) muted(t("В галерее: ", "In the gallery: ") + i.saved)
             }
         }
+        c.row(
+            btn(this, t("🐞 Журнал", "🐞 Log"), style = BtnStyle.TEXT) { RemakeLog.share(this, i) },
+            btn(this, t("⧉ Копировать журнал", "⧉ Copy the log"), style = BtnStyle.TEXT) { RemakeLog.copy(this, i) }
+        )
         if (task == null && i.project.isNotEmpty()) c.card {
             h2(t("Поправить", "Adjust"))
             button(t("⬛ Быстрый редактор: блюр, звук, субтитры", "⬛ Quick editor: blur, sound, subtitles"), style = BtnStyle.TONAL) {
@@ -637,7 +652,7 @@ class RemakeActivity : LumenBase() {
                 if (k >= 1f) b else Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
             }
         } catch (e: Exception) {
-            L.w("remake", "frame: ${e.message}")
+            L.w(RemakeLog.TAG, "frame: ${e.message}")
             null
         } finally {
             runCatching { r.release() }

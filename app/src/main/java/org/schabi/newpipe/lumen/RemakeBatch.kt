@@ -124,6 +124,22 @@ object RemakeFind {
             o.optInt("links"), o.optInt("fake"), o.optString("answer"))
     }.getOrDefault(RSearch())
 
+    /**
+     * The original of [i] downloaded before: the first other video of [items] with the same YouTube video and quality whose
+     * project (or unfinished download) still has the file. (that video, the file) or null.
+     */
+    fun reuse(items: List<RItem>, i: RItem, file: (RItem) -> File? = ::originalOf): Pair<RItem, File>? {
+        val vid = YtQuery.videoIdFromUrl(i.url) ?: return null
+        return items.asSequence().filter { it.id != i.id && it.opt.quality == i.opt.quality && YtQuery.videoIdFromUrl(it.url) == vid }
+            .mapNotNull { o -> file(o)?.takeIf { it.length() > 0 }?.let { o to it } }.firstOrNull()
+    }
+
+    private fun originalOf(o: RItem): File? {
+        val ctx = Lumen.app
+        o.project.takeIf { it.isNotEmpty() }?.let { File(StudioEditStore.dir(ctx, it), StudioEditStore.BASE) }?.takeIf { it.exists() }?.let { return it }
+        return File(RemakeJob.root, "${o.id}/source.mp4").takeIf { it.exists() }
+    }
+
     // ---------- the line of videos ----------
 
     /** The next video of [queue] to make: the first one still in [items] and not done. */

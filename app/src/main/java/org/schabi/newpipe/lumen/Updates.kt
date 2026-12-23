@@ -75,6 +75,30 @@ object UpdateLogic {
     fun isNewer(currentBuild: Int, currentAppId: String, info: UpdateInfo?): Boolean =
         info != null && (info.appId.isEmpty() || info.appId == currentAppId) && info.build > currentBuild
 
+    /** The rolling release through the GitHub API: works without a key while the repository is public. */
+    const val RELEASE_API = "https://api.github.com/repos/$REPO/releases/tags/$TAG"
+    fun compareApi(from: String, to: String) = "https://api.github.com/repos/$REPO/compare/$from...$to"
+
+    /** The newest Lumen APK of the release: (build, download link, size), or null when it has none. */
+    fun latestApk(releaseJson: String): Triple<Int, String, Long>? = runCatching {
+        val a = JSONObject(releaseJson).optJSONArray("assets") ?: return null
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { o ->
+            val n = Regex("""^lumen-debug-(\d+)\.apk$""").find(o.optString("name"))?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+            val url = o.optString("browser_download_url")
+            if (url.startsWith("https://")) Triple(n, url, o.optLong("size")) else null
+        }.maxByOrNull { it.first }
+    }.getOrNull()
+
+    /** The commit the release stands on (its tag), "" when unknown. */
+    fun releaseCommit(releaseJson: String): String = runCatching { JSONObject(releaseJson).optString("target_commitish") }.getOrDefault("")
+
+    /** First lines of the commits of a compare answer, newest first, without noise; null when the answer has none. */
+    fun compareSubjects(compareJson: String, max: Int = 30): List<String>? = runCatching {
+        val a = JSONObject(compareJson).optJSONArray("commits") ?: return null
+        (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optJSONObject("commit")?.optString("message")?.lineSequence()?.firstOrNull()?.trim() }
+            .filter { it.isNotEmpty() && !noise(it) }.reversed().take(max)
+    }.getOrNull()
+
     /** Commit subjects that say nothing to a user (merges, CI noise). */
     fun noise(subject: String): Boolean {
         val s = subject.lowercase()

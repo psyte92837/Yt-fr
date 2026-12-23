@@ -201,6 +201,14 @@ object RemakeJob {
         val seen = java.util.concurrent.atomic.AtomicBoolean(false)
         fun ready() = i.project.isNotEmpty() && StudioEditStore.load(StudioEditStore.dir(ctx, i.project)) != null
 
+        // "Again with this video": the original downloaded before is taken from the earlier video, not from YouTube
+        val src0 = source(id)
+        if (!ready() && src0.length() <= 0) RemakeFind.reuse(list(), i)?.let { (from, file) ->
+            say(t("Беру видео, скачанное раньше…", "Taking the video downloaded before…"))
+            file.copyTo(src0, overwrite = true)
+            RemakeLog.i(id, "original from ${from.id}: ${src0.length()} B, no download")
+            if (i.durMs <= 0 && from.durMs > 0) i = save { it.copy(srcTitle = from.srcTitle, channel = from.channel, durMs = from.durMs) }
+        }
         if (i.durMs <= 0) {
             say(t("Смотрю, что за видео…", "Reading the video page…"))
             val info = RemakeLog.step(id, "video page") { StreamInfo.getInfo(ServiceList.YouTube, i.url) }
@@ -215,13 +223,26 @@ object RemakeJob {
         val src = source(id)
         val item = i
         seen.set(i.plan != null)
-        val load = if (ready() || src.length() > 0) null else FutureTask {
-            RemakeLog.step(id, "download ${item.opt.quality}p") {
-                val r = BiteLoad.bite(item.url, 0, item.durMs, false, item.opt.quality, Bite.AUDIO_BEST, dir(id), { task.cancelled }) { m -> if (seen.get()) say(m) }
-                if (!r.file.renameTo(src)) { r.file.copyTo(src, overwrite = true); r.file.delete() }
-                RemakeLog.i(id, "downloaded ${src.length()} B")
+        // YouTube now and then answers 403 to a fresh stream link: a new link a few seconds later usually works
+        fun fetch() {
+            var attempt = 0
+            while (true) {
+                try {
+                    RemakeLog.step(id, "download ${item.opt.quality}p" + if (attempt > 0) " · try ${attempt + 1}" else "") {
+                        val r = BiteLoad.bite(item.url, 0, item.durMs, false, item.opt.quality, Bite.AUDIO_BEST, dir(id), { task.cancelled }) { m -> if (seen.get()) say(m) }
+                        if (!r.file.renameTo(src)) { r.file.copyTo(src, overwrite = true); r.file.delete() }
+                        RemakeLog.i(id, "downloaded ${src.length()} B")
+                    }
+                    return
+                } catch (e: Exception) {
+                    if (e is CancellationException || task.cancelled || attempt >= Remake.LOAD_WAITS.size || !Remake.loadAgain(e.message)) throw e
+                    val wait = Remake.LOAD_WAITS[attempt++]
+                    if (seen.get()) say(t("YouTube не отдал видео, пробую ещё раз через ${wait / 1000} с…", "YouTube refused the video, trying again in ${wait / 1000} s…"))
+                    Thread.sleep(wait)
+                }
             }
-        }.also { f -> Thread(f, "lumen-remake-load").apply { isDaemon = true; start() } }
+        }
+        val load = if (ready() || src.length() > 0) null else FutureTask { fetch() }.also { f -> Thread(f, "lumen-remake-load").apply { isDaemon = true; start() } }
 
         if (i.plan == null) i = analyse(i, ::save, ::say)
         else RemakeLog.i(id, "lines from before: ${i.plan?.lines?.size}")
@@ -229,7 +250,13 @@ object RemakeJob {
         load?.let {
             say(t("Качаю видео…", "Downloading the video…"))
             while (!it.isDone) { BgTasks.checkpoint(); Thread.sleep(200) }
-            try { it.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+            try { it.get() } catch (e: java.util.concurrent.ExecutionException) {
+                val cause = e.cause ?: e
+                // it failed while Gemini was still thinking: the link may be fresh again by now
+                if (cause is CancellationException || !Remake.loadAgain(cause.message)) throw cause
+                RemakeLog.w(id, "download failed while Gemini worked, once more")
+                fetch()
+            }
         }
         BgTasks.checkpoint()
         if (!ready()) {
@@ -278,17 +305,44 @@ object RemakeJob {
         return save { it.copy(state = "done", error = "", file = id + "/" + out.name, saved = saved, w = pr.w, h = pr.h, bytes = out.length(), tookMs = it.tookMs + System.currentTimeMillis() - started) }
     }
 
+    /**
+     * Asks the [models] in turn. A model that answers with an error of its own (limit, overload), drops the connection
+     * or keeps silent longer than [Remake.askLimitMs] gives way to the next one: an overloaded Gemini used to hold a
+     * video for 5 minutes and then fail it.
+     */
     fun <T> ask(id: String, what: String, models: List<String>, call: (String) -> T): T {
-        var first: LlmException? = null
-        for (m in models) {
+        var first: Exception? = null
+        val limit = Remake.askLimitMs(what)
+        for ((k, m) in models.withIndex()) {
             BgTasks.checkpoint()
             val t0 = System.currentTimeMillis()
             RemakeLog.i(id, "→ $what · $m")
+            val owner = BgTasks.current()
+            val f = FutureTask { BgTasks.adopt(owner); call(m) }
+            Thread(f, "lumen-remake-ask").apply { isDaemon = true; start() }
             try {
-                return call(m).also { RemakeLog.i(id, "← $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)}") }
+                while (!f.isDone) {
+                    if (owner?.cancelled == true) { f.cancel(true); throw CancellationException() }
+                    if (k < models.lastIndex && System.currentTimeMillis() - t0 > limit) {
+                        f.cancel(true)
+                        throw java.util.concurrent.TimeoutException(t("нет ответа ${limit / 1000} с", "no answer in ${limit / 1000} s"))
+                    }
+                    Thread.sleep(200)
+                }
+                val r = try { f.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+                RemakeLog.i(id, "← $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
+                return r
             } catch (e: LlmException) {
                 RemakeLog.w(id, "✗ $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)} · HTTP ${e.code}: ${e.message?.take(300)}")
                 if (!Remake.nextModel(e.code)) throw e
+                if (first == null) first = e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: java.util.concurrent.TimeoutException) {
+                RemakeLog.w(id, "✗ $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)} · ${e.message}, next model")
+                if (first == null) first = e
+            } catch (e: java.io.IOException) {
+                RemakeLog.w(id, "✗ $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)} · ${e.javaClass.simpleName}: ${e.message}, next model")
                 if (first == null) first = e
             }
         }

@@ -393,14 +393,14 @@ object Par {
     }
 
     /** Retries [transient] failures with growing pauses; other errors pass through. */
-    fun <T> retrying(attempts: Int = 4, f: () -> T): T {
+    fun <T> retrying(attempts: Int = 4, again: (Exception) -> Boolean = { transient(it) }, f: () -> T): T {
         var last: Exception? = null
         for (a in 0 until attempts) {
             try {
                 return f()
             } catch (e: Exception) {
                 last = e
-                if (!transient(e) || a == attempts - 1) throw e
+                if (!again(e) || a == attempts - 1) throw e
                 BgTasks.checkpoint()
                 Thread.sleep(1500L * (a + 1) * (a + 1))
             }

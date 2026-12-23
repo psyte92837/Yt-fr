@@ -255,4 +255,32 @@ class LlmCoreTest {
         assertTrue(GeminiKeys.id(a) != GeminiKeys.id(b))
         assertEquals("AIza…aaaa", GeminiKeys.mask(a))
     }
+
+    @Test
+    fun everyKeyIsTriedOnAStrongModelBeforeAWeakerOne() {
+        val now = 1_000_000L
+        val keys = listOf("k1", "k2")
+        val models = listOf("strong", "light")
+        val daily = GeminiKeys.Why.DAILY
+        // key 1 at the limit of the strong model: the strong model stays first, with key 2
+        var rest = mapOf(GeminiKeys.restId("k1", "strong", daily) to now + 500)
+        assertEquals(models, GeminiKeys.modelOrder(models, keys, rest, now))
+        assertEquals(listOf("k2", "k1"), GeminiKeys.order(keys, GeminiKeys.restFor(keys, rest, "strong"), now, "k1"))
+        // that limit does not touch another model on the same key
+        assertEquals(keys, GeminiKeys.order(keys, GeminiKeys.restFor(keys, rest, "light"), now, "k1"))
+        // both keys spent: only now the light one goes first
+        rest = rest + (GeminiKeys.restId("k2", "strong", daily) to now + 500)
+        assertEquals(listOf("light", "strong"), GeminiKeys.modelOrder(models, keys, rest, now))
+        // the quota is back, or a new key is added: the strong one is first again
+        assertEquals(models, GeminiKeys.modelOrder(models, keys, rest, now + 501))
+        assertEquals(models, GeminiKeys.modelOrder(models, keys + "k3", rest, now))
+        // a rejected key rests for all models
+        assertEquals("k1", GeminiKeys.restId("k1", "strong", GeminiKeys.Why.KEY))
+        assertEquals(rest, GeminiKeys.parseRest(GeminiKeys.restText(rest, now), now))
+        // a key at its limit is not asked again while there is another one
+        assertTrue(!GeminiKeys.repeat(429, "Resource has been exhausted", others = true))
+        assertTrue(GeminiKeys.repeat(429, "Resource has been exhausted", others = false))
+        assertTrue(!GeminiKeys.repeat(429, "GenerateRequestsPerDayPerProjectPerModel-FreeTier", others = false))
+        assertTrue(GeminiKeys.repeat(503, "overloaded", others = true))
+    }
 }

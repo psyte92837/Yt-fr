@@ -537,6 +537,24 @@ object GeminiKeys {
         return lead + rest.sortedBy { restingUntil[it] ?: 0L }
     }
 
+    /** Name of a rest: a limit belongs to one model on one key, a rejected key ([Why.KEY]) rests for every model. */
+    fun restId(id: String, model: String, why: Why): String = if (why == Why.KEY || model.isEmpty()) id else "$id@$model"
+
+    /** Rests that matter for [model]: key id → until. */
+    fun restFor(ids: List<String>, rest: Map<String, Long>, model: String): Map<String, Long> =
+        ids.mapNotNull { id -> maxOf(rest[id] ?: 0L, rest["$id@$model"] ?: 0L).takeIf { it > 0 }?.let { id to it } }.toMap()
+
+    /** [model] is at its limit on every key: only then a weaker model may go before it. */
+    fun spent(ids: List<String>, rest: Map<String, Long>, model: String, now: Long): Boolean =
+        ids.isNotEmpty() && restFor(ids, rest, model).let { r -> ids.all { (r[it] ?: 0L) > now } }
+
+    /** Models from the best to the weakest; those spent on every key go last (their order kept). */
+    fun modelOrder(models: List<String>, ids: List<String>, rest: Map<String, Long>, now: Long): List<String> =
+        models.partition { !spent(ids, rest, it, now) }.let { (ok, out) -> ok + out }
+
+    /** Repeat the same request on the same key? A limit — no when it is the daily one or [others] keys are there to go on with. */
+    fun repeat(code: Int, raw: String, others: Boolean): Boolean = code != 429 || (!others && LlmErrors.fatal(code, raw) == null)
+
     fun id(key: String): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).take(5).joinToString("") { "%02x".format(it) }
 

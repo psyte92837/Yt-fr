@@ -206,7 +206,7 @@ object Llm {
         try {
             val r = if (p == Provider.FREE) free(model, system, sent, json, file, maxTokens, lowMedia, image, imageMime, opts) { raw = it }
             else busyAware(p, model, neighbours) { m ->
-                if (p == Provider.GEMINI) GeminiPool.run(geminiKey()) { k ->
+                if (p == Provider.GEMINI) GeminiPool.run(geminiKey(), m) { k ->
                     completeRaw(endpoint(p).copy(key = k), m, system, sent, json, file, maxTokens, lowMedia, image, imageMime, opts) { raw = it }
                 } else completeRaw(endpoint(p), m, system, sent, json, file, maxTokens, lowMedia, image, imageMime, opts) { raw = it }
             }
@@ -427,13 +427,13 @@ object Llm {
         val started = System.currentTimeMillis()
         BgTasks.checkpoint()
         val e = LlmEndpoint(ApiKind.GEMINI, Provider.GEMINI.baseUrl, key)
-        // "Auto": the model that answered last time first, then the others of the chain
-        val chain = GeminiVoice.chain(model).let { l -> speechOk?.takeIf { it in l }?.let { listOf(it) + (l - it) } ?: l }
+        // "Auto": always from the best model on every key; a weaker one only when the better is spent on all of them
+        val chain = GeminiPool.modelOrder(GeminiVoice.chain(model), key)
         var last: Exception? = null
         for ((i, m) in chain.withIndex()) {
             try {
-                return GeminiPool.run(key) { k -> speechOne(e.copy(key = k), m, text, voice, style, task, pid, started) }
-                    .also { speechUsed = m; if (chain.size > 1) speechOk = m }
+                return GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, text, voice, style, task, pid, started) }
+                    .also { speechUsed = m }
             } catch (x: LlmException) {
                 last = x
                 if (i == chain.lastIndex || !GeminiVoice.tryNext(x.code, x.raw.ifBlank { x.message.orEmpty() })) throw x
@@ -447,16 +447,15 @@ object Llm {
     fun geminiKeyTest(key: String): Int =
         LlmParse.models(http("${Provider.GEMINI.baseUrl}/models", "GET", authHeaders(LlmEndpoint(ApiKind.GEMINI, Provider.GEMINI.baseUrl, key)), null), true).size
 
-    /** Voice model that answered last ("Auto" starts with it). */
-    @Volatile private var speechOk: String? = null
-
     /** Voice model of the last successful answer (for the log). */
     @Volatile var speechUsed: String = ""
         private set
 
     private fun speechOne(e: LlmEndpoint, model: String, text: String, voice: String, style: String, task: String, pid: String, started: Long): String {
         return try {
-            val raw = Par.retrying { http("${e.base}/models/$model:generateContent", "POST", authHeaders(e), GeminiVoice.body(text, voice, style)) }
+            // a key at its limit is not asked again: the next key is
+            val many = GeminiPool.switches()
+            val raw = Par.retrying(again = { x -> Par.transient(x) && (x !is LlmException || GeminiKeys.repeat(x.code, x.raw.ifBlank { x.message.orEmpty() }, many)) }) { http("${e.base}/models/$model:generateContent", "POST", authHeaders(e), GeminiVoice.body(text, voice, style)) }
             val usage = runCatching { JSONObject(raw).optJSONObject("usageMetadata") }.getOrNull()
             AiJournal.record(pid, task, Provider.GEMINI.name, model, style, text, "♪ $voice", "", usage?.optInt("promptTokenCount") ?: 0,
                 usage?.optInt("candidatesTokenCount") ?: 0, "ok", null, System.currentTimeMillis() - started)
@@ -693,11 +692,23 @@ object GeminiPool {
 
     fun clearRest() = Lumen.prefs.edit().remove(REST).apply()
 
-    fun <T> run(primary: String?, call: (String) -> T): T {
+    /** There is another key to go on with. */
+    fun switches(): Boolean = Settings.geminiRotate && all().size > 1
+
+    /** Which key answered last, "2/2" (for the log). */
+    @Volatile var used: String = ""
+        private set
+
+    /** [GeminiKeys.modelOrder] by the limits met so far. */
+    fun modelOrder(models: List<String>, primary: String?): List<String> =
+        if (!switches()) models else GeminiKeys.modelOrder(models, all(primary).map { GeminiKeys.id(it) }, resting(), System.currentTimeMillis())
+
+    /** [call] for [model] with the first key that is not at its limit; every key is tried before the error goes out. */
+    fun <T> run(primary: String?, model: String, call: (String) -> T): T {
         val keys = all(primary)
-        if (keys.size < 2 || !Settings.geminiRotate) return call(keys.firstOrNull() ?: primary.orEmpty())
+        if (keys.size < 2 || !Settings.geminiRotate) return call(keys.firstOrNull() ?: primary.orEmpty()).also { used = "1/1" }
         val byId = keys.associateBy { GeminiKeys.id(it) }
-        val rest = resting()
+        val rest = GeminiKeys.restFor(byId.keys.toList(), resting(), model)
         val order = GeminiKeys.order(byId.keys.toList(), rest, System.currentTimeMillis(), lastGood)
         var first: LlmException? = null
         for (id in order) {
@@ -705,12 +716,13 @@ object GeminiPool {
             try {
                 return call(byId.getValue(id)).also {
                     lastGood = id
-                    if (rest.containsKey(id)) setRest(id, null)
+                    used = "${keys.indexOf(byId[id]) + 1}/${keys.size}"
+                    if (rest.containsKey(id)) { setRest(id, null); setRest("$id@$model", null) }
                 }
             } catch (e: LlmException) {
                 val why = GeminiKeys.why(e.code, e.raw.ifBlank { e.message.orEmpty() }) ?: throw e
-                setRest(id, GeminiKeys.until(why, System.currentTimeMillis()))
-                L.w("llm", "gemini key ${keys.indexOf(byId[id]) + 1}/${keys.size} → $why (${e.code}), next key")
+                setRest(GeminiKeys.restId(id, model, why), GeminiKeys.until(why, System.currentTimeMillis()))
+                L.w("llm", "gemini key ${keys.indexOf(byId[id]) + 1}/${keys.size} · $model → $why (${e.code}), next key")
                 if (first == null) first = e
             }
         }
@@ -725,8 +737,11 @@ object GeminiPool {
         val rest = resting(now)
         val fmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
         return all(primary).map { k ->
-            val until = rest[GeminiKeys.id(k)]
+            val id = GeminiKeys.id(k)
+            val until = rest[id]
+            val limits = rest.filterKeys { it.startsWith("$id@") }
             k to when {
+                until == null && limits.isNotEmpty() -> t("лимит у ", "limit of ") + limits.entries.joinToString("; ") { it.key.substringAfter('@').removePrefix("gemini-") + t(" до ", " until ") + fmt.format(java.util.Date(it.value)) }
                 until == null -> if (GeminiKeys.id(k) == lastGood) t("✓ отвечал последним", "✓ answered last") else t("готов", "ready")
                 else -> t("отдыхает до ", "resting until ") + fmt.format(java.util.Date(until))
             }

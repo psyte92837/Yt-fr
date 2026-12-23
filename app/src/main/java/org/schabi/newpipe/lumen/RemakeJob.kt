@@ -393,7 +393,7 @@ object RemakeJob {
                     Thread.sleep(200)
                 }
                 val r = try { f.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
-                RemakeLog.i(id, "← $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
+                RemakeLog.i(id, "← $what · $m · key ${GeminiPool.used} · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
                 return r
             } catch (e: LlmException) {
                 RemakeLog.w(id, "✗ $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)} · HTTP ${e.code}: ${e.message?.take(300)}")
@@ -515,7 +515,7 @@ object RemakeJob {
             val t0 = System.currentTimeMillis()
             val (raw, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }
                 ?: GeminiVoice.audio(Llm.speech(GeminiVoice.text(spoken, c), c.voice, i.opt.voiceModel, "", "remake_voice")).also { (d, dr) -> wav(f, d, dr) }
-            RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${Llm.speechUsed} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
+            RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${Llm.speechUsed} · key ${GeminiPool.used} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
             if (k == 0) rate = r
             val pcm = if (r == rate) raw else Studio.resample(raw, r, rate)
             Remake.cut(texts, c, pcm, rate, spoken).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }

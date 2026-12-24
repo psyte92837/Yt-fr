@@ -44,7 +44,15 @@ data class RTopic(
     val prompt: String = "", val opt: ROptions = ROptions(),
     val queries: List<String> = emptyList(), val queriesAt: Long = 0, val queriesFor: String = "",
     /** The morning (yyyy-mm-dd) it was last searched for. */
-    val lastDay: String = ""
+    val lastDay: String = "",
+    /** Shortest video, seconds. */
+    val minSec: Int = 0,
+    /** "v" — vertical, "h" — horizontal, "" — both. */
+    val shape: String = "v",
+    /** [VideoLang.ONLY] / [VideoLang.NOT] of [langs]. */
+    val langMode: String = VideoLang.ANY, val langs: List<String> = emptyList(),
+    /** The walk by recommendations: is it on, how deep, how many pages it opens at most. */
+    val graph: Boolean = false, val depth: Int = TopicLogic.DEPTH, val pages: Int = 60
 )
 
 /** What became of a found video: nothing yet, voiced before, in work now, started but not finished. */
@@ -59,6 +67,23 @@ data class SeenVideo(val id: String, val title: String = "", val url: String = "
 object TopicLogic {
     val COUNTS = listOf(10, 20, 30, 50, 100, 150, 200, 300)
     const val MAX_COUNT = 500
+    const val DEPTH = 3
+    val DEPTHS = listOf(1, 2, 3, 4, 5)
+    val MAX_SECS = listOf(30, 60, 90, 180, 300, 600)
+    val MIN_SECS = listOf(0, 10, 20, 30, 60, 180)
+    /** YouTube counts vertical videos up to three minutes as Shorts. */
+    const val SHORTS_SEC = 180
+
+    fun shorts(t: RTopic): Boolean = t.shape == "v" && t.maxSec <= SHORTS_SEC
+
+    /** What the queries are made for: other languages need other queries. */
+    fun queryKey(t: RTopic): String = t.request.ifBlank { t.name }.trim() + if (t.langs.isEmpty() || t.langMode == VideoLang.ANY) "" else " |${t.langMode}:${t.langs.sorted().joinToString(",")}"
+
+    fun lengthWords(t: RTopic): String = (when (t.shape) { "v" -> if (shorts(t)) "вертикальные шортсы" else "вертикальные видео"; "h" -> "горизонтальные видео"; else -> "видео" }) +
+        " до " + if (t.maxSec % 60 == 0) "${t.maxSec / 60} мин" else "${t.maxSec} с"
+
+    fun shapeOk(want: String, shape: Int): Boolean = want.isEmpty() || shape == (if (want == "v") Shape.TALL else Shape.WIDE)
+
     val PERIODS = listOf("today", "week", "month", "year", "any")
     /** Videos checked for texts between two looks at the count. */
     const val PART = 20
@@ -72,13 +97,18 @@ object TopicLogic {
         .put("period", t.period).put("channels", t.channels).put("stop", t.stop).put("strict", t.strict).put("on", t.on)
         .put("make", Remake.itemJson(RItem("x", "", 0, t.prompt, t.opt)))
         .put("queries", JSONArray(t.queries)).put("queriesAt", t.queriesAt).put("queriesFor", t.queriesFor).put("lastDay", t.lastDay)
+        .put("minSec", t.minSec).put("shape", t.shape).put("langMode", t.langMode).put("langs", JSONArray(t.langs)).put("graph", t.graph).put("depth", t.depth).put("pages", t.pages)
 
     fun topicFrom(o: JSONObject): RTopic? {
         val id = o.optString("id").takeIf { it.isNotEmpty() && it.all { c -> c.isLetterOrDigit() } } ?: return null
         val make = o.optJSONObject("make")?.let { Remake.itemFrom(it) }
         return RTopic(id, o.optString("name"), o.optString("request"), o.optInt("count", 100).coerceIn(1, MAX_COUNT), o.optInt("maxSec", 60), o.optString("period", "month"),
             o.optString("channels"), o.optString("stop"), o.optInt("strict", 1).coerceIn(0, 2), o.optBoolean("on", true), make?.prompt.orEmpty(), make?.opt ?: ROptions(),
-            o.optJSONArray("queries")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(), o.optLong("queriesAt"), o.optString("queriesFor"), o.optString("lastDay"))
+            o.optJSONArray("queries")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(), o.optLong("queriesAt"), o.optString("queriesFor"), o.optString("lastDay"),
+            // a theme of an earlier build gathered Shorts unless long videos were allowed
+            o.optInt("minSec"), if (o.has("shape")) o.optString("shape") else if (o.optInt("maxSec", 60) <= SHORTS_SEC) "v" else "",
+            o.optString("langMode"), o.optJSONArray("langs")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
+            o.optBoolean("graph"), o.optInt("depth", DEPTH).coerceIn(1, 5), o.optInt("pages", 60).coerceIn(10, 300))
     }
 
     fun toJson(l: List<RTopic>): String = JSONArray().apply { l.forEach { put(topicJson(it)) } }.toString()
@@ -409,56 +439,78 @@ object RemakeTopics {
         val marks = RemakeUsed.marks()
         val skip = synchronized(lock) { seen().keys.toSet() } + marks.ids
         val words = TopicLogic.words(t.stop)
-        fun ok(v: Video) = v.id !in skip && RemakeFind.fitsVideo(v.duration, v.isShort, t.maxSec)
+        val min = t.minSec.takeIf { it < t.maxSec } ?: 0
+        val byLang = t.langMode != VideoLang.ANY && t.langs.isNotEmpty()
+        val guessed = HashMap<String, Boolean>()
+        fun fits(id: String, title: String, sec: Long, short: Boolean) = id !in skip && RemakeFind.fitsVideo(sec, short, t.maxSec, min) &&
+            (!byLang || synchronized(guessed) { guessed.getOrPut(id) { VideoLang.ok(t.langMode, t.langs, VideoLang.guess(title), title) } })
+        fun ok(v: Video) = fits(v.id, v.title, v.duration, v.isShort)
         fun of(v: Video) = RFound(v.id, v.url, v.title, v.channel, maxOf(0L, v.duration) * 1000, v.views, "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", v.isShort, v.uploadText)
         val (links, names) = TopicLogic.channels(t.channels)
         val own = ArrayList<RFound>()
         for (u in links) {
             tick()
             say(t("канал ", "channel ") + u.substringAfterLast('/'))
-            runCatching { YouTube.importList(u, 60, SearchFilters(period = t.period), stop, shorts = t.maxSec <= 60) }
+            runCatching { YouTube.importList(u, 60, SearchFilters(period = t.period), stop, shorts = t.shape == "v") }
                 .onSuccess { l -> own += l.filter { ok(it) }.map { of(it).let { f -> if (f.channel.isBlank()) f.copy(channel = u.substringAfterLast('/')) else f } } }
                 .onFailure { e -> if (e is CancellationException) throw e; RemakeLog.w("", "channel $u: ${e.message}") }
         }
         // texts throw out many: search with a reserve
-        val limit = (t.count * (if (t.strict < 2) 4 else 2)).coerceIn(60, 1200)
-        val tag = if (t.maxSec <= 60) " shorts" else ""
+        val limit = (t.count * (if (t.strict < 2) 4 else 2) * (if (t.shape.isEmpty()) 2 else 3) / 2).coerceIn(60, 1200)
+        val tag = if (TopicLogic.shorts(t)) " shorts" else ""
         val q = (names + t.queries).map { if ("short" in it.lowercase() || "шортс" in it.lowercase()) it else it + tag }.distinctBy { it.lowercase() }
-        val videos = YouTube.search(q, SearchFilters(limit = limit, period = t.period), stop, { !ok(it) }) { n, s -> tick(); say(t("ищу: $n · $s", "searching: $n · $s")) }
+        val videos = YouTube.search(q, SearchFilters(limit = limit, period = t.period, country = VideoLang.country(t.langMode, t.langs)), stop, { !ok(it) }) { n, s -> tick(); say(t("ищу: $n · $s", "searching: $n · $s")) }
         BgTasks.checkpoint()
-        val all = (own.distinctBy { it.id } + TopicLogic.mix(videos.map { it.query to of(it) })).distinctBy { it.id }.filterNot { TopicLogic.stopped(it, words) }
-        RemakeLog.i("", "theme ${t.name}: channels ${own.size}, search ${videos.size} by ${q.size} queries, to check ${all.size}")
+        val pairs = videos.map { it.query to of(it) }
+        val recs = if (!t.graph) emptyList() else {
+            val from = (own.distinctBy { it.id }.take(10) + TopicLogic.mix(pairs)).distinctBy { it.id }.filterNot { TopicLogic.stopped(it, words) }.map { it.id }
+            walk(t, from, say) { x -> x.url.isNotEmpty() && fits(x.id, x.title, x.duration, x.isShort) && !TopicLogic.stopped(ofRec(x, 0), words) }
+        }
+        BgTasks.checkpoint()
+        val all = (own.distinctBy { it.id } + TopicLogic.mix(pairs + recs.map { "\u0000${it.depth}" to it })).distinctBy { it.id }.filterNot { TopicLogic.stopped(it, words) }
+        RemakeLog.i("", "theme ${t.name}: channels ${own.size}, search ${videos.size} by ${q.size} queries, recommendations ${recs.size}, to check ${all.size}")
         if (all.isEmpty()) error(t("Новых видео не нашлось. Измените запрос, возьмите период больше или нажмите «Забыть показанные».", "No new videos. Change the request, take a longer period or tap \"Forget the shown ones\"."))
         val good = ArrayList<RFound>()
         val out = ArrayList<RFound>()
         val blind = ArrayList<RFound>()
-        if (t.strict >= 2) good += all.take(t.count)
-        else {
-            // Throwable: a phone the library was not built for has no native part of it
-            val scan = try { TextScan(Lumen.app) } catch (e: Throwable) { RemakeLog.w("", "text detector: ${e.javaClass.simpleName}: ${e.message}"); null }
-            try {
-                for (part in all.chunked(TopicLogic.PART)) {
-                    if (good.size >= t.count) break
-                    BgTasks.checkpoint()
-                    say(t("проверяю надписи: подходит ${good.size} из ${t.count}", "checking for texts: ${good.size} of ${t.count} fit"))
-                    val lv = if (scan == null) emptyMap() else try { texts(scan, part) } catch (e: Exception) { if (e is CancellationException) throw e; RemakeLog.w("", "text check: ${e.message}"); emptyMap() }
-                    val (yes, no) = TopicLogic.split(part.mapIndexed { k, f -> f.copy(text = lv[k] ?: -1) }, t.strict)
-                    // a part nothing of which could be checked waits: shown only when the whole check does not work
-                    if (lv.isEmpty()) blind += yes else good += yes
+        val unsure = ArrayList<RFound>()
+        val looks = t.strict < 2 || t.shape.isNotEmpty()
+        // Throwable: a phone the library was not built for has no native part of it
+        val scan = if (t.strict >= 2) null else try { TextScan(Lumen.app) } catch (e: Throwable) { RemakeLog.w("", "text detector: ${e.javaClass.simpleName}: ${e.message}"); null }
+        try {
+            for (part0 in all.chunked(TopicLogic.PART)) {
+                if (good.size >= t.count) break
+                BgTasks.checkpoint()
+                say(t("проверяю видео: подходит ${good.size} из ${t.count}", "checking the videos: ${good.size} of ${t.count} fit"))
+                val frames = if (looks) frames(part0) else emptyMap()
+                var part = part0
+                if (t.shape.isNotEmpty()) {
+                    val (fit, not) = shapes(part0, frames).partition { TopicLogic.shapeOk(t.shape, it.shape) }
+                    part = fit
+                    not.forEach { f -> frames[f.id]?.forEach { it.recycle() } }
+                    val (no, dark) = not.map { it.copy(why = "shape") }.partition { it.shape != Shape.UNKNOWN }
                     out += no
-                    if (good.isEmpty() && blind.size >= t.count) break
+                    unsure += dark
                 }
-            } finally {
-                scan?.close()
+                val lv = if (scan == null) emptyMap() else try { texts(scan, part, frames) } catch (e: Exception) { if (e is CancellationException) throw e; RemakeLog.w("", "text check: ${e.message}"); emptyMap() }
+                val (yes0, no) = if (t.strict >= 2) part to emptyList() else TopicLogic.split(part.mapIndexed { k, f -> f.copy(text = lv[k] ?: -1) }, t.strict)
+                out += no
+                val yes = byPage(t, min, byLang, yes0.take(t.count - good.size), out)
+                // a part nothing of which could be checked waits: shown only when the whole check does not work
+                if (t.strict < 2 && lv.isEmpty()) blind += yes else good += yes
+                if (good.isEmpty() && blind.size >= t.count) break
             }
+        } finally {
+            scan?.close()
         }
-        if (good.isEmpty() && out.isEmpty()) good += blind else out += blind
+        if (good.isEmpty() && out.none { it.text >= 0 }) good += blind else out += blind
         val list = good.take(t.count)
-        RemakeLog.i("", "theme ${t.name}: ${list.size} fit, ${out.count { it.text > 0 }} dropped with texts, ${(list + out).count { it.text < 0 }} not checked")
+        RemakeLog.i("", "theme ${t.name}: ${list.size} fit, ${out.count { it.text > 0 }} dropped with texts, ${out.count { it.why == "shape" }} of another shape, ${unsure.size} of unknown shape, ${out.count { it.why.isNotEmpty() && it.why != "shape" }} in another language")
         // those with texts are not looked at again tomorrow; a looser choice later may want them, then "forget the shown ones"
         remember((list + out).map { SeenVideo(it.id, it.title, it.url) })
-        setDropped(t.id, TopicLogic.addOut(dropped(t.id), out))
-        if (list.isEmpty()) error(t("Все найденные видео с надписями: они лежат в «Отсеянных» этой темы. Можно смягчить проверку в её настройках.", "Every found video has texts on it: they are in \"Dropped\" of this theme. You can loosen the check in its settings."))
+        // the shape could not be told (no network?): to be looked at by hand, and by the next search again
+        setDropped(t.id, TopicLogic.addOut(dropped(t.id), out + unsure))
+        if (list.isEmpty()) error(t("Ни одно найденное видео не прошло фильтры: они лежат в «Отсеянных» этой темы с причиной. Можно смягчить фильтры в её настройках.", "No found video passed the filters: they are in \"Dropped\" of this theme with the reason. You can loosen the filters in its settings."))
         setFound(t.id, TopicLogic.merge(found(t.id), list, marks.ids, now))
         return list.size
     }
@@ -466,32 +518,100 @@ object RemakeTopics {
     /** Search queries of the theme: new ones from Gemini every three days, else the old ones or the request itself. */
     private fun queries(t: RTopic, say: (String) -> Unit): RTopic {
         val ask = t.request.ifBlank { t.name }.trim()
-        if (t.queries.isNotEmpty() && t.queriesFor == ask && System.currentTimeMillis() - t.queriesAt < TopicLogic.QUERIES_MS) return t
+        val key = TopicLogic.queryKey(t)
+        if (t.queries.isNotEmpty() && t.queriesFor == key && System.currentTimeMillis() - t.queriesAt < TopicLogic.QUERIES_MS) return t
         say(t("Gemini придумывает запросы…", "Gemini thinks up the queries…"))
-        val old = if (t.queriesFor == ask) t.queries else emptyList()
+        val old = if (t.queriesFor == key) t.queries else emptyList()
         val got = runCatching {
-            val text = Prompts.get("remake_topic").replace("{old}", old.joinToString("; ").ifBlank { "—" }).replace("{length}", if (t.maxSec <= 60) "шортсы" else "видео до ${t.maxSec / 60} мин").replace("{request}", ask)
-            RemakeJob.ask("", "queries", Remake.models(RemakePrefs.opt.model, true)) { m ->
+            val text = Prompts.get("remake_topic").replace("{old}", old.joinToString("; ").ifBlank { "—" }).replace("{length}", TopicLogic.lengthWords(t)).replace("{request}", ask) +
+                if (key == ask) "" else (if (t.langMode == VideoLang.ONLY) "\nНужны видео только на этих языках, запросы пиши тоже только на них: " else "\nНе нужны видео на этих языках, запросов на них не пиши: ") + t.langs.joinToString(", ") { java.util.Locale(it).getDisplayLanguage(java.util.Locale("ru")) }
+            RemakeJob.ask("", "queries", RemakePrefs.models(RemakePrefs.opt.model, true)) { m ->
                 Llm.complete(Provider.GEMINI, m, "", text, json = true, maxTokens = 3000, task = "remake_topic", schema = TopicLogic.QUERY_SCHEMA, neighbours = false, light = true)
             }.text.let { a -> RemakeFind.parseAnswer(a, null).queries }
         }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "queries: ${e.message}"); emptyList() }
         RemakeLog.i("", "theme ${t.name}: queries $got")
         val q = got.ifEmpty { old }.ifEmpty { listOf(ask.take(100)) }
-        val n = t.copy(queries = q, queriesAt = if (got.isEmpty()) 0 else System.currentTimeMillis(), queriesFor = ask)
+        val n = t.copy(queries = q, queriesAt = if (got.isEmpty()) 0 else System.currentTimeMillis(), queriesFor = key)
         edit(t.id) { it.copy(queries = n.queries, queriesAt = n.queriesAt, queriesFor = n.queriesFor) }
         return n
     }
 
+    /** [WnItem.isShort] is also true for any video up to a minute: that says nothing of its shape. */
+    private fun ofRec(x: WnItem, depth: Int) = RFound(x.id, x.url, x.title, x.channel, maxOf(0L, x.duration) * 1000, x.views, "https://i.ytimg.com/vi/${x.id}/mqdefault.jpg", x.isShort && x.duration !in 1..60, x.uploadText, depth = depth)
+
+    /** Fitting videos from the graph of recommendations; Gemini leaves those on the theme, since the graph drifts away from it. */
+    private fun walk(t: RTopic, seeds: List<String>, say: (String) -> Unit, ok: (WnItem) -> Boolean): List<RFound> {
+        val start = YtQuery.periodStart(t.period, System.currentTimeMillis())
+        var opened = 0
+        val got = RecWalk.walk(seeds, t.depth, t.pages, { x: WnItem -> x.id }) { d, ids ->
+            BgTasks.checkpoint()
+            say(t("рекомендации: глубина $d из ${t.depth}, страниц ${opened + ids.size} из ${t.pages}", "recommendations: depth $d of ${t.depth}, pages ${opened + ids.size} of ${t.pages}"))
+            opened += ids.size
+            val pages = Par.map(ids) { _, id -> WatchNext.get(id).items }
+            RemakeLog.i("", "graph depth $d: ${ids.size} pages, ${pages.count { it == null }} failed, ${pages.sumOf { it?.size ?: 0 }} videos")
+            pages.map { l -> l.orEmpty().filter { ok(it) && !(start > 0 && it.uploadMs in 1 until start) } }
+        }.map { (d, x) -> ofRec(x, d) }
+        BgTasks.checkpoint()
+        if (got.isEmpty()) return got
+        val part = TopicLogic.mix(got.map { it.depth.toString() to it }).take(200)
+        say(t("Gemini убирает рекомендации не по теме…", "Gemini drops recommendations off the theme…"))
+        val pick = runCatching {
+            RemakeJob.ask("", "graph pick", RemakePrefs.models(RemakePrefs.opt.model, true)) { m ->
+                Llm.complete(Provider.GEMINI, m, "", RemakeFind.pickPrompt(Prompts.get("remake_pick"), t.request.ifBlank { t.name }, part, part.size),
+                    json = true, maxTokens = 3000, task = "remake_pick", schema = RemakeFind.PICK_SCHEMA, neighbours = false, light = true)
+            }.text.let { RemakeFind.parsePick(it, part.size, part.size) }
+        }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "graph pick: ${e.message}"); emptyList() }
+        RemakeLog.i("", "graph: ${got.size} fit, ${pick.size} of ${part.size} on the theme")
+        return if (pick.isEmpty()) part else pick.map { part[it] }
+    }
+
+    /** Three frames of every video by its id. */
+    private fun frames(part: List<RFound>): Map<String, List<Bitmap>> {
+        val got = Par.map(part.flatMap { f -> (1..3).map { f.id to it } }, 8) { _, (id, k) -> frame(id, k) }
+        return part.indices.associate { n -> part[n].id to (0..2).mapNotNull { got[n * 3 + it] } }
+    }
+
+    /** Shapes by the bars of the frames; where they do not tell, YouTube is asked whether it is a Short. */
+    private fun shapes(part: List<RFound>, frames: Map<String, List<Bitmap>>): List<RFound> {
+        val seen = part.map { f ->
+            val l = frames[f.id].orEmpty()
+            if (f.short) Shape.TALL else if (l.isEmpty()) Shape.UNKNOWN else {
+                val (w, h) = l[0].width to l[0].height
+                Shape.of(l.filter { it.width == w && it.height == h }.map { b -> IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) } }, w, h)
+            }
+        }
+        val asked = Par.map(part.indices.filter { seen[it] == Shape.UNKNOWN }) { _, n -> n to Shape.ask(part[n].id) }.filterNotNull().toMap()
+        BgTasks.checkpoint()
+        RemakeLog.i("", "shapes: ${seen.count { it == Shape.TALL }} vertical, ${seen.count { it == Shape.WIDE }} horizontal by frames; by page ${asked.values.count { it == Shape.TALL }} / ${asked.values.count { it == Shape.WIDE }}, unknown ${asked.values.count { it == Shape.UNKNOWN }}")
+        return part.mapIndexed { n, f -> f.copy(shape = asked[n] ?: seen[n]) }
+    }
+
+    /** The page of the video tells the language of the speech and the length YouTube did not give in the list; the rest goes to [out]. */
+    private fun byPage(t: RTopic, min: Int, byLang: Boolean, l: List<RFound>, out: MutableList<RFound>): List<RFound> {
+        val ask = l.filter { byLang || it.durMs <= 0 }
+        if (ask.isEmpty()) return l
+        val got = ask.map { it.id }.zip(Par.map(ask) { _, f -> WatchNext.get(f.id) }).toMap()
+        BgTasks.checkpoint()
+        return l.mapNotNull { f ->
+            val p = got[f.id] ?: return@mapNotNull f
+            val x = if (f.durMs <= 0 && p.duration > 0) f.copy(durMs = p.duration * 1000) else f
+            val lang = VideoLang.code(p.speech)
+            when {
+                byLang && lang.isNotEmpty() && !VideoLang.ok(t.langMode, t.langs, lang, f.title) -> { out += x.copy(why = lang); null }
+                x.durMs > 0 && !RemakeFind.fitsVideo(x.durMs / 1000, false, t.maxSec, min) -> null
+                else -> x
+            }
+        }
+    }
+
     /** The largest text on three frames of every video, found on the phone itself; no frames or no detector — not in the answer. */
-    private fun texts(scan: TextScan, part: List<RFound>): Map<Int, Int> {
-        val frames = Par.map(part.flatMap { f -> (1..3).map { f to it } }, 8) { _, (f, k) -> frame(f.id, k) }
+    private fun texts(scan: TextScan, part: List<RFound>, frames: Map<String, List<Bitmap>>): Map<Int, Int> {
         val out = HashMap<Int, Int>()
         var ms = 0L
         for (n in part.indices) {
             BgTasks.checkpoint()
-            for (k in 0..2) {
-                val b = frames[n * 3 + k] ?: continue
-                val pic = middle(b, part[n].short)
+            for ((k, b) in frames[part[n].id].orEmpty().withIndex()) {
+                val pic = middle(b, part[n].short || part[n].shape == Shape.TALL)
                 val t0 = System.currentTimeMillis()
                 val boxes = scan.boxes(pic)
                 ms += System.currentTimeMillis() - t0
@@ -501,7 +621,7 @@ object RemakeTopics {
                 if (lv > 0) RemakeLog.i("", "text $lv on ${part[n].id} frame $k: " + boxes.take(4).joinToString(" ") { "%.0fx%.1f@%.0f,%.0f".format(Locale.US, it.w * 100, it.h * 100, it.x0 * 100, it.y0 * 100) })
             }
         }
-        val count = frames.count { it != null }
+        val count = part.sumOf { frames[it.id].orEmpty().size }
         RemakeLog.i("", "text check: ${part.size} videos, $count frames, ${if (count > 0) ms / count else 0} ms each")
         return out
     }

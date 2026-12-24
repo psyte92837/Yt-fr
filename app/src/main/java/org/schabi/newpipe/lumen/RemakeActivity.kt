@@ -513,11 +513,14 @@ class RemakeActivity : LumenBase() {
 
     private fun settings(): Unit = bottomSheet(t("⚙ Настройки: ролик на основе видео", "⚙ Settings: video from a video"), onDismiss = { keepTyped { render() } }) { dismiss ->
         muted(t("Только для этого раздела: общие настройки ИИ и Студии не меняются.", "Only for this section: the general AI and Studio settings stay as they are."))
-        spinner(t("Кто смотрит видео и пишет текст", "Who watches the video and writes the text"), modelChoices(), opt.model) { opt = opt.copy(model = it); RemakePrefs.opt = opt }
-        val own = edit(t("Или своя модель Gemini (id)", "Or your own Gemini model (id)"), if (Remake.MODELS.any { it.first == opt.model }) "" else opt.model)
+        val byOne = Col(ctx, 0)
+        byOne.spinner(t("Кто смотрит видео и пишет текст", "Who watches the video and writes the text"), modelChoices(), opt.model) { opt = opt.copy(model = it); RemakePrefs.opt = opt }
+        val own = byOne.edit(t("Или своя модель Gemini (id)", "Or your own Gemini model (id)"), if (Remake.MODELS.any { it.first == opt.model }) "" else opt.model)
         own.addTextChangedListener(changed { s -> val m = s.trim(); if (m.startsWith("gemini-")) { opt = opt.copy(model = m); RemakePrefs.opt = opt } })
-        muted(t("По умолчанию 3.5 Flash: на проверке точнее всех попала в склейки и связно написала по-татарски. Если модель перегружена, ответит запасная.",
+        byOne.muted(t("По умолчанию 3.5 Flash: на проверке точнее всех попала в склейки и связно написала по-татарски. Если модель перегружена, ответит запасная.",
             "3.5 Flash by default: in our check it hit the cuts best and wrote coherent Tatar. When it is overloaded a spare model answers."))
+        add(byOne.root, 0)
+        modelOrder { byOne.root.visibility = if (it) View.GONE else View.VISIBLE }
         h2(t("🎯 Синхрон с картинкой", "🎯 Sync with the picture"))
         check(t("Привязывать реплики к кадрам (точнее совпадают с видео)", "Put the lines on their shots (closer to the picture)"), opt.byShot) { opt = opt.copy(byShot = it); RemakePrefs.opt = opt }
         check(t("…и в «Своём контенте» (по промпту и готовый текст)", "…in \"own content\" too (by prompt and ready text)"), opt.byShotOwn) { opt = opt.copy(byShotOwn = it); RemakePrefs.opt = opt }
@@ -604,6 +607,59 @@ class RemakeActivity : LumenBase() {
         )
     }
 
+    /** The author's own order of models; [has] is told whether there is one. */
+    private fun Col.modelOrder(has: (Boolean) -> Unit) {
+        val box = Col(ctx, 0)
+        fun fill() {
+            val l = RemakePrefs.order
+            has(l.isNotEmpty())
+            l.firstOrNull()?.let { m -> if (opt.model != m) { opt = opt.copy(model = m); RemakePrefs.opt = opt } }
+            box.root.removeAllViews()
+            box.h2(t("🥇 Свой порядок моделей", "🥇 Your own order of models"))
+            box.muted(if (l.isEmpty()) t("Не задан: первой отвечает модель выше, потом запасные Lumen. Отметьте модели по порядку, и при лимите Lumen пойдёт по вашему списку.",
+                "Not set: the model above answers first, then the spare ones of Lumen. Tick models in order, and at a limit Lumen goes by your list.")
+            else t("Модель пробуется на всех ваших ключах, и только потом Lumen берёт следующую. Действует на реплики, вычитку и поиск видео.",
+                "A model is tried with all your keys, only then Lumen takes the next one. It works for lines, proofreading and finding videos."))
+            for ((k, m) in l.withIndex()) {
+                box.p("${k + 1}. " + m.removePrefix("gemini-") + GeminiPool.spentKeys(m).let { s -> if (s.isEmpty()) "" else "\n⏳ " + s.joinToString("; ") }, 15f)
+                box.row(
+                    btn(ctx, t("↑ Выше", "↑ Up"), style = BtnStyle.TEXT) { if (k > 0) { RemakePrefs.order = l.toMutableList().apply { add(k - 1, removeAt(k)) }; fill() } },
+                    btn(ctx, t("↓ Ниже", "↓ Down"), style = BtnStyle.TEXT) { if (k < l.lastIndex) { RemakePrefs.order = l.toMutableList().apply { add(k + 1, removeAt(k)) }; fill() } },
+                    btn(ctx, t("✕ Убрать", "✕ Remove"), style = BtnStyle.TEXT) { RemakePrefs.order = l - m; fill() }
+                )
+            }
+            if (l.isNotEmpty()) box.check(t("Если все заняты, спросить запасные Lumen", "When all are out, ask the spare ones of Lumen"), RemakePrefs.spare) { RemakePrefs.spare = it }
+            box.button(t("＋ Загрузить список моделей и отметить", "＋ Load the list of models and tick"), style = BtnStyle.TONAL) {
+                toast(t("Загружаю список…", "Loading the list…"))
+                Lumen.async({ Remake.textModels(Llm.listModels(Provider.GEMINI)) }, ::err) { all -> pickModels(all) { fill() } }
+            }
+            if (l.isNotEmpty()) box.button(t("Вернуть порядок Lumen", "Back to the order of Lumen"), style = BtnStyle.TEXT) { RemakePrefs.order = emptyList(); fill() }
+        }
+        add(box.root, 0)
+        fill()
+    }
+
+    /** Models of the key: a tap gives the next number, a tap again takes it away. */
+    private fun pickModels(all: List<String>, done: () -> Unit) {
+        if (all.isEmpty()) return toast(t("Список пуст", "The list is empty"))
+        bottomSheet(t("Модели по приоритету", "Models by priority"), onDismiss = done) { dismiss ->
+            muted(t("Нажимайте в том порядке, в каком их спрашивать: первая — главная. Не каждая модель умеет смотреть видео и работает на бесплатном ключе: если откажет, Lumen возьмёт следующую.",
+                "Tap in the order they are to be asked: the first is the main one. Not every model can watch videos or works with a free key: when it refuses, Lumen takes the next one."))
+            val box = Col(ctx, 0)
+            fun fill() {
+                val on = RemakePrefs.order
+                box.root.removeAllViews()
+                box.chips((on.filter { it !in all } + all).map { m ->
+                    val k = on.indexOf(m)
+                    chip(ctx, (if (k >= 0) "${k + 1}. " else "") + m.removePrefix("gemini-"), k >= 0) { RemakePrefs.order = if (k >= 0) on - m else on + m; fill() }
+                }, collapseAfter = 99)
+            }
+            add(box.root, 4)
+            fill()
+            button(t("Готово", "Done"), primary = true) { dismiss() }
+        }
+    }
+
     private fun modelChoices() = Remake.MODELS.map { it.first to if (ru) it.second else it.third }.let { l -> if (l.any { it.first == opt.model }) l else l + (opt.model to opt.model) }
 
     private fun pickClip(done: () -> Unit) {
@@ -662,7 +718,7 @@ class RemakeActivity : LumenBase() {
             batchEdit = e
             e.addTextChangedListener(changed { batchReq = it })
             spinner(t("Сколько ссылок", "How many links"), RemakeFind.COUNTS.map { it.toString() to it.toString() }, batchCount.toString()) { batchCount = it.toIntOrNull() ?: RemakeFind.COUNT }
-            spinner(t("Длина видео", "Video length"), RemakeFind.LENGTHS.map { sec -> sec.toString() to if (sec <= 60) t("Шортсы, до 1 мин", "Shorts, up to 1 min") else t("до ${sec / 60} мин", "up to ${sec / 60} min") },
+            spinner(t("Длина видео", "Video length"), RemakeFind.LENGTHS.map { sec -> sec.toString() to RemakeFind.lengthName(sec) + if (sec == 180) t(" (все шортсы)", " (all Shorts)") else "" },
                 batchMax.toString()) { batchMax = it.toIntOrNull() ?: RemakeFind.MAX_SEC }
             if (task != null) {
                 val (tv, _) = working(task.message.ifBlank { t("Ищу…", "Searching…") })
@@ -738,14 +794,20 @@ class RemakeActivity : LumenBase() {
                 addView(text(ctx, f.title.ifBlank { f.id }, 14f, bold = true).apply { maxLines = 2 })
                 if (mark.isNotEmpty()) addView(text(ctx, mark, 13f, bold = true, color = Palette.ACCENT))
                 addView(text(ctx, listOfNotNull(f.channel.ifBlank { null }, if (f.durMs > 0) StudioEdit.clock(f.durMs) else null, if (f.views > 0) "👁 " + Fmt.num(f.views) else null,
-                    if (f.gemini) t("🔗 от Gemini", "🔗 from Gemini") else t("🔎 поиск", "🔎 search"), textLabel(f)).joinToString(" · "), 12f, color = Palette.MUTED).apply { maxLines = 2 })
+                    if (f.depth > 0) t("🕸 рекомендации, глубина ${f.depth}", "🕸 recommendations, depth ${f.depth}") else if (f.gemini) t("🔗 от Gemini", "🔗 from Gemini") else t("🔎 поиск", "🔎 search"), textLabel(f)).joinToString(" · "), 12f, color = Palette.MUTED).apply { maxLines = 2 })
                 setOnClickListener { preview(f, box.isChecked, marks) { v -> box.isChecked = v } }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }, 0)
     }
 
     /** Quick look at a found video: a big picture, its data, to watch it in the player, to tick it. */
-    private fun textLabel(f: RFound): String? = when (f.text) {
+    private fun textLabel(f: RFound): String? = when {
+        f.why == "shape" -> when (f.shape) { Shape.TALL -> t("вертикальное", "vertical"); Shape.WIDE -> t("горизонтальное", "horizontal"); else -> t("ориентация не определена", "orientation unknown") }
+        f.why.isNotEmpty() -> t("язык речи: ", "speech: ") + (VideoLang.all.firstOrNull { it.first == f.why }?.second ?: f.why)
+        else -> textFound(f)
+    }
+
+    private fun textFound(f: RFound): String? = when (f.text) {
         0 -> t("без надписей", "no texts")
         1 -> t("мелкая надпись", "a small text")
         2 -> t("с надписями", "with texts")

@@ -250,6 +250,16 @@ object Remake {
         return if (proof && chosen == MODEL) all.drop(1).dropLast(1) + MODEL + all.last() else all
     }
 
+    /** [models] by the author's own [order] of them, when there is one. */
+    fun ordered(order: List<String>, spare: Boolean, chosen: String, proof: Boolean, own: Boolean): List<String> =
+        if (order.isEmpty()) models(chosen, proof)
+        else ((if (own) listOf(chosen) else emptyList()) + order + if (spare) models(order.first(), false) else emptyList()).distinct()
+
+    private val notText = Regex("tts|transcribe|image|embedding|audio|live|robotics|computer-use|aqa|veo|imagen|banana|lyria|gemma|customtools|deep-research|omni")
+
+    /** Models of the key that can watch a video and write: no voices, pictures, vectors. */
+    fun textModels(all: List<String>): List<String> = all.filter { it.startsWith("gemini") && !notText.containsMatchIn(it) }
+
     /** Should the next model be asked after HTTP [code]? A limit, an overload or a missing model — yes; a bad key — no. */
     fun nextModel(code: Int): Boolean = code == 429 || code == 404 || code in 500..599
 

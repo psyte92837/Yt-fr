@@ -24,7 +24,13 @@ data class RFound(
     val id: String, val url: String, val title: String, val channel: String, val durMs: Long, val views: Long, val thumb: String,
     val short: Boolean, val upload: String = "", val gemini: Boolean = false,
     /** Text put on the picture: −1 not checked, 0 none, 1 small (a mark, a nick), 2 large. */
-    val text: Int = -1
+    val text: Int = -1,
+    /** [Shape]. */
+    val shape: Int = Shape.UNKNOWN,
+    /** Steps by recommendations from the search to it (0 — found by the search itself). */
+    val depth: Int = 0,
+    /** Why it was dropped, when not for its texts: "shape" or the code of a language. */
+    val why: String = ""
 )
 
 /**
@@ -50,6 +56,12 @@ object RemakeFind {
     /** Longest source, seconds: Shorts, up to 3 minutes, up to the limit of the section. */
     const val MAX_SEC = 600
     val LENGTHS = listOf(60, 180, 600)
+
+    fun lengthName(sec: Int): String = when {
+        sec < 60 -> t("до $sec с", "up to $sec s")
+        sec % 60 != 0 -> t("до ${sec / 60}:${"%02d".format(sec % 60)}", "up to ${sec / 60}:${"%02d".format(sec % 60)}")
+        else -> t("до ${sec / 60} мин", "up to ${sec / 60} min")
+    }
 
     fun findPrompt(template: String, request: String, count: Int, maxSec: Int, source: String): String =
         template.replace("{source}", if (source.isBlank()) "" else source.trim() + " ")
@@ -80,7 +92,7 @@ object RemakeFind {
     fun fits(durSec: Long, maxSec: Int, id: String, sourceId: String?): Boolean = durSec in 1..maxSec.toLong() && id != sourceId
 
     /** The same for a found video: YouTube does not tell the length of a Short on the Shorts tab of a channel. */
-    fun fitsVideo(durSec: Long, short: Boolean, maxSec: Int): Boolean = durSec in 1..maxSec.toLong() || (short && durSec <= 0)
+    fun fitsVideo(durSec: Long, short: Boolean, maxSec: Int, minSec: Int = 0): Boolean = durSec in maxOf(1L, minSec.toLong())..maxSec.toLong() || (short && durSec <= 0)
 
     /** Queries for the search on YouTube: Gemini's own, its channels, or the request itself. */
     fun searchQueries(a: RAnswer, request: String, maxSec: Int): List<String> {
@@ -110,7 +122,8 @@ object RemakeFind {
         .put("found", JSONArray().apply {
             s.found.forEach { f ->
                 put(JSONObject().put("id", f.id).put("url", f.url).put("title", f.title).put("channel", f.channel).put("dur", f.durMs)
-                    .put("views", f.views).put("thumb", f.thumb).put("short", f.short).put("upload", f.upload).put("gemini", f.gemini).put("text", f.text))
+                    .put("views", f.views).put("thumb", f.thumb).put("short", f.short).put("upload", f.upload).put("gemini", f.gemini).put("text", f.text)
+                    .put("shape", f.shape).put("depth", f.depth).put("why", f.why))
             }
         }).toString()
 
@@ -121,7 +134,7 @@ object RemakeFind {
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { f ->
                 val id = f.optString("id").ifBlank { return@mapNotNull null }
                 RFound(id, f.optString("url"), f.optString("title"), f.optString("channel"), f.optLong("dur"), f.optLong("views", -1), f.optString("thumb"),
-                    f.optBoolean("short"), f.optString("upload"), f.optBoolean("gemini"), f.optInt("text", -1))
+                    f.optBoolean("short"), f.optString("upload"), f.optBoolean("gemini"), f.optInt("text", -1), f.optInt("shape", Shape.UNKNOWN), f.optInt("depth"), f.optString("why"))
             }
         }.orEmpty()
         RSearch(o.optString("request"), o.optString("source"), o.optInt("count", COUNT), o.optInt("maxSec", MAX_SEC), found,
@@ -197,7 +210,7 @@ object RemakeBatch {
             say(t("Спрашиваю Gemini…", "Asking Gemini…"))
             val chosen = model.ifBlank { RemakePrefs.opt.model }
             val answer = runCatching {
-                RemakeJob.ask("", "batch search", Remake.models(chosen, false)) { m ->
+                RemakeJob.ask("", "batch search", RemakePrefs.models(chosen, false, own = model.isNotBlank())) { m ->
                     Llm.complete(Provider.GEMINI, m, "", ask, json = true, maxTokens = 6000, task = "remake_find", schema = RemakeFind.FIND_SCHEMA, neighbours = false)
                 }.text
             }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "batch search: ${e.message}"); "" }
@@ -239,7 +252,7 @@ object RemakeBatch {
                     val more = if (fit.size <= need) fit else {
                         say(t("Gemini выбирает лучшие из ${fit.size}…", "Gemini picks the best of ${fit.size}…"))
                         val pick = runCatching {
-                            RemakeJob.ask("", "pick", Remake.models(chosen, false)) { m ->
+                            RemakeJob.ask("", "pick", RemakePrefs.models(chosen, false, own = model.isNotBlank())) { m ->
                                 Llm.complete(Provider.GEMINI, m, "", RemakeFind.pickPrompt(Prompts.get("remake_pick"), request.ifBlank { source }, fit.take(150), need),
                                     json = true, maxTokens = 2000, task = "remake_pick", schema = RemakeFind.PICK_SCHEMA, neighbours = false, light = true)
                             }.text.let { RemakeFind.parsePick(it, minOf(fit.size, 150), need) }

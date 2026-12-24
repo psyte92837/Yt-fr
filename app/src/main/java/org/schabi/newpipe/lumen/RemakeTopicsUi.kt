@@ -155,8 +155,8 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
 
     /** History of the videos dropped for their texts; a ticked one goes back to the list of the theme. */
     private fun droppedList(c: Col, x: RTopic, out: List<RFound>, marks: RemakeUsed.Marks) {
-        c.muted(t("Здесь видео, на которых нашлись надписи или которые не удалось проверить. В утренний список они не попадают. Нажмите на картинку, чтобы посмотреть, а если видео подходит, отметьте его: оно перейдёт в список темы.",
-            "Videos with texts on them, and those that could not be checked. They are not in the morning list. Tap a picture to look; if the video is fine, tick it: it goes to the list of the theme."))
+        c.muted(t("Здесь видео, которые не прошли фильтры темы: надписи, ориентация, язык, или их не удалось проверить. В утренний список они не попадают. Нажмите на картинку, чтобы посмотреть, а если видео подходит, отметьте его: оно перейдёт в список темы.",
+            "Videos that did not pass the filters of the theme (texts, orientation, language) or could not be checked. They are not in the morning list. Tap a picture to look; if the video is fine, tick it: it goes to the list of the theme."))
         if (out.isNotEmpty()) c.button(t("🗑 Удалить все отсеянные", "🗑 Delete all the dropped"), style = BtnStyle.TEXT) { deleteAll(x, out.map { it.id }) }
         for (f in out.take(shown)) c.card {
             button(t("🗑 Удалить", "🗑 Delete"), style = BtnStyle.TEXT) { deleteOne(x, f) }
@@ -248,8 +248,47 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
 
     // ---------- settings of a theme ----------
 
-    private fun blank(name: String = "", request: String = "") = RTopic("t" + System.currentTimeMillis(), name, request, opt = RemakePrefs.opt.let { if (it.mode == Remake.BY_TEXT) it.copy(mode = Remake.BY_VIDEO) else it })
+    private fun blank(name: String = "", request: String = "") = RTopic("t" + System.currentTimeMillis(), name, request, maxSec = TopicLogic.SHORTS_SEC, opt = RemakePrefs.opt.let { if (it.mode == Remake.BY_TEXT) it.copy(mode = Remake.BY_VIDEO) else it })
     private fun create() = settings(blank())
+
+    /** All languages, only the ticked ones, or all but the ticked. */
+    private fun Col.languages(start: RTopic, set: ((RTopic) -> RTopic) -> Unit) {
+        var mode = start.langMode
+        val on = start.langs.toMutableSet()
+        val box = Col(ctx, 0)
+        fun fill() {
+            box.root.removeAllViews()
+            if (mode == VideoLang.ANY) return
+            box.chips(VideoLang.all.map { (code, name) ->
+                chip(ctx, name, code in on) {
+                    if (!on.add(code)) on.remove(code)
+                    set { it.copy(langs = on.toList()) }
+                    fill()
+                }
+            }, collapseAfter = 99)
+            box.muted((if (on.isEmpty()) t("Ничего не отмечено: фильтр не действует. ", "Nothing is ticked: the filter is off. ") else "") +
+                t("Язык Lumen узнаёт по названию, а у подошедших ещё и по речи (автосубтитры YouTube). Если речи нет, решает название.", "Lumen tells the language by the title, and for the fitting ones by the speech too (YouTube's automatic subtitles). Without speech the title decides."))
+        }
+        spinner(t("Язык видео", "Language of the videos"), listOf(VideoLang.ANY to t("Все подряд", "Any"), VideoLang.ONLY to t("Только отмеченные", "Only the ticked"), VideoLang.NOT to t("Кроме отмеченных", "All but the ticked")), mode) { m ->
+            mode = m
+            if (m == VideoLang.ONLY && on.isEmpty()) on += "en"
+            set { it.copy(langMode = m, langs = on.toList()) }
+            fill()
+        }
+        add(box.root, 0)
+        fill()
+    }
+
+    private fun Col.graph(start: RTopic, set: ((RTopic) -> RTopic) -> Unit) {
+        val box = Col(ctx, 0)
+        check(t("🕸 Искать и в рекомендациях YouTube", "🕸 Look through YouTube's recommendations too"), start.graph) { v -> set { it.copy(graph = v) }; box.root.visibility = if (v) android.view.View.VISIBLE else android.view.View.GONE }
+        box.spinner(t("Глубина обхода", "Depth of the walk"), TopicLogic.DEPTHS.map { it to it.toString() }, start.depth) { d -> set { it.copy(depth = d) } }
+        box.spinner(t("Сколько страниц открыть, не больше", "Pages to open, at most"), RecWalk.PAGES.map { it to it.toString() }, start.pages) { n -> set { it.copy(pages = n) } }
+        box.muted(t("От найденных видео Lumen идёт к тем, что YouTube показывает рядом, от них дальше, и так до выбранной глубины. Фильтры те же, а Gemini одним запросом убирает то, что не по теме. Больше страниц — дольше поиск.",
+            "From the found videos Lumen goes to those YouTube shows next to them, and on, down to the chosen depth. The filters are the same, and Gemini drops what is off the theme with one request. More pages take longer."))
+        box.root.visibility = if (start.graph) android.view.View.VISIBLE else android.view.View.GONE
+        add(box.root, 0)
+    }
 
     private fun settings(start: RTopic) {
         var x = start
@@ -268,13 +307,18 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
             val own = edit(t("Сколько видео (от 1 до ${TopicLogic.MAX_COUNT})", "How many videos (1 to ${TopicLogic.MAX_COUNT})"), x.count.toString(), number = true)
             own.addTextChangedListener(a.changed { s -> s.trim().toIntOrNull()?.let { x = x.copy(count = it.coerceIn(1, TopicLogic.MAX_COUNT)) } })
             add(choiceChips(ctx, TopicLogic.COUNTS.map { it to it.toString() }, x.count) { own.setText(it.toString()) }, 0)
-            spinner(t("Длина", "Length"), RemakeFind.LENGTHS.map { s -> s to if (s <= 60) t("Шортсы, до 1 мин", "Shorts, up to 1 min") else t("до ${s / 60} мин", "up to ${s / 60} min") }, x.maxSec) { x = x.copy(maxSec = it) }
+            spinner(t("Ориентация", "Orientation"), listOf("v" to t("📱 Вертикальные", "📱 Vertical"), "h" to t("🖥 Горизонтальные", "🖥 Horizontal"), "" to t("Любые", "Any")), x.shape) { x = x.copy(shape = it) }
+            spinner(t("Длина: не больше", "Length: at most"), TopicLogic.MAX_SECS.map { it to RemakeFind.lengthName(it) }, x.maxSec) { x = x.copy(maxSec = it) }
+            spinner(t("Длина: не меньше", "Length: at least"), TopicLogic.MIN_SECS.map { s -> s to if (s == 0) t("любая", "any") else if (s < 60) t("от $s с", "from $s s") else t("от ${s / 60} мин", "from ${s / 60} min") }, x.minSec) { x = x.copy(minSec = it) }
+            muted(t("Шортсы на YouTube бывают до 3 минут. Если «не меньше» больше, чем «не больше», оно не действует.", "Shorts on YouTube may last up to 3 minutes. \"At least\" longer than \"at most\" is ignored."))
+            languages(x) { f -> x = f(x) }
             spinner(t("Свежесть", "Freshness"), TopicLogic.PERIODS.map { it to when (it) {
                 "today" -> t("за день", "a day"); "week" -> t("за неделю", "a week"); "month" -> t("за месяц", "a month"); "year" -> t("за год", "a year"); else -> t("любая", "any")
             } }, x.period) { x = x.copy(period = it) }
             spinner(t("Надписи на видео", "Texts on the picture"), listOf(0 to t("Совсем без надписей", "None at all"), 1 to t("Мелкие можно (ник, логотип)", "Small ones are fine (a nick, a logo)"), 2 to t("Не проверять", "Do not check")), x.strict) { x = x.copy(strict = it) }
-muted(t("Надписи ищет сам телефон, без Gemini и без лимитов: по три кадра каждого видео, на любом языке. Короткая надпись между кадрами может проскочить, а крупные буквы в самой съёмке (вывеска, приборы) могут посчитаться надписью.",
+            muted(t("Надписи ищет сам телефон, без Gemini и без лимитов: по три кадра каждого видео, на любом языке. Короткая надпись между кадрами может проскочить, а крупные буквы в самой съёмке (вывеска, приборы) могут посчитаться надписью.",
                 "The phone itself looks for texts, without Gemini and its limits: three frames of every video, any language. A short text between the frames may slip through, and large letters in the scene itself (a sign, a dashboard) may count as a text."))
+            graph(x) { f -> x = f(x) }
             edit(t("Любимые каналы: ссылка или @имя, по одному в строке", "Favourite channels: a link or @name, one per line"), x.channels, multiline = true).addTextChangedListener(a.changed { x = x.copy(channels = it) })
             edit(t("Стоп-слова через запятую: реакция, сборник", "Stop words by commas: reaction, compilation"), x.stop, multiline = true).addTextChangedListener(a.changed { x = x.copy(stop = it) })
             h2(t("Как делать ролики этой темы", "How the videos of this theme are made"))

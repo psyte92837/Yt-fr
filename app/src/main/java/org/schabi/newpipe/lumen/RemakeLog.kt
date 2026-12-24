@@ -87,7 +87,7 @@ object RemakeLog {
             "app" to L.appVersion(ctx),
             "android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}",
             "gemini key" to if (runCatching { Llm.geminiKey() }.getOrNull() != null) "yes" else "NO",
-            "settings" to "model ${opt.model} · voice ${opt.voiceModel} ${opt.voiceName} · proofread ${opt.proof} · mode ${opt.mode} · ${opt.quality}p · " +
+            "settings" to "model ${opt.model} · order ${RemakePrefs.order} · voice ${opt.voiceModel} ${RemakePrefs.voiceOrder} ${opt.voiceName} · proofread ${opt.proof} · mode ${opt.mode} · ${opt.quality}p · " +
                 "lang ${opt.lang.ifBlank { "prompt" }} · original ${opt.original}% · clip ${if (RemakePrefs.hasClip) opt.clip.ifBlank { "off" } else "none"}",
             "running" to BgTasks.running().filter { it.key.startsWith(RemakeJob.PREFIX) }.joinToString(" | ") { it.key.removePrefix(RemakeJob.PREFIX) + ": " + it.message }.ifBlank { "nothing" }
         )

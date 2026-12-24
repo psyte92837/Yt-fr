@@ -92,6 +92,16 @@ class RemakeSiftTest {
     }
 
     @Test
+    fun voicesGoInTheOrderOfTheAuthor() {
+        val my = listOf("gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview")
+        // nothing is added and nothing is moved, even for a reading with a manner
+        assertEquals(my, GeminiVoice.chain(GeminiVoice.AUTO, my, true))
+        assertEquals(GeminiVoice.chain(GeminiVoice.AUTO), GeminiVoice.chain(GeminiVoice.AUTO, emptyList(), false))
+        assertEquals("gemini-3.8-flash-lite-tts", GeminiVoice.chain(GeminiVoice.AUTO, emptyList(), true).last())
+        assertEquals(my, GeminiVoice.voiceModels(listOf("gemini-3.5-flash") + my + "lyria-4"))
+    }
+
+    @Test
     fun theSpentKeysAreNamed() {
         val now = 1_780_000_000_000L
         val day = GeminiKeys.until(GeminiKeys.Why.DAILY, now)

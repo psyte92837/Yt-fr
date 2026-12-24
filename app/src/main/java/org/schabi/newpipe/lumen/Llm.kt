@@ -438,20 +438,22 @@ object Llm {
      */
     fun speech(text: String, voice: String, model: String, style: String, task: String = "studio_tts_gemini", pid: String = "",
                /** The style goes only to the models that do not read it aloud, and those are asked first. */
-               careful: Boolean = false, onModel: (String) -> Unit = {}): String {
+               careful: Boolean = false,
+               /** The author's own order of voice models instead of [model]. */
+               order: List<String> = emptyList(), onModel: (String) -> Unit = {}): String {
         val key = geminiKey() ?: throw LlmException(t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini.", "A Gemini key is needed: Settings → AI → Google Gemini."))
         val started = System.currentTimeMillis()
         BgTasks.checkpoint()
         val e = LlmEndpoint(ApiKind.GEMINI, Provider.GEMINI.baseUrl, key)
         // "Auto": always from the best model on every key; a weaker one only when the better is spent on all of them
-        val chain = GeminiPool.modelOrder(GeminiVoice.chain(model).let { l -> if (careful && style.isNotBlank()) l.sortedBy { !GeminiVoice.obeys(it) } else l }, key)
+        val chain = GeminiPool.modelOrder(GeminiVoice.chain(model, order, careful && style.isNotBlank()), key)
         var last: Exception? = null
         for ((i, m) in chain.withIndex()) {
             val st = if (careful && !GeminiVoice.obeys(m)) "" else style
             try {
                 onModel(m)
                 return GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, text, voice, st, task, pid, started) }
-                    .also { speechUsed = m; told(task, GeminiVoice.chain(model).first(), m) }
+                    .also { speechUsed = m; told(task, order.firstOrNull() ?: GeminiVoice.chain(model).first(), m) }
             } catch (x: LlmException) {
                 last = x
                 if (i == chain.lastIndex || !GeminiVoice.tryNext(x.code, x.raw.ifBlank { x.message.orEmpty() })) throw x

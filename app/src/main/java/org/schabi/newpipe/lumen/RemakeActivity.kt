@@ -548,7 +548,10 @@ class RemakeActivity : LumenBase() {
             sec.toString() to if (sec == 0) t("без ограничения", "no limit") else if (sec < 60) t("$sec с", "$sec s") else t("${sec / 60} мин", "${sec / 60} min") + if (sec % 60 != 0) t(" ${sec % 60} с", " ${sec % 60} s") else ""
         }, opt.proofSec.toString()) { opt = opt.copy(proofSec = it.toIntOrNull() ?: Remake.PROOF_SEC); RemakePrefs.opt = opt }
         proofCol.muted(t("Если Gemini не ответил за это время, ролик идёт дальше с черновиком.", "If Gemini has not answered by then, the video goes on with the draft."))
-        spinner(t("Модель голоса", "Voice model"), GeminiVoice.MODELS.map { it.first to if (ru) it.second else it.third }, opt.voiceModel) { opt = opt.copy(voiceModel = it); RemakePrefs.opt = opt }
+        val byVoice = Col(ctx, 0)
+        add(byVoice.root, 0)
+        modelOrder(voice = true) { byVoice.root.visibility = if (it) View.GONE else View.VISIBLE }
+        byVoice.spinner(t("Модель голоса", "Voice model"), GeminiVoice.MODELS.map { it.first to if (ru) it.second else it.third }, opt.voiceModel) { opt = opt.copy(voiceModel = it); RemakePrefs.opt = opt }
         h2(t("🎙 Манера голоса по умолчанию", "🎙 Default manner of the voice"))
         manner(opt, true) { opt = opt.copy(tone = it.tone, wish = it.wish); RemakePrefs.opt = opt }
         h2(t("🎞 Мой ролик: концовка или заставка", "🎞 My clip: outro or intro"))
@@ -607,51 +610,56 @@ class RemakeActivity : LumenBase() {
         )
     }
 
-    /** The author's own order of models; [has] is told whether there is one. */
-    private fun Col.modelOrder(has: (Boolean) -> Unit) {
+    /** The author's own order of models, of text or of the [voice]; [has] is told whether there is one. */
+    private fun Col.modelOrder(voice: Boolean = false, has: (Boolean) -> Unit) {
+        fun put(l: List<String>) { if (voice) RemakePrefs.voiceOrder = l else RemakePrefs.order = l }
         val box = Col(ctx, 0)
         fun fill() {
-            val l = RemakePrefs.order
+            val l = if (voice) RemakePrefs.voiceOrder else RemakePrefs.order
             has(l.isNotEmpty())
-            l.firstOrNull()?.let { m -> if (opt.model != m) { opt = opt.copy(model = m); RemakePrefs.opt = opt } }
+            if (!voice) l.firstOrNull()?.let { m -> if (opt.model != m) { opt = opt.copy(model = m); RemakePrefs.opt = opt } }
             box.root.removeAllViews()
-            box.h2(t("🥇 Свой порядок моделей", "🥇 Your own order of models"))
-            box.muted(if (l.isEmpty()) t("Не задан: первой отвечает модель выше, потом запасные Lumen. Отметьте модели по порядку, и при лимите Lumen пойдёт по вашему списку.",
+            box.h2(if (voice) t("🥇 Свой порядок моделей голоса", "🥇 Your own order of voice models") else t("🥇 Свой порядок моделей", "🥇 Your own order of models"))
+            box.muted(if (voice) (if (l.isEmpty()) t("Не задан: действует «Модель голоса» выше. ", "Not set: \"Voice model\" above works. ") else "") +
+                t("Озвучивать будут только отмеченные модели, каждая сначала на всех ваших ключах. Кончатся все — ролик остановится на озвучке, и его можно продолжить, когда лимит обновится. Flash Lite не слушается «Манеры голоса».",
+                    "Only the ticked models read, each with all your keys first. When all are out, the video stops at the voice and can go on once the limit is renewed. Flash Lite does not follow the manner of the voice.")
+            else if (l.isEmpty()) t("Не задан: первой отвечает модель выше, потом запасные Lumen. Отметьте модели по порядку, и при лимите Lumen пойдёт по вашему списку.",
                 "Not set: the model above answers first, then the spare ones of Lumen. Tick models in order, and at a limit Lumen goes by your list.")
             else t("Модель пробуется на всех ваших ключах, и только потом Lumen берёт следующую. Действует на реплики, вычитку и поиск видео.",
                 "A model is tried with all your keys, only then Lumen takes the next one. It works for lines, proofreading and finding videos."))
             for ((k, m) in l.withIndex()) {
                 box.p("${k + 1}. " + m.removePrefix("gemini-") + GeminiPool.spentKeys(m).let { s -> if (s.isEmpty()) "" else "\n⏳ " + s.joinToString("; ") }, 15f)
                 box.row(
-                    btn(ctx, t("↑ Выше", "↑ Up"), style = BtnStyle.TEXT) { if (k > 0) { RemakePrefs.order = l.toMutableList().apply { add(k - 1, removeAt(k)) }; fill() } },
-                    btn(ctx, t("↓ Ниже", "↓ Down"), style = BtnStyle.TEXT) { if (k < l.lastIndex) { RemakePrefs.order = l.toMutableList().apply { add(k + 1, removeAt(k)) }; fill() } },
-                    btn(ctx, t("✕ Убрать", "✕ Remove"), style = BtnStyle.TEXT) { RemakePrefs.order = l - m; fill() }
+                    btn(ctx, t("↑ Выше", "↑ Up"), style = BtnStyle.TEXT) { if (k > 0) { put(l.toMutableList().apply { add(k - 1, removeAt(k)) }); fill() } },
+                    btn(ctx, t("↓ Ниже", "↓ Down"), style = BtnStyle.TEXT) { if (k < l.lastIndex) { put(l.toMutableList().apply { add(k + 1, removeAt(k)) }); fill() } },
+                    btn(ctx, t("✕ Убрать", "✕ Remove"), style = BtnStyle.TEXT) { put(l - m); fill() }
                 )
             }
-            if (l.isNotEmpty()) box.check(t("Если все заняты, спросить запасные Lumen", "When all are out, ask the spare ones of Lumen"), RemakePrefs.spare) { RemakePrefs.spare = it }
+            if (l.isNotEmpty() && !voice) box.check(t("Если все заняты, спросить запасные Lumen", "When all are out, ask the spare ones of Lumen"), RemakePrefs.spare) { RemakePrefs.spare = it }
             box.button(t("＋ Загрузить список моделей и отметить", "＋ Load the list of models and tick"), style = BtnStyle.TONAL) {
                 toast(t("Загружаю список…", "Loading the list…"))
-                Lumen.async({ Remake.textModels(Llm.listModels(Provider.GEMINI)) }, ::err) { all -> pickModels(all) { fill() } }
+                Lumen.async({ Llm.listModels(Provider.GEMINI).let { if (voice) GeminiVoice.voiceModels(it) else Remake.textModels(it) } }, ::err) { all -> pickModels(all, voice) { fill() } }
             }
-            if (l.isNotEmpty()) box.button(t("Вернуть порядок Lumen", "Back to the order of Lumen"), style = BtnStyle.TEXT) { RemakePrefs.order = emptyList(); fill() }
+            if (l.isNotEmpty()) box.button(t("Вернуть порядок Lumen", "Back to the order of Lumen"), style = BtnStyle.TEXT) { put(emptyList()); fill() }
         }
         add(box.root, 0)
         fill()
     }
 
     /** Models of the key: a tap gives the next number, a tap again takes it away. */
-    private fun pickModels(all: List<String>, done: () -> Unit) {
+    private fun pickModels(all: List<String>, voice: Boolean, done: () -> Unit) {
         if (all.isEmpty()) return toast(t("Список пуст", "The list is empty"))
         bottomSheet(t("Модели по приоритету", "Models by priority"), onDismiss = done) { dismiss ->
-            muted(t("Нажимайте в том порядке, в каком их спрашивать: первая — главная. Не каждая модель умеет смотреть видео и работает на бесплатном ключе: если откажет, Lumen возьмёт следующую.",
+            muted(if (voice) t("Нажимайте в том порядке, в каком им озвучивать: первая — главная. Если модель откажет, Lumen возьмёт следующую.", "Tap in the order they are to read: the first is the main one. When a model refuses, Lumen takes the next one.")
+            else t("Нажимайте в том порядке, в каком их спрашивать: первая — главная. Не каждая модель умеет смотреть видео и работает на бесплатном ключе: если откажет, Lumen возьмёт следующую.",
                 "Tap in the order they are to be asked: the first is the main one. Not every model can watch videos or works with a free key: when it refuses, Lumen takes the next one."))
             val box = Col(ctx, 0)
             fun fill() {
-                val on = RemakePrefs.order
+                val on = if (voice) RemakePrefs.voiceOrder else RemakePrefs.order
                 box.root.removeAllViews()
                 box.chips((on.filter { it !in all } + all).map { m ->
                     val k = on.indexOf(m)
-                    chip(ctx, (if (k >= 0) "${k + 1}. " else "") + m.removePrefix("gemini-"), k >= 0) { RemakePrefs.order = if (k >= 0) on - m else on + m; fill() }
+                    chip(ctx, (if (k >= 0) "${k + 1}. " else "") + m.removePrefix("gemini-"), k >= 0) { (if (k >= 0) on - m else on + m).let { if (voice) RemakePrefs.voiceOrder = it else RemakePrefs.order = it }; fill() }
                 }, collapseAfter = 99)
             }
             add(box.root, 4)
@@ -977,10 +985,10 @@ class RemakeActivity : LumenBase() {
         // a spare voice model read the video: say so and offer the strong one
         if (i.usedModel.isNotEmpty() && LlmTier.weaker(i.usedModel, i.opt.model)) c.muted("⚠ " + t("Текст написала слабая модель ", "The text was written by a weak model: ") + i.usedModel.removePrefix("gemini-") +
             t(" вместо ", " instead of ") + i.opt.model.removePrefix("gemini-") + t(". Проверьте реплики.", ". Check the lines."))
-        if (i.opt.voice && i.voiceUsed.isNotEmpty() && i.voiceUsed != GeminiVoice.BEST) c.card {
+        if (i.opt.voice && i.voiceUsed.isNotEmpty() && i.voiceUsed != RemakePrefs.voiceBest) c.card {
             h2("⚠ " + t("Озвучено запасной моделью: ", "Voiced by a spare model: ") + GeminiVoice.shortName(i.voiceUsed))
             if (i.wishOff) muted(t("Ваши пожелания к голосу она не выполняет, поэтому они не применены.", "It does not follow your wishes for the voice, so they are not applied."))
-            val until = GeminiPool.spentUntil(GeminiVoice.BEST)
+            val until = GeminiPool.spentUntil(RemakePrefs.voiceBest)
             if (until > 0) muted(t("Сильная 3.8 Flash на лимите до ", "The strong 3.8 Flash is at its limit until ") + SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(until)))
             if (task == null && i.project.isNotEmpty() && i.plan != null) button(t("🎙 Переозвучить сильной моделью", "🎙 Voice again with the strong model"), style = BtnStyle.TONAL) {
                 RemakeJob.revoice(this@RemakeActivity, i.id, i.opt, i.plan.lines.map { it.text }, ::ended)
@@ -1072,14 +1080,14 @@ class RemakeActivity : LumenBase() {
         toast(t("Gemini озвучивает реплику…", "Gemini is voicing the line…"))
         val f = File(cacheDir, "remake_try.wav")
         Lumen.async({
-            val (pcm, rate) = GeminiVoice.audio(Llm.speech(Remake.spoken(line, lang), o.voiceName, o.voiceModel, style, "remake_voice_try", careful = true))
+            val (pcm, rate) = GeminiVoice.audio(Llm.speech(Remake.spoken(line, lang), o.voiceName, o.voiceModel, style, "remake_voice_try", careful = true, order = RemakePrefs.voiceOrder))
             val b = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             b.asShortBuffer().put(pcm)
             f.outputStream().use { it.write(Studio.wavHeader(pcm.size * 2, rate)); it.write(b.array()) }
             Llm.speechUsed
         }, ::err) { m ->
             if (isDestroyed) return@async
-            if (m != GeminiVoice.BEST) toast("⚠ " + t("Озвучила запасная модель ", "A spare model read it: ") + GeminiVoice.shortName(m) + if (style.isNotEmpty() && !GeminiVoice.obeys(m)) t(", без пожеланий", ", without the wishes") else "")
+            if (m != RemakePrefs.voiceBest) toast("⚠ " + t("Озвучила запасная модель ", "A spare model read it: ") + GeminiVoice.shortName(m) + if (style.isNotEmpty() && !GeminiVoice.obeys(m)) t(", без пожеланий", ", without the wishes") else "")
             player?.release()
             player = android.media.MediaPlayer().apply {
                 setDataSource(f.absolutePath)

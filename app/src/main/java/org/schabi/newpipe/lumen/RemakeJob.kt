@@ -28,6 +28,14 @@ object RemakePrefs {
         get() = p.getString("remake_models", "").orEmpty().split('\n').filter { it.isNotBlank() }
         set(v) = p.edit().putString("remake_models", v.distinct().joinToString("\n")).apply()
 
+    /** The author's own order of voice models; empty — [ROptions.voiceModel]. Only these are asked: no weaker voice comes unasked. */
+    var voiceOrder: List<String>
+        get() = p.getString("remake_voice_models", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        set(v) = p.edit().putString("remake_voice_models", v.distinct().joinToString("\n")).apply()
+
+    /** The voice model that is wanted first; any other is a spare one. */
+    val voiceBest: String get() = voiceOrder.firstOrNull() ?: GeminiVoice.BEST
+
     /** After the author's own models the spare ones of Lumen are asked too. */
     var spare: Boolean
         get() = p.getBoolean("remake_models_spare", true)
@@ -525,9 +533,9 @@ object RemakeJob {
         var used = i.voiceUsed
         var off = i.wishOff
         fun ask(c: GeminiVoice.Chunk, st: String, head: String): Pair<ShortArray, Int> = GeminiVoice.audio(
-            Llm.speech(GeminiVoice.text(spoken, c), c.voice, i.opt.voiceModel, st, "remake_voice", careful = true) { m ->
+            Llm.speech(GeminiVoice.text(spoken, c), c.voice, i.opt.voiceModel, st, "remake_voice", careful = true, order = RemakePrefs.voiceOrder) { m ->
                 // only "Auto" slips to a weaker model by itself
-                if (m != GeminiVoice.BEST && i.opt.voiceModel == GeminiVoice.AUTO) {
+                if (m != RemakePrefs.voiceBest && (i.opt.voiceModel == GeminiVoice.AUTO || RemakePrefs.voiceOrder.isNotEmpty())) {
                     say("⚠ " + t("Озвучивает запасная модель ", "A spare voice model is reading: ") + GeminiVoice.shortName(m) + "…")
                     RemakeLog.w(i.id, "spare voice model: $m")
                 } else say(head)

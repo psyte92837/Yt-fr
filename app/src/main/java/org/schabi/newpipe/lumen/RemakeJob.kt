@@ -555,7 +555,11 @@ object RemakeJob {
             val f = File(pdir, "voice_raw_$k.wav")
             val t0 = System.currentTimeMillis()
             val (raw, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }
-                ?: ask(c, style, head).let { a ->
+                ?: try { ask(c, style, head) } catch (e: LlmException) {
+                    if (e.code != GeminiVoice.NO_AUDIO || style.isEmpty()) throw e
+                    RemakeLog.w(i.id, "${e.message}: once more without the wishes for the voice")
+                    ask(c, "", head).also { off = true }
+                }.let { a ->
                     val ms = Studio.durationMs(a.first.size, a.second)
                     if (style.isEmpty() || off || !Remake.wishHeard(ms, GeminiVoice.text(spoken, c))) a else {
                         RemakeLog.w(i.id, "$ms ms is too long for this text: the wishes were probably read aloud, once more without them")

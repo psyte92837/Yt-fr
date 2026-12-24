@@ -448,19 +448,27 @@ object Llm {
         // "Auto": always from the best model on every key; a weaker one only when the better is spent on all of them
         val chain = GeminiPool.modelOrder(GeminiVoice.chain(model, order, careful && style.isNotBlank()), key)
         var last: Exception? = null
+        var mute: LlmException? = null
         for ((i, m) in chain.withIndex()) {
             val st = if (careful && !GeminiVoice.obeys(m)) "" else style
             try {
                 onModel(m)
-                return GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, text, voice, st, task, pid, started) }
-                    .also { speechUsed = m; told(task, order.firstOrNull() ?: GeminiVoice.chain(model).first(), m) }
+                val a = GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, text, voice, st, task, pid, started) }
+                val why = GeminiVoice.silent(a)
+                if (why != null) {
+                    // it happens now and then: the next model reads the same text
+                    L.w("llm", "gemini tts $m: no audio ($why), next model")
+                    if (mute == null) mute = LlmException(t("Gemini не прислал звук", "Gemini returned no audio") + " (${GeminiVoice.shortName(m)}: $why)", a.take(500), GeminiVoice.NO_AUDIO)
+                    continue
+                }
+                return a.also { speechUsed = m; told(task, order.firstOrNull() ?: GeminiVoice.chain(model).first(), m) }
             } catch (x: LlmException) {
                 last = x
-                if (i == chain.lastIndex || !GeminiVoice.tryNext(x.code, x.raw.ifBlank { x.message.orEmpty() })) throw x
+                if (i == chain.lastIndex || !GeminiVoice.tryNext(x.code, x.raw.ifBlank { x.message.orEmpty() })) throw mute ?: x
                 L.w("llm", "gemini tts $m → ${x.code}, next model")
             }
         }
-        throw last ?: LlmException("Gemini returned no audio")
+        throw mute ?: last ?: LlmException("Gemini returned no audio")
     }
 
     /** Checks one Gemini key by listing models (nothing of the user's goes out): the number of models. */

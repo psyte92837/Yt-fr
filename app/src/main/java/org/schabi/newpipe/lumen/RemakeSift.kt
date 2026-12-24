@@ -57,10 +57,15 @@ object Shape {
         c.instanceFollowRedirects = false
         c.connectTimeout = 10_000
         c.readTimeout = 10_000
+        // a phone is sent to m.youtube.com, whatever the video is
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0")
         // without it Europe gets the page about cookies
         c.setRequestProperty("Cookie", "SOCS=CAI")
-        try { byPage(c.responseCode, c.getHeaderField("Location")) } finally { c.disconnect() }
-    }.getOrDefault(UNKNOWN)
+        try {
+            val to = c.getHeaderField("Location")
+            byPage(c.responseCode, to).also { if (it == UNKNOWN) RemakeLog.w("", "shape of $id: HTTP ${c.responseCode} → ${to?.take(120)}") }
+        } finally { c.disconnect() }
+    }.getOrElse { RemakeLog.w("", "shape of $id: ${it.javaClass.simpleName}: ${it.message}"); UNKNOWN }
 }
 
 /** The language of a found video: by its title here, by the speech (automatic subtitles) on its page. */

@@ -290,6 +290,26 @@ object LlmBusy {
     }
 }
 
+/** How strong a model is, by its name: enough to tell the author that a weak one has answered. */
+object LlmTier {
+    private val WEAK = Regex("(^|[-_/. ])(lite|mini|nano|tiny|small|haiku|instant|[1-9]b)($|[-_:. ])")
+
+    /** 1 — small and quick, 2 — ordinary, 3 — the largest. */
+    fun of(model: String): Int = model.removePrefix("models/").lowercase().let { m ->
+        if (WEAK.containsMatchIn(m)) 1 else if (Regex("(^|[-_/])(pro|opus|ultra)($|[-_:. ])").containsMatchIn(m)) 3 else 2
+    }
+
+    /** Did [used] answer in place of a stronger [wanted]? Voices: anything but the wanted one is a spare. */
+    fun weaker(used: String, wanted: String): Boolean = wanted.isNotBlank() && used != wanted && (of(used) < of(wanted) || ("tts" in wanted && "tts" in used))
+
+    /** Is the author told, with [mode] of [WeakAi]? */
+    fun told(mode: String, used: String, wanted: String): Boolean = when (mode) {
+        "off" -> false
+        "spare" -> weaker(used, wanted)
+        else -> weaker(used, wanted) || of(used) == 1
+    }
+}
+
 /** Cheap repairs of JSON answers: fix the answer alone, or ask only for the rest of an answer cut by the limit. */
 object JsonFix {
     /** The answer is a JSON object (after fences, comments, trailing commas are dropped). */

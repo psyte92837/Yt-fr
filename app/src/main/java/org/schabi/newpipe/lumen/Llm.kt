@@ -212,6 +212,7 @@ object Llm {
             }
             AiJournal.record(pid, task, p.name, r.model, system, sent, r.text, raw ?: "", r.inTokens, r.outTokens,
                 if (r.truncated) "truncated" else "ok", null, System.currentTimeMillis() - started, file, r.thoughtTokens, r.cachedTokens)
+            told(task, model, r.model)
             // stopped while waiting for the answer: the answer stays in the journal, the task ends here
             BgTasks.checkpoint()
             return r
@@ -221,6 +222,19 @@ object Llm {
                 "error", e.message ?: e.javaClass.simpleName, System.currentTimeMillis() - started, file)
             throw e
         }
+    }
+
+    private val wanted = ThreadLocal<String?>()
+
+    /** The caller goes through its own list of models: [model] is the one it wanted first. */
+    fun <T> wanting(model: String, call: () -> T): T {
+        val before = wanted.get()
+        wanted.set(model)
+        try { return call() } finally { wanted.set(before) }
+    }
+
+    private fun told(task: String, first: String, used: String) {
+        if (task != "ping") runCatching { Flavor.answered(task, wanted.get() ?: first, used) }.onFailure { L.w("llm", "weak model note: ${it.message}") }
     }
 
     /** Gemini models resting after an overload (503) or a per-minute limit: name → until (ms). */
@@ -437,7 +451,7 @@ object Llm {
             try {
                 onModel(m)
                 return GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, text, voice, st, task, pid, started) }
-                    .also { speechUsed = m }
+                    .also { speechUsed = m; told(task, GeminiVoice.chain(model).first(), m) }
             } catch (x: LlmException) {
                 last = x
                 if (i == chain.lastIndex || !GeminiVoice.tryNext(x.code, x.raw.ifBlank { x.message.orEmpty() })) throw x

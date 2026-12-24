@@ -162,6 +162,8 @@ configure<ApplicationExtension> {
     }
 
     packaging {
+        // Lumen: the text detector is for phones; 13 MB less without the emulator builds (texts are not checked there)
+        jniLibs.excludes += setOf("lib/x86/libtensorflowlite_jni.so", "lib/x86_64/libtensorflowlite_jni.so")
         resources {
             // remove two files which belong to jsoup
             // no idea how they ended up in the META-INF dir...
@@ -358,6 +360,7 @@ dependencies {
 
     // Lumen Studio: Lottie for animated emoji in the videos
     implementation(libs.lottie)
+    implementation(libs.litert)
     implementation(libs.jump3r)
     implementation(libs.openbone.runtime)
     implementation(libs.androidsvg)

@@ -384,7 +384,7 @@ object RemakeJob {
             val t0 = System.currentTimeMillis()
             RemakeLog.i(id, "→ $what · $m")
             val owner = BgTasks.current()
-            val f = FutureTask { BgTasks.adopt(owner); call(m) }
+            val f = FutureTask { BgTasks.adopt(owner); Llm.wanting(models.first()) { call(m) } }
             Thread(f, "lumen-remake-ask").apply { isDaemon = true; start() }
             try {
                 while (!f.isDone) {
@@ -501,7 +501,6 @@ object RemakeJob {
     /** Voices the lines, usually with one request, and puts every line on its shot. */
     private fun voice(ctx: Context, i: RItem, pdir: File, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
         val lines = i.plan!!.lines
-        weakTold.removeIf { it.startsWith(i.id) }
         val texts = lines.map { it.text }
         val lang = i.opt.lang.ifBlank { i.plan!!.lang }
         val spoken = texts.map { Remake.spoken(it, lang) }
@@ -515,7 +514,7 @@ object RemakeJob {
                 // only "Auto" slips to a weaker model by itself
                 if (m != GeminiVoice.BEST && i.opt.voiceModel == GeminiVoice.AUTO) {
                     say("⚠ " + t("Озвучивает запасная модель ", "A spare voice model is reading: ") + GeminiVoice.shortName(m) + "…")
-                    weakNote(ctx, i, m, st.isNotEmpty())
+                    RemakeLog.w(i.id, "spare voice model: $m")
                 } else say(head)
             }).also { used = Llm.speechUsed; off = st.isNotEmpty() && !GeminiVoice.obeys(used) }
         val pieces = arrayOfNulls<Remake.Piece>(lines.size)
@@ -612,27 +611,6 @@ object RemakeJob {
     }
 
     // ---------- notification ----------
-
-    private val weakTold: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-    /** The strong voice model is at its limit: the video goes on with a spare one, the author is told once per video (one notification for all). */
-    private fun weakNote(ctx: Context, i: RItem, model: String, wish: Boolean) {
-        RemakeLog.w(i.id, "spare voice model: $model")
-        if (!weakTold.add(i.id + model)) return
-        val until = GeminiPool.spentUntil(GeminiVoice.BEST)
-        val body = t("«${i.name}» озвучивает ${GeminiVoice.shortName(model)}: сильная ${GeminiVoice.shortName(GeminiVoice.BEST)} недоступна", "\"${i.name}\" is read by ${GeminiVoice.shortName(model)}: the strong ${GeminiVoice.shortName(GeminiVoice.BEST)} is not available") +
-            (if (until > 0) t(", лимит до ", ", its limit lasts until ") + SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(until)) else "") + ". " +
-            (if (wish && !GeminiVoice.obeys(model)) t("Пожелания к голосу эта модель не выполняет. ", "This model does not follow the wishes for the voice. ") else "") +
-            t("Потом можно переозвучить сильной: кнопка на карточке ролика.", "You can voice it again with the strong one later: the button on the video.")
-        Notify.channels(ctx)
-        val b = Notify.builder(ctx, Notify.doneChannel()).setSmallIcon(android.R.drawable.stat_notify_error).setContentTitle(t("⚠ Озвучка слабой моделью", "⚠ A weaker voice model"))
-            .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(Nav.pending(ctx, NOTE_ERR, RemakeActivity.intent(ctx, i.id)))
-        try {
-            ctx.getSystemService(NotificationManager::class.java).notify(NOTE_ERR, b.build())
-        } catch (x: SecurityException) {
-            // notifications permission not granted: the card of the video says the same
-        }
-    }
 
     private fun note(ctx: Context, id: String, title: String, body: String, file: File?) {
         val n = NOTE_ERR + 1 + (id.hashCode() and 0x3FF)

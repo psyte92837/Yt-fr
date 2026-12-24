@@ -11,4 +11,7 @@ package org.schabi.newpipe.lumen
  */
 object Flavor {
     const val STUDIO = false
+
+    /** An answer of the AI: the function, the model that was wanted and the one that answered. */
+    fun answered(task: String, wanted: String, used: String) = WeakAi.answered(task, wanted, used)
 }

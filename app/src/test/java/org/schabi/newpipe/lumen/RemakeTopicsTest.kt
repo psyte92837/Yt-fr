@@ -64,12 +64,27 @@ class RemakeTopicsTest {
 
     @Test
     fun textsOnThePicture() {
-        val a = TopicLogic.parseTexts("""{"videos":[{"n":1,"text":0},{"n":2,"text":2},{"n":3,"text":1},{"n":9,"text":0},{"n":4}]}""", 4)
-        assertEquals(mapOf(1 to 0, 2 to 2, 3 to 1), a)
-        assertTrue(TopicLogic.parseTexts("no", 4).isEmpty())
         assertEquals(listOf(true, false, false), (0..2).map { TopicLogic.textOk(it, 0) })
         assertEquals(listOf(true, true, false), (0..2).map { TopicLogic.textOk(it, 1) })
         assertTrue(TopicLogic.textOk(2, 2) && TopicLogic.textOk(-1, 0))
+    }
+
+    @Test
+    fun droppedVideosAreKept() {
+        fun g(id: String, text: Int) = f(id).copy(text = text)
+        val l = listOf(g("clean", 0), g("nick", 1), g("subs", 2), g("dark", -1))
+        assertEquals(listOf("clean", "nick") to listOf("subs", "dark"), TopicLogic.split(l, 1).let { (a, b) -> a.map { it.id } to b.map { it.id } })
+        assertEquals(listOf("clean"), TopicLogic.split(l, 0).first.map { it.id })
+        assertEquals(4, TopicLogic.split(l, 2).first.size)
+        // the check does not work at all: shown rather than an empty morning
+        assertEquals(1, TopicLogic.split(listOf(g("dark", -1)), 0).first.size)
+        val out = TopicLogic.addOut(listOf(g("old", 2), g("subs", 2)), listOf(g("subs", 2), g("new", 2)))
+        assertEquals(listOf("subs", "new", "old"), out.map { it.id })
+        val (s, left) = TopicLogic.restore(RSearch(found = listOf(g("clean", 0))), out, "new")
+        assertEquals(listOf("new", "clean"), s.found.map { it.id })
+        assertEquals(setOf("new"), s.picked)
+        assertEquals(listOf("subs", "old"), left.map { it.id })
+        assertEquals(s to left, TopicLogic.restore(s, left, "nothing"))
     }
 
     @Test

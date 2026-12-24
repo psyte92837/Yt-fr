@@ -589,8 +589,6 @@ class RemakeActivity : LumenBase() {
                 "When Gemini's links are few, Lumen searches YouTube itself and Gemini picks the best of the found: {list} — the list, {count} — how many."))
         promptEditor(t("🌅 Темы: промпт запросов", "🌅 Themes: the prompt of the queries"), "remake_topic",
             t("{request} — что искать, {old} — запросы, которые уже были, {length} — длина.", "{request} — what to find, {old} — the queries used before, {length} — the length."))
-        promptEditor(t("🌅 Темы: промпт проверки надписей", "🌅 Themes: the prompt of the text check"), "remake_text",
-            t("{count} — сколько видео на картинке. Ответ: 0 — нет надписей, 1 — мелкие, 2 — крупные.", "{count} — videos on the picture. Answer: 0 — no texts, 1 — small, 2 — large."))
         val key = Remake.promptKey(opt.mode)
         h2(t("Промпт · ", "Prompt · ") + Remake.modeName(opt.mode))
         muted(t("Задание для Gemini целиком. Поля в фигурных скобках Lumen заполнит сам. Пусто — как было. У каждого варианта свой промпт.", "The whole task for Gemini. Lumen fills the fields in braces. Empty — the default. Every variant has its own prompt."))
@@ -751,7 +749,7 @@ class RemakeActivity : LumenBase() {
         0 -> t("без надписей", "no texts")
         1 -> t("мелкая надпись", "a small text")
         2 -> t("с надписями", "with texts")
-        else -> null
+        else -> if (f.gemini || tab != TAB_TOPICS) null else t("надписи не проверены", "texts not checked")
     }
 
     private fun preview(f: RFound, on: Boolean, marks: RemakeUsed.Marks, tick: (Boolean) -> Unit) = bottomSheet(f.title.ifBlank { f.id }.take(80)) { dismiss ->
@@ -915,6 +913,8 @@ class RemakeActivity : LumenBase() {
             btn(this, t("⧉ Копировать журнал", "⧉ Copy the log"), style = BtnStyle.TEXT) { RemakeLog.copy(this, i) }
         )
         // a spare voice model read the video: say so and offer the strong one
+        if (i.usedModel.isNotEmpty() && LlmTier.weaker(i.usedModel, i.opt.model)) c.muted("⚠ " + t("Текст написала слабая модель ", "The text was written by a weak model: ") + i.usedModel.removePrefix("gemini-") +
+            t(" вместо ", " instead of ") + i.opt.model.removePrefix("gemini-") + t(". Проверьте реплики.", ". Check the lines."))
         if (i.opt.voice && i.voiceUsed.isNotEmpty() && i.voiceUsed != GeminiVoice.BEST) c.card {
             h2("⚠ " + t("Озвучено запасной моделью: ", "Voiced by a spare model: ") + GeminiVoice.shortName(i.voiceUsed))
             if (i.wishOff) muted(t("Ваши пожелания к голосу она не выполняет, поэтому они не применены.", "It does not follow your wishes for the voice, so they are not applied."))

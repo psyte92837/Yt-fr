@@ -80,6 +80,14 @@ class SettingsActivity : LumenBase() {
             0 -> general(c)
             1 -> {
                 aiUi.ai(c)
+                c.h2(t("Слабая модель", "Weak model"))
+                c.spinner(t("Предупреждать, когда на запрос ответила слабая модель", "Warn when a weak model has answered a request"), listOf(
+                    WeakAi.ALL to t("Всегда", "Always"),
+                    WeakAi.SPARE to t("Только если она заменила сильную", "Only when it replaced a stronger one"),
+                    WeakAi.OFF to t("Не предупреждать", "Do not warn")
+                ), WeakAi.mode) { WeakAi.mode = it }
+                c.muted(t("Слабые — это Lite, Mini, Nano и похожие. О замене сильной модели Lumen сообщает не чаще раза в полчаса для каждой функции, о слабой, которую вы выбрали сами, — раз в сутки.",
+                    "Weak ones are Lite, Mini, Nano and the like. Lumen tells about a replaced strong model at most once in half an hour per function, about a weak one you chose yourself — once a day."))
                 c.h2(t("Промпты", "Prompts"))
                 aiUi.prompts(c, promptNames())
             }

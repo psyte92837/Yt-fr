@@ -102,6 +102,15 @@ class RemakeSiftTest {
     }
 
     @Test
+    fun anAnswerWithoutSoundIsSeen() {
+        assertEquals("OTHER", GeminiVoice.silent("""{"candidates":[{"finishReason":"OTHER"}]}"""))
+        assertEquals("PROHIBITED_CONTENT", GeminiVoice.silent("""{"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}"""))
+        assertEquals("STOP", GeminiVoice.silent("""{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"x"}]}}]}"""))
+        assertEquals("empty answer", GeminiVoice.silent("{}"))
+        assertEquals(null, GeminiVoice.silent("""{"candidates":[{"content":{"parts":[{"inlineData":{"data":"${"A".repeat(200)}"}}]}}]}"""))
+    }
+
+    @Test
     fun theSpentKeysAreNamed() {
         val now = 1_780_000_000_000L
         val day = GeminiKeys.until(GeminiKeys.Why.DAILY, now)

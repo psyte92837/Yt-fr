@@ -91,6 +91,18 @@ object GeminiVoice {
     fun chain(id: String, order: List<String>, toned: Boolean): List<String> =
         order.distinct().ifEmpty { chain(id).let { l -> if (toned) l.sortedBy { !obeys(it) } else l } }
 
+    /** Code of the error "answered, but without sound" ([silent]). */
+    const val NO_AUDIO = -20
+
+    /** Why an answer has no sound in it: the reason Gemini gives; null — the sound is there. */
+    fun silent(answer: String): String? {
+        val o = runCatching { JSONObject(answer) }.getOrNull() ?: return "not JSON"
+        val c = o.optJSONArray("candidates")?.optJSONObject(0)
+        val parts = c?.optJSONObject("content")?.optJSONArray("parts")
+        if (parts != null && (0 until parts.length()).any { k -> parts.optJSONObject(k)?.let { it.optJSONObject("inlineData") ?: it.optJSONObject("inline_data") }?.optString("data").orEmpty().length > 100 }) return null
+        return listOfNotNull(o.optJSONObject("promptFeedback")?.optString("blockReason"), c?.optString("finishReason"), c?.optString("finishMessage")?.take(200)).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "empty answer" }
+    }
+
     /** Voice models among [all] the models of a key. */
     fun voiceModels(all: List<String>): List<String> = all.filter { it.startsWith("gemini") && "tts" in it }
 

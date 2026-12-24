@@ -148,23 +148,17 @@ object StudioBroll {
 
     private const val MAX_CLIP_BYTES = 40L * 1024 * 1024
 
-    private fun get(url: String, headers: Map<String, String>): String? = runCatching {
-        val b = Request.Builder().url(url).header("User-Agent", UA)
-        headers.forEach { (k, v) -> b.header(k, v) }
-        http.newCall(b.build()).execute().use { r -> if (r.isSuccessful) r.body?.string() else null.also { L.w("studio", "stock ${r.code}: ${url.substringBefore('?')}") } }
-    }.getOrNull()
-
-    /** Streams [url] into [out] (at most 40 MB); false when it failed or was too big. */
-    private fun download(url: String, out: File, cancelled: () -> Boolean): Boolean = runCatching {
+    /** Streams [url] into [out] (at most [max] bytes); false when it failed or was too big. */
+    private fun download(url: String, out: File, cancelled: () -> Boolean, max: Long = MAX_CLIP_BYTES): Boolean = runCatching {
         http.newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute().use { r ->
             val b = r.body
-            if (!r.isSuccessful || b == null || b.contentLength() > MAX_CLIP_BYTES) return@use false
+            if (!r.isSuccessful || b == null || b.contentLength() > max) return@use false
             var total = 0L
             out.parentFile?.mkdirs()
             out.outputStream().use { os ->
                 val inp = b.byteStream()
                 val buf = ByteArray(64 * 1024)
-                while (total <= MAX_CLIP_BYTES) {
+                while (total <= max) {
                     if (cancelled()) throw java.util.concurrent.CancellationException()
                     val n = inp.read(buf)
                     if (n < 0) break
@@ -172,7 +166,7 @@ object StudioBroll {
                     os.write(buf, 0, n)
                 }
             }
-            total in 1..MAX_CLIP_BYTES
+            total in 1..max
         }
     }.getOrElse { e -> if (e is java.util.concurrent.CancellationException) throw e else false }.also { if (!it) out.delete() }
 
@@ -197,15 +191,100 @@ object StudioBroll {
         StudioStock.COMMONS
     )
 
-    private fun search(source: String, query: String, aspect: StudioAspect): List<StockClip> = when (source) {
-        StudioStock.PEXELS -> {
-            val key = KeyVault.get(StudioStock.PEXELS_KEY).orEmpty()
-            (get(StudioStock.pexelsUrl(query, aspect), mapOf("Authorization" to key))?.let { StudioStock.parsePexels(it) }.orEmpty())
-                .ifEmpty { get(StudioStock.pexelsUrl(query, null), mapOf("Authorization" to key))?.let { StudioStock.parsePexels(it) }.orEmpty() }
+    private fun search(source: String, query: String, aspect: StudioAspect): List<StockClip> = try {
+        stock(StockQuery(source, false, query, aspect)).ifEmpty {
+            if (source == StudioStock.PEXELS) stock(StockQuery(source, false, query, null)) else emptyList()
         }
-        StudioStock.PIXABAY -> get(StudioStock.pixabayUrl(query, KeyVault.get(StudioStock.PIXABAY_KEY).orEmpty()), emptyMap())
-            ?.let { StudioStock.parsePixabay(it) }.orEmpty()
-        else -> get(StudioStock.commonsUrl(query), emptyMap())?.let { StudioStock.parseCommons(it) }.orEmpty()
+    } catch (e: StockException) {
+        L.w("studio", "stock ${e.message}")
+        emptyList()
+    }
+
+    private val turn = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
+     * One search in a stock catalog (worker thread). Several keys of a service are taken in turn, and the next one is
+     * tried when a key is refused or spent; an answer with results is kept for a day. [StockException] tells why it failed.
+     */
+    fun stock(q: StockQuery): List<StockClip> {
+        val short = 1080
+        val (vault, parse) = when (q.source) {
+            StudioStock.PEXELS -> StudioStock.PEXELS_KEY to { s: String -> if (q.photo) StudioStock.parsePexelsPhotos(s) else StudioStock.parsePexels(s, short) }
+            StudioStock.PIXABAY -> StudioStock.PIXABAY_KEY to { s: String -> if (q.photo) StudioStock.parsePixabayPhotos(s) else StudioStock.parsePixabay(s, short) }
+            StudioStock.OPENVERSE -> "" to { s: String -> StudioBrollCatalog.parse(s).map { StudioStock.ofPhoto(it) } }
+            else -> "" to { s: String -> StudioStock.parseCommons(s) }
+        }
+        fun url(key: String) = when (q.source) {
+            StudioStock.PEXELS -> StudioStock.pexelsUrl(q.text, q.aspect, q.lang, q.page, q.photo)
+            StudioStock.PIXABAY -> StudioStock.pixabayUrl(q.text, key, q.lang, q.page, q.photo, q.aspect)
+            StudioStock.OPENVERSE -> StudioBrollCatalog.url(q.text, true, q.aspect) + (if (q.page > 1) "&page=${q.page}" else "")
+            else -> StudioStock.commonsUrl(q.text) + (if (q.page > 1) "&gsroffset=${(q.page - 1) * 20}" else "")
+        }
+        val dir = File(Lumen.app.cacheDir, "stock_search").apply { mkdirs() }
+        // the address without a key names the search
+        val cache = File(dir, java.security.MessageDigest.getInstance("MD5").digest(url("").toByteArray()).joinToString("") { "%02x".format(it) } + ".json")
+        if (cache.exists()) {
+            if (System.currentTimeMillis() - cache.lastModified() in 0 until StockTurbo.CACHE_MS) runCatching { parse(cache.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+            cache.delete()
+        }
+        val keys = if (vault.isEmpty()) listOf("") else StockTurbo.turn(StockTurbo.keys(KeyVault.get(vault)), turn.getAndIncrement())
+        var why = StockFail.NO_KEY
+        for (key in keys) {
+            val (body, bad) = askStock(q.source, url(key), key)
+            if (bad == null) {
+                val hits = parse(body)
+                // an empty answer is not kept: it may be a passing trouble
+                if (hits.isNotEmpty()) runCatching { cache.writeText(body) }
+                return hits
+            }
+            why = bad
+            // no key and no address in the log: the address of Pixabay holds the key
+            L.w("studio", "stock ${q.source}: $bad")
+            if (!StockTurbo.nextKey(bad)) break
+        }
+        throw StockException(q.source, why)
+    }
+
+    private fun askStock(source: String, url: String, key: String): Pair<String, StockFail?> = try {
+        val b = Request.Builder().url(url).header("User-Agent", UA)
+        if (source == StudioStock.PEXELS) b.header("Authorization", key)
+        http.newCall(b.build()).execute().use { r ->
+            val s = r.body?.string().orEmpty()
+            s to StockTurbo.failure(r.code, r.header("Content-Type").orEmpty(), s)
+        }
+    } catch (e: Exception) {
+        // a key with odd characters cannot be a header: it is a wrong key
+        "" to if (e is IllegalArgumentException) StockFail.BAD_KEY else StockFail.FAILED
+    }
+
+    /** Asks the service with every one of [keys] (worker thread): what is wrong with each, null = it works. */
+    fun checkKeys(source: String, keys: List<String>): List<StockFail?> = keys.map { k ->
+        askStock(source, if (source == StudioStock.PEXELS) StudioStock.pexelsUrl("nature", null, photo = true) else StudioStock.pixabayUrl("nature", k, photo = true), k).second
+    }
+
+    private const val MAX_STOCK_BYTES = 150L * 1024 * 1024
+
+    /** The file of a found item in [dir]: taken from there or downloaded, checked and only then put in place; null when no address worked. */
+    fun fetchStock(c: StockClip, dir: File, cancelled: () -> Boolean): File? {
+        dir.mkdirs()
+        val name = c.source + "_" + (if (c.photo) "p" else "v") + Integer.toHexString(c.id.hashCode())
+        dir.listFiles { f -> f.name.startsWith("$name.") && f.length() > 0 }?.firstOrNull()?.let { return it.also { f -> f.setLastModified(System.currentTimeMillis()) } }
+        for (url in c.urls) {
+            if (cancelled()) throw java.util.concurrent.CancellationException()
+            val tmp = File(dir, "tmp_${name}_${Thread.currentThread().id}")
+            if (!download(url, tmp, cancelled, if (c.photo) MAX_BYTES else MAX_STOCK_BYTES)) continue
+            val ext = if (c.photo) "jpg" else if (url.substringBefore('?').endsWith(".webm")) "webm" else "mp4"
+            val out = File(dir, "$name.$ext")
+            val ok = if (c.photo) decode(tmp.readBytes(), 2160)?.let { b ->
+                out.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+                b.recycle()
+                true
+            } ?: false else clipMs(tmp) > 0 && tmp.renameTo(out)
+            tmp.delete()
+            if (ok) return out
+        }
+        L.w("studio", "stock file ${c.source} ${c.id}: nothing usable")
+        return null
     }
 
     /**

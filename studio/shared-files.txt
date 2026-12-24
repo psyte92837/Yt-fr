@@ -69,6 +69,7 @@ StudioEditRender.kt
 StudioEditViews.kt
 StudioEditorActivity.kt
 StudioExplain.kt
+StudioFilm.kt
 StudioLayers.kt
 StudioMix.kt
 StudioMixActivity.kt
@@ -111,3 +112,5 @@ StudioBonesRig.kt
 StudioBonesPack.kt
 StudioBonesPaint.kt
 StudioBonesActivity.kt
+StockTurbo.kt
+StockTurboActivity.kt

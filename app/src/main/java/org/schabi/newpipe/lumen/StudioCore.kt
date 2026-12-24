@@ -6,7 +6,9 @@ package org.schabi.newpipe.lumen
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -21,8 +23,15 @@ import kotlin.math.sqrt
 /** A spoken word and where it sounds in the audio. */
 data class SWord(val text: String, val startMs: Long, val endMs: Long)
 
-/** A tile of a scene visual: an emoji and a short label; [value] is the number of a "chart" bar. */
-data class SItem(val icon: String, val label: String, val value: String = "")
+/**
+ * A tile of a scene visual: an emoji and a short label; [value] is the number of a "chart" bar.
+ * Infographic films ([StudioFilm]): [word] is the spoken word the item appears on, [draw] what the picture shows,
+ * [art] the picture itself (cleaned SVG).
+ */
+data class SItem(
+    val icon: String, val label: String, val value: String = "",
+    val word: String = "", val draw: String = "", val art: String = ""
+)
 
 /**
  * A moment of a scene tied to its word [at] (0 = the first word of the scene). [type]: "zoom" (camera punch-in),
@@ -44,7 +53,9 @@ data class SShape(
     val el: String, val text: String = "", val color: String = "accent", val fill: Boolean = false,
     val w: Float = 0.2f, val h: Float = 0.2f, val keys: List<SKey> = emptyList(),
     /** Text shapes: "center" or "left" (starts at x). */
-    val align: String = "center"
+    val align: String = "center",
+    /** Text shapes: the widest line in parts of the short side; 0 = the frame. */
+    val fit: Float = 0f
 )
 
 /**
@@ -107,6 +118,52 @@ object Studio {
         return out
     }
 
+    /** [pcm] played [tempo] times faster at the same pitch (WSOLA: overlapping windows matched by correlation). */
+    fun stretch(pcm: ShortArray, rate: Int, tempo: Double): ShortArray {
+        val win = rate * 40 / 1000 / 2 * 2
+        if (abs(tempo - 1.0) < 0.01 || pcm.size < win * 2) return pcm
+        val hop = win / 2
+        val seek = rate * 10 / 1000
+        val hann = FloatArray(win) { (0.5 - 0.5 * cos(2 * PI * it / win)).toFloat() }
+        val n = (pcm.size / tempo).toInt()
+        val out = FloatArray(n + win)
+        var prev = 0
+        var k = 0
+        while (k * hop < n) {
+            var at = (k * hop * tempo).toInt()
+            if (k > 0) {
+                // the piece that continues the previous window best
+                val want = prev + hop
+                var best = -Double.MAX_VALUE
+                var pick = at
+                var s = max(0, at - seek)
+                while (s <= at + seek && s + hop <= pcm.size && want + hop <= pcm.size) {
+                    var dot = 0.0
+                    var e = 1.0
+                    var i = 0
+                    while (i < hop) {
+                        val a = pcm[s + i].toDouble()
+                        dot += a * pcm[want + i]
+                        e += a * a
+                        i += 4
+                    }
+                    val score = dot / Math.sqrt(e)
+                    if (score > best) { best = score; pick = s }
+                    s += 2
+                }
+                at = pick
+            }
+            for (i in 0 until win) {
+                val x = pcm.getOrNull(at + i) ?: break
+                // the first half window has nothing to overlap with
+                out[k * hop + i] += x * if (k == 0 && i < hop) 1f else hann[i]
+            }
+            prev = at
+            k++
+        }
+        return ShortArray(n) { out[it].roundToInt().coerceIn(-32768, 32767).toShort() }
+    }
+
     /** Visual layouts a scene can use. */
     val KINDS = listOf("text", "step", "icons", "list", "flow", "cycle", "big", "stat", "quote", "chart", "compare")
 
@@ -136,7 +193,8 @@ object Studio {
             (0 until a.length()).mapNotNull { j ->
                 val it = a.opt(j)
                 when (it) {
-                    is JSONObject -> SItem(it.optString("icon").trim(), it.optString("label").trim(), it.optString("value").trim())
+                    is JSONObject -> SItem(it.optString("icon").trim(), it.optString("label").trim(), it.optString("value").trim(),
+                        it.optString("word").trim().take(40), it.optString("draw").trim().take(200), SvgArt.clean(it.optString("art")))
                     is String -> itemOf(it)
                     else -> null
                 }?.takeIf { s -> s.icon.isNotEmpty() || s.label.isNotEmpty() }
@@ -169,7 +227,12 @@ object Studio {
     fun toJson(s: SScript): String = JSONObject().put("title", s.title).put("scenes", JSONArray().apply {
         s.scenes.forEach { sc ->
             val o = JSONObject().put("say", sc.say).put("kind", sc.kind).put("title", sc.title).put("items", JSONArray().apply {
-                sc.items.forEach { put(JSONObject().put("icon", it.icon).put("label", it.label).apply { if (it.value.isNotEmpty()) put("value", it.value) }) }
+                sc.items.forEach { put(JSONObject().put("icon", it.icon).put("label", it.label).apply {
+                    if (it.value.isNotEmpty()) put("value", it.value)
+                    if (it.word.isNotEmpty()) put("word", it.word)
+                    if (it.draw.isNotEmpty()) put("draw", it.draw)
+                    if (it.art.isNotEmpty()) put("art", it.art)
+                }) }
             })
             if (sc.emph.isNotEmpty()) o.put("emph", JSONArray(sc.emph))
             if (sc.cues.isNotEmpty()) o.put("cues", JSONArray().apply {
@@ -232,7 +295,7 @@ object Studio {
 
     /** "@Name(mood): line" — who says the line of a cartoon. */
     private val speaker = Regex("""^@([\p{L}\p{N}_-]{1,20})\s*(?:\(([a-zA-Z]+)\))?\s*:\s*(.*)$""")
-    private val head = Regex("""^\[([a-zA-Z]+)\s*(?::\s*([^\]]*))?]\s*(.*)$""")
+    private val head = Regex("""^\[((?:tpl:)?[a-zA-Z_0-9]+)\s*(?::\s*([^\]]*))?]\s*(.*)$""")
 
     fun parseText(text: String): SScript {
         val blocks = text.replace("\r", "").split(Regex("\n\\s*\n")).map { it.trim() }.filter { it.isNotEmpty() }
@@ -260,7 +323,7 @@ object Studio {
                     }
                     head.find(line)?.let { m ->
                         val k = m.groupValues[1].lowercase()
-                        if (k in KINDS) {
+                        if (k in KINDS || isTpl(k)) {
                             kind = k
                             sceneTitle = m.groupValues[2].trim()
                             line = m.groupValues[3].trim()
@@ -1434,17 +1497,23 @@ val STUDIO_PROMPTS = linkedMapOf(
             "Первая сцена — хук. 0-3 эффекта на сцену, чередуй визуалы. Подписи на языке {lang}.\n" +
             "Только JSON: {\"t\":\"название\",\"s\":[[0,\"stat\",\"80%\",\"😬 людей\",\"80%\",\"z@80%;t:none\"]]}\n\n{data}"
         ),
+    // infographic film (StudioFilm): the plan by templates, then the pictures
+    "studio_film_plan" to StudioFilm.PLAN_PROMPT,
+    "studio_film_art" to StudioFilm.ART_PROMPT,
+    // StockTurbo: search words for every fragment of the text
+    "studio_stock_text" to StockTurbo.TEXT_PROMPT,
+    "studio_stock_terms" to StockTurbo.TERMS_PROMPT,
     "studio_tpl_motion" to (
         "Ты моушн-дизайнер. Придумай шаблон анимированной графики для роликов по запросу: \"{ask}\".\n" +
             "Протокол lumen.motion v1 — анимированная графика сцены с параметрами. Кадр: x и y в долях (0..1), размеры w и h в долях короткой стороны; " +
             "имена позиций: left 0.18, center 0.5, right 0.82, top 0.16, middle 0.5, bottom 0.72, third1 0.33, third2 0.67. " +
             "Держи графику в зоне y 0.30-0.70: сверху и снизу идут субтитры. " +
-            "Слой: el — arrow, line, circle, ring, rect, underline, check, cross, spotlight, text, emoji или group (children — слои без keys, сдвиг dx, dy от группы); " +
-            "text, color (accent, white, ink, red, green, yellow, blue или #RRGGBB), fill, align (center или left), w, h (для text и emoji h — размер шрифта ~0.05-0.09). " +
+            "Слой: el — arrow, line, circle, ring, rect, underline, check, cross, spotlight, text, emoji, art (картинка пункта, нарисованная ИИ; w — сторона), bar (растёт с draw), count (текст, число в нём досчитывает с draw) или group (children — слои без keys, сдвиг dx, dy от группы); " +
+            "text, color (accent, white, ink, red, green, yellow, blue или #RRGGBB), fill, align (center или left), w, h (для text и emoji h — размер шрифта ~0.05-0.09), fit (наибольшая ширина текста, переносится в 2 строки). color \"item\" — свой у каждого пункта. " +
             "Текст может брать данные сцены: \$title, \$value, \$key (главное слово), \$num (номер), а в повторе — \$it.icon, \$it.label, \$it.value. " +
             "each: \"items\" повторяет слой для каждого пункта сцены (i — номер с 0, n — сколько), sync: \"word\" — пункт появляется, когда звучит его слово. " +
             "keys — ключевые кадры: t — мс от якоря at (start — начало сцены, item — появление пункта, key — главное слово, end — конец сцены; t может быть отрицательным), " +
-            "x, y, s (масштаб), r (градусы), o (0..1), draw (доля прорисовки линии) — числа или формулы с i, n, num, + - * / ( ), min, max, abs, sin, cos, clamp, round, odd; " +
+            "x, y, s (масштаб), r (градусы), o (0..1), draw (доля прорисовки линии) — числа или формулы с i, n, num, v (число пункта в долях от самого большого), p (процент 0..1), + - * / ( ), min, max, abs, sin, cos, clamp, round, odd; " +
             "ease — linear, in, out, inOut, back, spring; пропущенные значения берутся из прошлого кадра. До 24 слоёв, до 12 ключей. " +
             "Сделай выразительно, но читаемо: появления с back или spring, по очереди, 4-10 слоёв. {tpls}\n" +
             "Верни только JSON: {\"lumen\":\"motion\",\"v\":1,\"id\":\"kinetic_list\",\"name\":\"Кинетический список\",\"use\":\"когда применять, до 10 слов\"," +
@@ -1470,12 +1539,12 @@ val STUDIO_PROMPTS = linkedMapOf(
             "Протокол lumen.motion v1 — анимированная графика сцены с параметрами. Кадр: x и y в долях (0..1), размеры w и h в долях короткой стороны; " +
             "имена позиций: left 0.18, center 0.5, right 0.82, top 0.16, middle 0.5, bottom 0.72, third1 0.33, third2 0.67. " +
             "Держи графику в зоне y 0.30-0.70: сверху и снизу идут субтитры. " +
-            "Слой: el — arrow, line, circle, ring, rect, underline, check, cross, spotlight, text, emoji или group (children — слои без keys, сдвиг dx, dy от группы); " +
-            "text, color (accent, white, ink, red, green, yellow, blue или #RRGGBB), fill, align (center или left), w, h (для text и emoji h — размер шрифта ~0.05-0.09). " +
+            "Слой: el — arrow, line, circle, ring, rect, underline, check, cross, spotlight, text, emoji, art (картинка пункта, нарисованная ИИ; w — сторона), bar (растёт с draw), count (текст, число в нём досчитывает с draw) или group (children — слои без keys, сдвиг dx, dy от группы); " +
+            "text, color (accent, white, ink, red, green, yellow, blue или #RRGGBB), fill, align (center или left), w, h (для text и emoji h — размер шрифта ~0.05-0.09), fit (наибольшая ширина текста, переносится в 2 строки). color \"item\" — свой у каждого пункта. " +
             "Текст может брать данные сцены: \$title, \$value, \$key (главное слово), \$num (номер), а в повторе — \$it.icon, \$it.label, \$it.value. " +
             "each: \"items\" повторяет слой для каждого пункта сцены (i — номер с 0, n — сколько), sync: \"word\" — пункт появляется, когда звучит его слово. " +
             "keys — ключевые кадры: t — мс от якоря at (start — начало сцены, item — появление пункта, key — главное слово, end — конец сцены; t может быть отрицательным), " +
-            "x, y, s (масштаб), r (градусы), o (0..1), draw (доля прорисовки линии) — числа или формулы с i, n, num, + - * / ( ), min, max, abs, sin, cos, clamp, round, odd; " +
+            "x, y, s (масштаб), r (градусы), o (0..1), draw (доля прорисовки линии) — числа или формулы с i, n, num, v (число пункта в долях от самого большого), p (процент 0..1), + - * / ( ), min, max, abs, sin, cos, clamp, round, odd; " +
             "ease — linear, in, out, inOut, back, spring; пропущенные значения берутся из прошлого кадра. До 24 слоёв, до 12 ключей. " +
             "Протокол lumen.edit v1 — подход к монтажу всего ролика без AI. Поля: pace {sceneWords:[мин,макс] слов в сцене, cutOnPause: мс паузы для новой сцены}, " +
             "camera {punchEvery: зум на главном слове каждой N-й сцены, 0 — только по правилам}, style (dark, light, explain — разбор с главами, или пусто), " +
@@ -1501,12 +1570,12 @@ val STUDIO_PROMPTS = linkedMapOf(
             "Протокол lumen.motion v1 — анимированная графика сцены с параметрами. Кадр: x и y в долях (0..1), размеры w и h в долях короткой стороны; " +
             "имена позиций: left 0.18, center 0.5, right 0.82, top 0.16, middle 0.5, bottom 0.72, third1 0.33, third2 0.67. " +
             "Держи графику в зоне y 0.30-0.70: сверху и снизу идут субтитры. " +
-            "Слой: el — arrow, line, circle, ring, rect, underline, check, cross, spotlight, text, emoji или group (children — слои без keys, сдвиг dx, dy от группы); " +
-            "text, color (accent, white, ink, red, green, yellow, blue или #RRGGBB), fill, align (center или left), w, h (для text и emoji h — размер шрифта ~0.05-0.09). " +
+            "Слой: el — arrow, line, circle, ring, rect, underline, check, cross, spotlight, text, emoji, art (картинка пункта, нарисованная ИИ; w — сторона), bar (растёт с draw), count (текст, число в нём досчитывает с draw) или group (children — слои без keys, сдвиг dx, dy от группы); " +
+            "text, color (accent, white, ink, red, green, yellow, blue или #RRGGBB), fill, align (center или left), w, h (для text и emoji h — размер шрифта ~0.05-0.09), fit (наибольшая ширина текста, переносится в 2 строки). color \"item\" — свой у каждого пункта. " +
             "Текст может брать данные сцены: \$title, \$value, \$key (главное слово), \$num (номер), а в повторе — \$it.icon, \$it.label, \$it.value. " +
             "each: \"items\" повторяет слой для каждого пункта сцены (i — номер с 0, n — сколько), sync: \"word\" — пункт появляется, когда звучит его слово. " +
             "keys — ключевые кадры: t — мс от якоря at (start — начало сцены, item — появление пункта, key — главное слово, end — конец сцены; t может быть отрицательным), " +
-            "x, y, s (масштаб), r (градусы), o (0..1), draw (доля прорисовки линии) — числа или формулы с i, n, num, + - * / ( ), min, max, abs, sin, cos, clamp, round, odd; " +
+            "x, y, s (масштаб), r (градусы), o (0..1), draw (доля прорисовки линии) — числа или формулы с i, n, num, v (число пункта в долях от самого большого), p (процент 0..1), + - * / ( ), min, max, abs, sin, cos, clamp, round, odd; " +
             "ease — linear, in, out, inOut, back, spring; пропущенные значения берутся из прошлого кадра. До 24 слоёв, до 12 ключей. " +
             "Верни только JSON: {\"edit\":{…lumen.edit…},\"motions\":[{…lumen.motion…}],\"notes\":\"2-4 фразы: что взято из видео и что передать не удалось\"}.\n\n" +
             "Данные о видео:\n{data}"
@@ -1607,12 +1676,12 @@ val STUDIO_PROMPTS = linkedMapOf(
             "Протокол lumen.motion v1 — анимированная графика сцены с параметрами. Кадр: x и y в долях (0..1), размеры w и h в долях короткой стороны; " +
             "имена позиций: left 0.18, center 0.5, right 0.82, top 0.16, middle 0.5, bottom 0.72, third1 0.33, third2 0.67. " +
             "Держи графику в зоне y 0.30-0.70: сверху и снизу идут субтитры. " +
-            "Слой: el — arrow, line, circle, ring, rect, underline, check, cross, spotlight, text, emoji или group (children — слои без keys, сдвиг dx, dy от группы); " +
-            "text, color (accent, white, ink, red, green, yellow, blue или #RRGGBB), fill, align (center или left), w, h (для text и emoji h — размер шрифта ~0.05-0.09). " +
+            "Слой: el — arrow, line, circle, ring, rect, underline, check, cross, spotlight, text, emoji, art (картинка пункта, нарисованная ИИ; w — сторона), bar (растёт с draw), count (текст, число в нём досчитывает с draw) или group (children — слои без keys, сдвиг dx, dy от группы); " +
+            "text, color (accent, white, ink, red, green, yellow, blue или #RRGGBB), fill, align (center или left), w, h (для text и emoji h — размер шрифта ~0.05-0.09), fit (наибольшая ширина текста, переносится в 2 строки). color \"item\" — свой у каждого пункта. " +
             "Текст может брать данные сцены: \$title, \$value, \$key (главное слово), \$num (номер), а в повторе — \$it.icon, \$it.label, \$it.value. " +
             "each: \"items\" повторяет слой для каждого пункта сцены (i — номер с 0, n — сколько), sync: \"word\" — пункт появляется, когда звучит его слово. " +
             "keys — ключевые кадры: t — мс от якоря at (start — начало сцены, item — появление пункта, key — главное слово, end — конец сцены; t может быть отрицательным), " +
-            "x, y, s (масштаб), r (градусы), o (0..1), draw (доля прорисовки линии) — числа или формулы с i, n, num, + - * / ( ), min, max, abs, sin, cos, clamp, round, odd; " +
+            "x, y, s (масштаб), r (градусы), o (0..1), draw (доля прорисовки линии) — числа или формулы с i, n, num, v (число пункта в долях от самого большого), p (процент 0..1), + - * / ( ), min, max, abs, sin, cos, clamp, round, odd; " +
             "ease — linear, in, out, inOut, back, spring; пропущенные значения берутся из прошлого кадра. До 24 слоёв, до 12 ключей. " +
             "\n\nШаблон:\n{data}"
         ),

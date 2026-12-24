@@ -154,5 +154,13 @@ class ParserFuzzTest {
         survives("StudioMix.fromJson") { StudioMix.fromJson(it) }
         survives("Bite.fromJson") { Bite.fromJson(it) }
         survives("StudioOverlay.parse") { StudioOverlay.parse(it) }
+        survives("StockTurbo.parseTerms") { StockTurbo.parseTerms(it, 3) }
+        survives("StockTurbo.parseText") { StockTurbo.parseText(it) }
+        survives("StockTurbo.fromJson") { StockTurbo.fromJson(it) }
+        survives("StudioStock photos") { StudioStock.parsePexelsPhotos(it) + StudioStock.parsePixabayPhotos(it) }
+        survives("StudioFilm.parse") { r -> StudioFilm.parse(r)?.let { StudioFilm.settle(it) } }
+        survives("StudioFilm.arts") { StudioFilm.arts(it, 3) }
+        survives("SvgArt.clean") { SvgArt.clean(it) }
+        survives("StudioFilm.cut") { StudioFilm.cut(it) }
     }
 }

@@ -113,6 +113,10 @@ object StudioPrefs {
     var dropFillers: Boolean
         get() = p.getBoolean("studio_drop_fillers", true)
         set(v) = p.edit().putBoolean("studio_drop_fillers", v).apply()
+    /** Infographic film ([StudioFilm]): its length in seconds, 0 = by the text and the voice. */
+    var filmSeconds: Int
+        get() = p.getInt("studio_film_seconds", StudioFilm.DEFAULT)
+        set(v) = p.edit().putInt("studio_film_seconds", v).apply()
     var seconds: Int
         get() = p.getInt("studio_seconds", 60)
         set(v) = p.edit().putInt("studio_seconds", v).apply()
@@ -284,9 +288,12 @@ class StudioActivity : LumenBase() {
         const val AUDIO_TAB = 9
         /** "🦴 Bones": skeletal animation (OpenBone), its own screen — in both apps. */
         const val BONES_TAB = 10
+        /** "⚡ StockTurbo": stock footage for every fragment of a text, its own screen — in both apps. */
+        const val STOCK_TAB = 11
 
         /** Items of the panel by place: Lumen — the five tasks and the Mix; Lumen Studio — without Clips and Mix. */
-        private val tabIds get() = if (Flavor.STUDIO) listOf(0, 1, 2, 4, EDITOR_TAB, LAYER_TAB, TASKS_TAB, AUDIO_TAB, BONES_TAB) else (0..5).toList() + TASKS_TAB + AUDIO_TAB + BONES_TAB
+        private val tabIds get() = if (Flavor.STUDIO) listOf(0, 1, 2, 4, EDITOR_TAB, LAYER_TAB, TASKS_TAB, AUDIO_TAB, BONES_TAB, STOCK_TAB)
+            else (0..5).toList() + TASKS_TAB + AUDIO_TAB + BONES_TAB + STOCK_TAB
 
         /**
          * The Studio panel: the five tasks and the Mix, in two rows of three so the names fit on a phone
@@ -295,13 +302,13 @@ class StudioActivity : LumenBase() {
         fun tabs(ctx: Context, selected: Int, onSelect: (Int) -> Unit): View {
             val all = listOf("📱 Shorts", t("🎬 Видео", "🎬 Video"), t("🎙 Озвучка", "🎙 Voice-over"),
                 t("🎞 Клипы", "🎞 Clips"), t("🎨 Анимация", "🎨 Animation"), t("🔀 Микс", "🔀 Mix"), t("✏️ Редактор", "✏️ Editor"), t("🎛 Слой ИИ", "🎛 AI layer"),
-                t("📋 Задачи", "📋 Tasks"), t("🎧 Аудиоредактор", "🎧 Audio editor"), t("🦴 Кости", "🦴 Bones"))
+                t("📋 Задачи", "📋 Tasks"), t("🎧 Аудиоредактор", "🎧 Audio editor"), t("🦴 Кости", "🦴 Bones"), t("⚡ СтокТурбо", "⚡ StockTurbo"))
             val ids = tabIds
             val labels = ids.map { all[it] }
             val at = ids.indexOf(selected)
             return LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                // rows of three; the rest (Tasks, Audio editor, Bones) share the last row
+                // rows of three; the rest (StockTurbo) shares the last row
                 for (r in 0..(labels.size - 1) / 3) {
                     val from = r * 3
                     val to = minOf(from + 3, labels.size)
@@ -320,6 +327,7 @@ class StudioActivity : LumenBase() {
                 TASKS_TAB -> BoardActivity.open(ctx)
                 AUDIO_TAB -> AudioEditorActivity.open(ctx)
                 BONES_TAB -> StudioBonesActivity.open(ctx)
+                STOCK_TAB -> StockTurboActivity.open(ctx)
                 else -> openTask(ctx, StudioTask.entries[i])
             }
         }
@@ -335,9 +343,13 @@ class StudioActivity : LumenBase() {
                 .addFlags(if (ctx is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
-        /** Opens [task] with a ready script (e.g. from the language game); the task's old work goes to the drafts. */
-        fun openWith(ctx: Context, task: String, script: String, topic: String) {
+        /**
+         * Opens [task] with a ready script (e.g. from the language game); the task's old work goes to the drafts.
+         * [plan]: the same script as JSON with what its text cannot hold (the stock files of the scenes).
+         */
+        fun openWith(ctx: Context, task: String, script: String, topic: String, plan: File? = null) {
             ctx.startActivity(Intent(ctx, StudioActivity::class.java).putExtra("task", task).putExtra("script", script).putExtra("topic", topic)
+                .putExtra("plan", plan?.absolutePath)
                 .addFlags(if (ctx is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
@@ -442,6 +454,7 @@ class StudioActivity : LumenBase() {
                 stashCurrent()
                 StudioPrefs.script = given
                 StudioPrefs.topic = intent.getStringExtra("topic").orEmpty()
+                intent.getStringExtra("plan")?.let { p -> runCatching { File(p).copyTo(filmFile, overwrite = true) }.onFailure { L.w("studio", "plan: ${it.message}") } }
             }
         }
         val stashed = savedInstanceState == null && given == null && visit()
@@ -682,6 +695,7 @@ class StudioActivity : LumenBase() {
                 TASKS_TAB -> BoardActivity.open(this)
                 AUDIO_TAB -> AudioEditorActivity.open(this)
                 BONES_TAB -> StudioBonesActivity.open(this)
+                STOCK_TAB -> StockTurboActivity.open(this)
                 else -> switchTask(StudioTask.entries[i])
             }
         }, 0)
@@ -766,6 +780,7 @@ class StudioActivity : LumenBase() {
     private fun jobTitle(key: String) = when (key) {
         "ai_script" -> t("ИИ пишет сценарий", "AI writes the script")
         "ai_edit" -> t("ИИ правит сценарий", "AI edits the script")
+        "film" -> t("инфоролик", "infographic film")
         "analyse" -> t("озвучка и разметка", "voice and timing")
         "ai_direct" -> t("ИИ-режиссёр", "AI director")
         "broll" -> t("поиск B-roll", "finding B-roll")
@@ -847,8 +862,13 @@ class StudioActivity : LumenBase() {
             muted(t("Необязательно: опишите идею, сцены или сценарий — ИИ напишет реплики, озвучит героев, смонтирует и соберёт видео. Работает и в свёрнутом приложении.",
                 "Optional: describe an idea, scenes or a script; AI writes the lines, voices the characters, edits and builds the video. Works with the app minimised."))
         }
+        if (task == StudioTask.SHORTS && busy.isEmpty()) {
+            button(t("🎞 Инфоролик с рисунками ИИ", "🎞 Infographic with AI pictures"), style = BtnStyle.TONAL) { filmSheet() }
+        }
         progress("ai_script", t("ИИ пишет сценарий…", "AI is writing the script…"))
+        progress("film", t("ИИ придумывает ролик…", "AI is planning the film…"))
         add(detach(scriptEdit), 8)
+        filmBlock(this)
         val sc = Studio.parseText(scriptEdit.text.toString())
         if (sc.scenes.isNotEmpty()) {
             val n = sc.scenes.sumOf { Studio.tokens(it.say).size }
@@ -1532,9 +1552,9 @@ class StudioActivity : LumenBase() {
                 Type.LABEL, bold = true, color = Palette.MUTED), 12)
             val cur = StudioApproach.of(StudioPrefs.approach)
             val ownWay = editTpls.firstOrNull { "edit:" + it.id == StudioPrefs.approach }
-            muted(if (ownWay != null) "🧪 " + ownWay.name + t(" — свой подход, без ИИ и токенов. ", " — own way, no AI or tokens. ") + ownWay.use else approachHelp(cur))
+            muted(if (StudioFilm.isFilm(sc)) t("Инфоролик собран по шаблонам: режиссёр не нужен.", "The infographic is laid out by templates: no director needed.") else if (ownWay != null) "🧪 " + ownWay.name + t(" — свой подход, без ИИ и токенов. ", " — own way, no AI or tokens. ") + ownWay.use else approachHelp(cur))
             progress("ai_direct", t("Режиссёр размечает ролик…", "The director is planning the video…"))
-            if (busy.isEmpty()) {
+            if (busy.isEmpty() && !StudioFilm.isFilm(sc)) {
                 fun b(ap: StudioApproach, label: String) = btn(ctx, (if (ap == cur) "● " else "") + label,
                     style = if (ap == cur) BtnStyle.TONAL else BtnStyle.TEXT) { animate(ap) }
                 row(b(StudioApproach.RULES, t("⚡ Правила", "⚡ Rules")), b(StudioApproach.RHYTHM, t("🥁 Ритм", "🥁 Rhythm")))
@@ -1640,6 +1660,7 @@ class StudioActivity : LumenBase() {
         "chart" -> t("диаграмма", "chart")
         "compare" -> t("сравнение", "compare")
         "scheme" -> t("🧩 инфоблок", "🧩 info-block")
+        in StudioFilm.TEMPLATES.keys.map { "tpl:$it" } -> "🎞 " + StudioFilm.TEMPLATES.getValue(k.removePrefix("tpl:")).name
         else -> t("текст", "text")
     }
 
@@ -2919,8 +2940,9 @@ class StudioActivity : LumenBase() {
             StudioPrefs.zooms, StudioPrefs.transitions,
             if (StudioPrefs.pulse) pulseOf(voice) else null,
             if (StudioPrefs.liveEmoji) emojiDir else null,
-            clipScenes, if (task == StudioTask.CARTOON) StudioPrefs.cast else null, motionTpls,
-            ov.layers(), ov.overScale(), schemeStyleOf(ov, style), if (style == StudioStyle.VIDEO) ov.schemePlace() else "overlay", "auto",
+            clipScenes, if (task == StudioTask.CARTOON) StudioPrefs.cast else null, StudioFilm.TEMPLATES + motionTpls,
+            // a film without its graphics is an empty screen
+            if (StudioFilm.isFilm(sc) && ov.layers() == StudioLayers.SUBS) StudioLayers.ALL else ov.layers(), ov.overScale(), schemeStyleOf(ov, style), if (style == StudioStyle.VIDEO) ov.schemePlace() else "overlay", "auto",
             ov.toon, ov.bg, ov.fullMode(), ov.subCaption())
     }
 
@@ -3155,7 +3177,8 @@ class StudioActivity : LumenBase() {
 
     private fun runAssist(ask: String) {
         val text = scriptEdit.text.toString()
-        val before = Studio.parseText(text)
+        val before = readScript()
+        val film = StudioFilm.isFilm(before)
         if (before.scenes.isEmpty()) {
             toast(t("Сценарий пуст", "The script is empty"))
             return
@@ -3173,18 +3196,290 @@ class StudioActivity : LumenBase() {
         job("ai_edit", {
             aiJson("studio_script_edit", mapOf(
                 "format" to format, "lang" to aiLang(), "ask" to ask, "cast" to StudioAssist.castRule(cast),
-                "visuals" to visuals(), "script" to Studio.toJson(before)
-            ), "You edit scripts for explainer videos. Answer with JSON only.", if (longScript()) 16_000 else 8000) { StudioAssist.parse(it) }
+                "visuals" to if (film) "Это инфоролик: каждой сцене kind (tpl:film_ + шаблон) и items с полями label, word (одно слово из say буква в букву), value, icon, draw. Шаблоны:\n" +
+                    StudioFilm.kinds(motionTpls.values) else visuals(),
+                "script" to Studio.toJson(StudioFilm.bare(before))
+            ), "You edit scripts for explainer videos. Answer with JSON only.", if (longScript()) 16_000 else 8000) { r ->
+                StudioAssist.parse(r)?.let { if (film) it.copy(script = StudioFilm.attach(StudioFilm.settle(it.script), before)) else it }
+            }
         }, { e -> busy = ""; render(); if (e !is java.util.concurrent.CancellationException) err(e) }) { res ->
             busy = ""
             val sc = if (cast.isEmpty()) res.script
             else res.script.copy(scenes = res.script.scenes.map { s -> s.copy(who = cast.getOrNull(StudioToon.find(cast, s.who))?.name ?: "") })
             prevScript = text
+            if (film) saveFilm(sc)
             scriptEdit.setText(Studio.toText(sc))
             resetAnalysis()
             render()
             showText(t("Сценарий обновлён", "Script updated"), (listOf(StudioAssist.summary(before, sc)) + res.notes.map { "• $it" }).joinToString("\n"))
         }
+    }
+
+    // ---------- infographic film (StudioFilm) ----------
+
+    private val filmFile get() = File(tdir, "film.json")
+    private var filmSaved: Pair<Long, SScript>? = null
+
+    /** The last plan with its pictures. */
+    private fun savedFilm(): SScript? {
+        val f = filmFile
+        if (!f.exists()) return null
+        filmSaved?.takeIf { it.first == f.lastModified() }?.let { return it.second }
+        return runCatching { Studio.parseScript(f.readText()) }.getOrNull()?.also { filmSaved = f.lastModified() to it }
+    }
+
+    private fun saveFilm(s: SScript) {
+        filmFile.writeText(Studio.toJson(s))
+        filmSaved = filmFile.lastModified() to s
+    }
+
+    /** The script on screen; the scenes of a film get their pictures back. */
+    private fun readScript(): SScript {
+        val sc = Studio.parseText(scriptEdit.text.toString())
+        val saved = savedFilm() ?: return sc
+        val film = if (task == StudioTask.SHORTS && sc.scenes.any { Studio.isTpl(it.kind) }) StudioFilm.attach(sc, saved) else sc
+        return StockTurbo.attach(film, saved) { File(it).exists() }
+    }
+
+    private fun filmLengths() = StudioFilm.LENGTHS.map { it to if (it == StudioFilm.AUTO) t("Авто — по тексту и голосу", "Auto — by the text and voice") else t("$it с", "$it s") }
+
+    private fun filmSheet() {
+        if (Provider.active() == null) {
+            toast(t("Подключите ИИ в настройках", "Connect an AI in the settings"))
+            return
+        }
+        val topic = topicEdit.text.toString().trim()
+        val own = scriptEdit.text.toString().trim()
+        bottomSheet(t("Инфоролик", "Infographic film")) { dismiss ->
+            muted(t("ИИ раскладывает рассказ по готовым анимированным шаблонам и рисует для них картинки. Каждый элемент появляется на своём слове.",
+                "AI lays the story out over ready animated templates and draws pictures for them. Every item appears on its word."))
+            spinner(t("Длительность", "Length"), filmLengths(), StudioPrefs.filmSeconds) { StudioPrefs.filmSeconds = it }
+            if (topic.isNotEmpty()) button(t("✨ По теме: ${topic.take(40)}", "✨ On the topic: ${topic.take(40)}"), primary = true) {
+                dismiss()
+                makeFilm(topic, "")
+            }
+            if (own.isNotEmpty()) {
+                button(t("📝 Из моего текста", "📝 From my text"), primary = topic.isEmpty(), style = BtnStyle.TONAL) {
+                    dismiss()
+                    makeFilm(topic, own)
+                }
+                muted(t("«Авто» оставит ваш текст слово в слово, при заданной длине ИИ его сократит или дополнит связками.",
+                    "Auto keeps your text word for word; with a set length AI shortens it or adds links."))
+            }
+            if (topic.isEmpty() && own.isEmpty()) muted(t("Сначала введите тему или текст.", "Type a topic or a text first."))
+        }
+    }
+
+    /** Asks for the plan until it passes the check (three times at most); what is still wrong is settled by rules. */
+    private fun filmPlan(taskText: String, budget: Int, says: List<String>, start: SScript? = null): SScript {
+        var best = start
+        var bad = start?.let { StudioFilm.problems(it, budget) }.orEmpty()
+        for (k in 0 until 3) {
+            if (best != null && bad.isEmpty()) break
+            report(busy, if (k == 0) t("ИИ пишет план ролика…", "AI is writing the plan…") else t("Проверка и правка плана (${k + 1})…", "Checking and fixing the plan (${k + 1})…"))
+            val prev = best
+            val got = try {
+                aiJson("studio_film_plan", mapOf("lang" to aiLang(), "task" to taskText, "kinds" to StudioFilm.kinds(motionTpls.values),
+                    "fix" to if (prev != null) StudioFilm.fix(prev, bad) else ""),
+                    "You write and design infographic videos. Answer with JSON only.", 12_000, arrayKey = "scenes") { StudioFilm.parse(it, says) }
+            } catch (e: LlmException) {
+                if (prev == null || prev === start) throw e
+                L.w("studio", "film plan: ${e.message}")
+                break
+            }
+            val left = StudioFilm.problems(got, budget)
+            if (best == null || best === start || left.size <= bad.size) {
+                best = got
+                bad = left
+            }
+        }
+        if (bad.isNotEmpty()) L.i("studio", "film plan settled: ${bad.take(3)}")
+        return StudioFilm.settle(best ?: error(t("ИИ не прислал план", "AI sent no plan")))
+    }
+
+    /** Draws the pictures that are missing (up to twice); an item left without one shows its emoji. */
+    private fun filmArt(s: SScript, wish: String = ""): SScript {
+        var sc = s
+        for (round in 0 until 2) {
+            val parts = StudioFilm.undrawn(sc).chunked(StudioFilm.ARTS)
+            if (parts.isEmpty()) break
+            val done = java.util.concurrent.atomic.AtomicInteger(0)
+            report(busy, t("ИИ рисует картинки 0/${parts.size}", "AI is drawing 0/${parts.size}"))
+            val now = sc
+            val got = Par.mapAll(parts, 3) { _, part ->
+                if (cancel) throw java.util.concurrent.CancellationException()
+                val arts = try {
+                    aiJson("studio_film_art", mapOf("count" to part.size.toString(), "bg" to if (currentStyle() == StudioStyle.LIGHT) "light" else "dark",
+                        "accent" to String.format(Locale.US, "#%06X", StudioPrefs.accent and 0xFFFFFF),
+                        "wish" to if (wish.isBlank()) "" else "\nWish of the author: $wish",
+                        "items" to StudioFilm.artLines(part.map { (i, j) -> now.scenes[i].items[j] })),
+                        "You draw flat vector illustrations as SVG. Answer with JSON only.", 16_000) { r -> StudioFilm.arts(r, part.size).takeIf { a -> a.any { it.isNotEmpty() } } }
+                } catch (e: LlmException) {
+                    L.w("studio", "film art: ${e.message}")
+                    List(part.size) { "" }
+                }
+                report(busy, t("ИИ рисует картинки ${done.incrementAndGet()}/${parts.size}", "AI is drawing ${done.get()}/${parts.size}"))
+                part.zip(arts)
+            }
+            got.flatten().forEach { (at, art) -> if (art.isNotEmpty()) sc = StudioFilm.withArt(sc, at.first, at.second, art) }
+        }
+        return sc
+    }
+
+    private fun startFilmJob() {
+        busy = "film"
+        cancel = false
+        render()
+    }
+
+    private fun makeFilm(topic: String, own: String) {
+        if (busy.isNotEmpty()) return
+        val sec = StudioPrefs.filmSeconds
+        val text = Studio.parseText(own).scenes.joinToString(" ") { it.say }
+        val says = if (sec == StudioFilm.AUTO && text.isNotBlank()) StudioFilm.cut(own) else emptyList()
+        if (text.length > StudioFilm.MAX_TEXT) {
+            toast(t("Текст длиннее ${StudioFilm.MAX_TEXT} знаков — разделите его на части", "The text is over ${StudioFilm.MAX_TEXT} characters: split it into parts"))
+            return
+        }
+        val budget = if (sec == StudioFilm.AUTO) 0 else StudioFilm.budget(sec)
+        startFilmJob()
+        job("film", {
+            filmArt(filmPlan(StudioFilm.task(topic.ifBlank { text.take(80) }, text, sec, budget, says), budget, says)).also { saveFilm(it) }
+        }, ::filmFailed) { showFilm(it) }
+    }
+
+    private fun filmFailed(e: Throwable) {
+        busy = ""
+        render()
+        if (e !is java.util.concurrent.CancellationException) err(e)
+    }
+
+    /** A new plan goes to the editor: the author reads and corrects it before the voice. */
+    private fun showFilm(sc: SScript) {
+        busy = ""
+        prevScript = scriptEdit.text.toString().takeIf { it.isNotBlank() }
+        scriptEdit.setText(Studio.toText(sc))
+        saveInputs()
+        resetAnalysis()
+        render()
+        val left = StudioFilm.undrawn(sc).size
+        toast(if (left > 0) t("Готово, без рисунка: $left. Проверьте текст и факты", "Done, without a picture: $left. Check the text and facts")
+        else t("Готово. Проверьте текст и факты, затем озвучьте", "Done. Check the text and facts, then voice it"))
+    }
+
+    /** Under the script of a film: its length, the pictures (a tap redraws one) and a reminder to check the facts. */
+    private fun filmBlock(c: Col) {
+        val sc = readScript()
+        if (task != StudioTask.SHORTS || !StudioFilm.isFilm(sc)) return
+        c.spinner(t("Длина инфоролика", "Length of the infographic"), filmLengths(), StudioPrefs.filmSeconds) {
+            StudioPrefs.filmSeconds = it
+            resetAnalysis()
+            render()
+        }
+        c.muted(t("Проверьте факты и числа: ИИ ошибается. Чтобы попасть в заданную длину, после пробы голоса ИИ может чуть изменить текст.",
+            "Check the facts and numbers: AI makes mistakes. To hit the set length AI may slightly change the text after hearing the voice."))
+        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sc.scenes.forEachIndexed { i, s ->
+            if (Studio.isTpl(s.kind)) s.items.forEachIndexed { j, it ->
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    contentDescription = t("Рисунок «${it.label}», перерисовать", "Picture \"${it.label}\", redraw")
+                    if (busy.isEmpty()) setOnClickListener { _ -> redrawSheet(i, j, it) }
+                }
+                val art = it.art.takeIf { a -> a.isNotEmpty() }?.let { a -> StudioArt.get(a, dp(64)) }
+                cell.addView(if (art != null) android.widget.ImageView(this).apply { setImageBitmap(art) }
+                    else text(this, it.icon.ifBlank { "▫️" }, 28f).apply { gravity = android.view.Gravity.CENTER }, LinearLayout.LayoutParams(dp(64), dp(64)))
+                cell.addView(text(this, it.label.take(14), 11f, color = Palette.MUTED).apply { gravity = android.view.Gravity.CENTER; maxLines = 1 })
+                strip.addView(cell, LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        }
+        c.add(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) }, 8)
+        val left = StudioFilm.undrawn(sc).size
+        if (left > 0 && busy.isEmpty()) c.button(t("🎨 Дорисовать недостающее: $left", "🎨 Draw the missing ones: $left"), style = BtnStyle.TEXT) { redraw(sc, "") }
+    }
+
+    private fun redrawSheet(scene: Int, item: Int, it: SItem) = bottomSheet(it.label.ifBlank { t("Рисунок", "Picture") }) { dismiss ->
+        val what = edit(t("Что нарисовать", "What to draw"), it.draw.ifBlank { it.label }, multiline = true)
+        button(t("🎨 Перерисовать", "🎨 Redraw"), primary = true) {
+            dismiss()
+            val sc = readScript()
+            redraw(sc.copy(scenes = sc.scenes.mapIndexed { i, s ->
+                if (i != scene) s else s.copy(items = s.items.mapIndexed { j, x -> if (j == item) x.copy(draw = what.text.toString().trim(), art = "") else x })
+            }), "")
+        }
+    }
+
+    private fun redraw(sc: SScript, wish: String) {
+        if (busy.isNotEmpty()) return
+        val asked = StudioFilm.undrawn(sc).size
+        startFilmJob()
+        job("film", { filmArt(sc, wish) }, ::filmFailed) { out ->
+            busy = ""
+            if (StudioFilm.undrawn(out).size < asked) {
+                saveFilm(out)
+                resetAnalysis()
+            } else toast(t("Не получилось нарисовать, попробуйте ещё раз", "Could not draw it, try again"))
+            render()
+        }
+    }
+
+    /**
+     * Voices the film and fits it to its length: a small difference is taken by the tempo; for a bigger one the AI
+     * rewrites the text to what this voice really says in that time. "Auto" keeps the text and the voice as they are.
+     */
+    private fun voiceFilm(sc0: SScript, voice: (SScript) -> Unit) {
+        val sec = StudioPrefs.filmSeconds
+        var sc = sc0
+        voice(StudioFilm.dress(sc))
+        if (sec == StudioFilm.AUTO) return
+        class Take(val s: SScript, val p: StudioAudio.Pcm, val w: List<SWord>, val r: List<IntRange>?, val st: VoiceStats?) {
+            val tempo = StudioFilm.tempo(p.ms, sec)
+            val off = kotlin.math.abs(tempo - 1)
+        }
+        fun take() = Take(sc, pcm ?: error("no voice"), words, ranges, stats)
+        var best = take()
+        var last = best
+        for (k in 0 until 2) {
+            if (last.off <= StudioFilm.SOFT || Provider.active() == null) break
+            val want = StudioFilm.rebudget(StudioFilm.syllables(sc), last.tempo)
+            L.i("studio", "film voice ${last.p.ms} ms for $sec s, ${StudioFilm.syllables(sc)} → $want syllables")
+            sc = try {
+                val next = filmPlan(StudioFilm.task(topicEdit.text.toString().trim().ifBlank { sc.title }, "", sec, want, emptyList()) +
+                    "\nСохрани смысл, сцены, подписи и рисунки прошлого ответа, новых фактов не добавляй — меняй только длину фраз.", want, emptyList(), sc)
+                filmArt(StudioFilm.attach(next, sc))
+            } catch (e: LlmException) {
+                L.w("studio", "film refit: ${e.message}")
+                break
+            }
+            voice(StudioFilm.dress(sc))
+            last = take()
+            if (last.off < best.off) best = last
+        }
+        // the tempo takes the rest, as far as it is not heard too much
+        val tempo = best.tempo.coerceIn(1 - StudioFilm.HARD, 1 + StudioFilm.HARD)
+        val out = StudioAudio.Pcm(Studio.stretch(best.p.data, best.p.rate, tempo), best.p.rate)
+        pcm = out
+        words = StudioFilm.stretch(best.w, tempo)
+        ranges = best.r
+        script = StudioFilm.dress(best.s)
+        stats = best.st?.let { VoiceStats(out.ms, out.ms, 0, 0, it.words) }
+        saveFilm(best.s)
+    }
+
+    /** After the voice: the text the AI fitted goes to the editor; the length is told when it could not be reached. */
+    private fun filmVoiced(before: String) {
+        val saved = savedFilm() ?: return
+        val now = Studio.toText(saved)
+        if (StudioPrefs.filmSeconds != StudioFilm.AUTO && now != before && script?.scenes?.map { it.say } == saved.scenes.map { it.say }) {
+            prevScript = before
+            scriptEdit.setText(now)
+            saveInputs()
+        }
+        val ms = (pcm?.ms ?: return) + StudioFilm.TAIL_MS
+        val sec = StudioPrefs.filmSeconds
+        if (synth() && sec != StudioFilm.AUTO && kotlin.math.abs(ms - sec * 1000L) > 700)
+            toast(t("Получилось ${Studio.clock(ms)} вместо $sec с: измените текст или выберите «Авто»", "It is ${Studio.clock(ms)} instead of $sec s: change the text or choose Auto"))
     }
 
     private fun aiScript(key: String, vars: Map<String, String>, limit: Int): SScript =
@@ -3370,7 +3665,10 @@ class StudioActivity : LumenBase() {
     private fun analyse() {
         saveInputs()
         val text = scriptEdit.text.toString()
-        val sc = Studio.parseText(text)
+        val sc = readScript()
+        val film = task == StudioTask.SHORTS && StudioFilm.isFilm(sc)
+        // the stock files are chosen already (StockTurbo): the director would replace them
+        val stock = !film && sc.scenes.any { it.media.isNotBlank() }
         val mode = StudioPrefs.voiceMode
         val synth = mode == "edge" || mode == "gemini" || mode == "azure"
         if (synth && sc.scenes.isEmpty()) {
@@ -3385,7 +3683,7 @@ class StudioActivity : LumenBase() {
             })
             return
         }
-        val useScript = !synth && (task == StudioTask.VOICE || StudioPrefs.readScript) && sc.scenes.isNotEmpty()
+        val useScript = !synth && (task == StudioTask.VOICE || StudioPrefs.readScript || film || stock) && sc.scenes.isNotEmpty()
         // no script and no recogniser: edit by the sound alone with a no-AI template
         val canRecognise = synth || useScript || StudioRecognizer.available(this)
         var noText = false
@@ -3399,8 +3697,13 @@ class StudioActivity : LumenBase() {
             busy = ""
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             previewMs = 0
+            if (film) filmVoiced(text)
             render()
-            if (noText) {
+            if (film) autoFinish() // the templates are the direction
+            else if (stock) {
+                if (script?.let { StudioDirector.needBroll(it) }.isNullOrEmpty()) autoFinish() else fetchBroll()
+            }
+            else if (noText) {
                 // no text: the chosen own template (it works by timing and loudness), else Rhythm
                 val own = editTpls.firstOrNull { "edit:" + it.id == StudioPrefs.approach }
                 val name = own?.name ?: t("Ритм", "Rhythm")
@@ -3421,10 +3724,11 @@ class StudioActivity : LumenBase() {
             if (e !is java.util.concurrent.CancellationException) err(e)
         }
         when {
+            film && synth -> job("analyse", { voiceFilm(sc) { if (mode == "edge") analyseEdge(it) else if (mode == "gemini") analyseGemini(it) else analyseAzure(it) } }, fail, done)
             mode == "edge" -> job("analyse", { analyseEdge(sc) }, fail, done)
             mode == "gemini" -> job("analyse", { analyseGemini(sc) }, fail, done)
             mode == "azure" -> job("analyse", { analyseAzure(sc) }, fail, done)
-            useScript -> job("analyse", { analyseTake(sc) }, fail, done)
+            useScript -> job("analyse", { analyseTake(if (film) StudioFilm.dress(sc) else sc) }, fail, done)
             else -> Lumen.async({ speechOf(loadTake(), silentOk = true) }, fail) { (take, speech) ->
                 // the take cannot be turned into text: beats by the sound, then a template
                 fun byBeats() {
@@ -3988,7 +4292,7 @@ class StudioActivity : LumenBase() {
     private fun composeIfNeeded(explicit: Boolean, then: (() -> Unit)? = null): Boolean {
         val sc = script
         val ai = if (explicit) hasAi() else Provider.active() != null
-        if (sc == null || busy.isNotEmpty() || currentPlan() == null ||
+        if (sc == null || StudioFilm.isFilm(sc) || busy.isNotEmpty() || currentPlan() == null ||
             !StudioOverlay.needCompose(StudioPrefs.over, ai, sc.scenes.count { it.scheme != null }, StudioPrefs.schemesTried, schemesKey())) return false
         StudioPrefs.schemesTried = schemesKey()
         composeSchemes(StudioPrefs.schemeWish, then)
@@ -4154,31 +4458,7 @@ class StudioActivity : LumenBase() {
 
     private var autoFinishLater = false
 
-    /** Free keys of Pexels and Pixabay (Wikimedia Commons needs none); they stay on the phone. */
-    private fun stockKeys() {
-        bottomSheet(t("Видео-клипы для B-roll", "Video clips for B-roll"), {}) { dismiss ->
-            muted(t("Без ключей клипы ищутся в Wikimedia Commons. С бесплатными ключами Pexels и Pixabay выбор намного больше. " +
-                "Ключи хранятся только на телефоне, на сервер уходят только слова поиска.",
-                "Without keys clips come from Wikimedia Commons. Free Pexels and Pixabay keys give far more choice. " +
-                    "The keys stay on the phone; only the search words are sent."))
-            listOf(Triple("Pexels", StudioStock.PEXELS_KEY, StudioStock.PEXELS_KEY_URL), Triple("Pixabay", StudioStock.PIXABAY_KEY, StudioStock.PIXABAY_KEY_URL))
-                .forEach { (name, id, url) ->
-                    val key = edit(if (KeyVault.has(id)) t("$name: ключ сохранён (вставьте новый, чтобы заменить)", "$name: key saved (paste a new one to replace)")
-                    else t("Ключ $name", "$name key"))
-                    row(
-                        btn(ctx, t("Получить ключ", "Get a key"), style = BtnStyle.TEXT) { openUrl(url) },
-                        btn(ctx, t("Сохранить", "Save"), style = BtnStyle.TONAL) {
-                            val k = key.text.toString().trim()
-                            if (k.length < 10) return@btn
-                            KeyVault.put(id, k)
-                            toast(t("Ключ $name сохранён", "$name key saved"))
-                            dismiss()
-                            render()
-                        }
-                    )
-                }
-        }
-    }
+    private fun stockKeys() = stockKeySheet { render() }
 
     /** End of the "AI makes everything" chain: the video is built right away. */
     private fun autoFinish() {

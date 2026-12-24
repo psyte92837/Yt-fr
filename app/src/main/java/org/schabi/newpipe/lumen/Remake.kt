@@ -6,9 +6,7 @@ package org.schabi.newpipe.lumen
 
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -776,51 +774,8 @@ object Remake {
         return emptyList()
     }
 
-    /** [pcm] played [tempo] times faster at the same pitch (WSOLA: overlapping windows matched by correlation). */
-    fun stretch(pcm: ShortArray, rate: Int, tempo: Double): ShortArray {
-        val win = rate * 40 / 1000 / 2 * 2
-        if (abs(tempo - 1.0) < 0.01 || pcm.size < win * 2) return pcm
-        val hop = win / 2
-        val seek = rate * 10 / 1000
-        val hann = FloatArray(win) { (0.5 - 0.5 * cos(2 * PI * it / win)).toFloat() }
-        val n = (pcm.size / tempo).toInt()
-        val out = FloatArray(n + win)
-        var prev = 0
-        var k = 0
-        while (k * hop < n) {
-            var at = (k * hop * tempo).toInt()
-            if (k > 0) {
-                // the piece that continues the previous window best
-                val want = prev + hop
-                var best = -Double.MAX_VALUE
-                var pick = at
-                var s = max(0, at - seek)
-                while (s <= at + seek && s + hop <= pcm.size && want + hop <= pcm.size) {
-                    var dot = 0.0
-                    var e = 1.0
-                    var i = 0
-                    while (i < hop) {
-                        val a = pcm[s + i].toDouble()
-                        dot += a * pcm[want + i]
-                        e += a * a
-                        i += 4
-                    }
-                    val score = dot / Math.sqrt(e)
-                    if (score > best) { best = score; pick = s }
-                    s += 2
-                }
-                at = pick
-            }
-            for (i in 0 until win) {
-                val x = pcm.getOrNull(at + i) ?: break
-                // the first half window has nothing to overlap with
-                out[k * hop + i] += x * if (k == 0 && i < hop) 1f else hann[i]
-            }
-            prev = at
-            k++
-        }
-        return ShortArray(n) { out[it].roundToInt().coerceIn(-32768, 32767).toShort() }
-    }
+    /** [pcm] played [tempo] times faster at the same pitch. */
+    fun stretch(pcm: ShortArray, rate: Int, tempo: Double): ShortArray = Studio.stretch(pcm, rate, tempo)
 
     /** Mark of the sound blocks with the voiced lines. */
     const val VOICE = "remake"

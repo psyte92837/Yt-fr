@@ -136,6 +136,8 @@ class SearchActivity : LumenBase() {
                 "аудио звук редактор обрезать склеить mp3 wav m4a шум запись микрофон эффекты громкость audio sound editor trim join cut noise record mix"),
             SearchIndex.Item("screen", t("📋 Задачи Студии", "📋 Studio tasks"), t("доска, планы, сроки, чек-листы", "board, plans, dates, checklists"), "board", "задачи доска канбан спринт план jira trello todo tasks board kanban sprint"),
             SearchIndex.Item("screen", t("✏️ Редактор видео", "✏️ Video editor"), t("монтаж, схемы, надписи, эмодзи", "editing, schemes, captions, emoji"), "editor", "монтаж edit editor capcut"),
+            SearchIndex.Item("screen", t("⚡ СтокТурбо", "⚡ StockTurbo"), t("стоковые видео и фото под текст: Pexels, Pixabay", "stock videos and photos for a text: Pexels, Pixabay"), "stock",
+                "сток стоковые видео фото картинки футажи pexels pixabay wikimedia скачать stock footage photo video turbo"),
             SearchIndex.Item("screen", t("🔀 Микс", "🔀 Mix"), t("нарезка чужих роликов под озвучку", "cuts of videos under a voice-over"), "mix", "mix микс нарезка"),
             SearchIndex.Item("screen", t("▶ Плеер YouTube", "▶ YouTube player"), t("поиск с фильтрами, ИИ-отбор, фон, прошлые поиски", "search with filters, AI picks, background, past searches"), "player", "плеер player смотреть слушать фон поиск youtube видео музыка background"),
             SearchIndex.Item("screen", t("🔎 Поиск → расшифровки в файл", "🔎 Search → transcripts to a file"), t("слово и фильтры → расшифровки всех найденных видео", "a word and filters → transcripts of all found videos"), "stx", "поиск слово фильтры расшифровка стенограмма субтитры файл search filters transcript subtitles file"),
@@ -165,6 +167,7 @@ class SearchActivity : LumenBase() {
                 "board" -> BoardActivity.open(ctx)
                 "audio" -> AudioEditorActivity.open(ctx)
                 "mix" -> StudioMixActivity.open(ctx)
+                "stock" -> StockTurboActivity.open(ctx)
                 "remake" -> RemakeActivity.open(ctx)
                 "bite" -> BiteActivity.open(ctx)
                 "vlist" -> VideoListActivity.open(ctx)

@@ -138,7 +138,9 @@ data class MLayer(
     val each: String = "",
     /** With [each]: "word" — an item appears when its word is said; otherwise evenly. */
     val sync: String = "",
-    val keys: List<MKey> = emptyList(), val children: List<MLayer> = emptyList()
+    val keys: List<MKey> = emptyList(), val children: List<MLayer> = emptyList(),
+    /** Texts: the widest line; a longer text wraps into two lines, then shrinks. */
+    val fit: Any? = null
 )
 
 /** Key frame of a layer: [t] ms after its anchor [at] (start, item, key, end); values are numbers or formulas. */
@@ -167,7 +169,8 @@ object StudioMotionTpl {
     const val MAX_LAYERS = 24
     const val MAX_KEYS = 12
     const val MAX_SHAPES = 40
-    val ELEMENTS = StudioKeys.SHAPES + "group"
+    /** art — the picture of an item (or its emoji), bar — grows with draw, count — a text whose number counts up with draw. */
+    val ELEMENTS = StudioKeys.SHAPES + listOf("art", "bar", "count", "group")
 
     fun id(s: String): String = s.lowercase().map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").trim('_').take(40)
         .ifEmpty { "tpl" }
@@ -200,11 +203,16 @@ object StudioMotionTpl {
         if (el == "group" && children.isEmpty()) err += "$path.children: у группы нет детей"
         return MLayer(el, o.optString("text").take(60), o.optString("color").ifBlank { "accent" }.take(9), o.optBoolean("fill", false),
             o.optString("align").ifBlank { "center" }.lowercase(), o.opt("w"), o.opt("h"), o.opt("dx"), o.opt("dy"),
-            o.optString("each").trim().lowercase(), o.optString("sync").trim().lowercase(), keys, children)
+            o.optString("each").trim().lowercase(), o.optString("sync").trim().lowercase(), keys, children, o.opt("fit"))
     }
 
+    private val TEXTS = setOf("text", "count")
+
+    /** Colour "item": its own for every item. */
+    private val ITEM_COLORS = listOf("accent", "yellow", "green", "blue", "red")
+
     /** Variables used to check formulas. */
-    val SAMPLE = mapOf("i" to 1.0, "n" to 4.0, "num" to 2.0)
+    val SAMPLE = mapOf("i" to 1.0, "n" to 4.0, "num" to 2.0, "v" to 0.5, "p" to 0.5)
 
     fun parse(reply: String): TplResult<MotionTpl> {
         val o = JsonText.firstObject(reply)?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -266,15 +274,22 @@ object StudioMotionTpl {
             val even = startMs + 200 + i * min(450L, dur * 6 / 10 / max(1, n))
             if (sync != "word" || range.isEmpty()) return even
             val label = sc.items.getOrNull(i)?.label ?: return even
+            sc.items[i].word.ifBlank { null }?.let { StudioCompact.find(words, range, it) }?.let { return words[it].startMs }
             val w = Studio.tokens(label).firstOrNull { !StudioWords.isStop(it) } ?: Studio.tokens(label).firstOrNull() ?: return even
             return StudioCompact.find(words, range, w)?.let { words[it].startMs } ?: even
         }
+        // v — share of the biggest value of the scene, p — percent as a part of the whole
+        val numbers = sc.items.map { StudioDirector.number(it.value)?.toDouble() }
+        val top = numbers.filterNotNull().maxOfOrNull { kotlin.math.abs(it) } ?: 0.0
         for (ly in t.layers) {
             val copies = if (ly.each == "items") n else 1
             for (i in 0 until copies) {
                 if (out.size >= MAX_SHAPES) return out
                 val item = if (ly.each == "items") sc.items.getOrNull(i) else null
-                val vars = mapOf("i" to i.toDouble(), "n" to max(1, n).toDouble(), "num" to (i + 1).toDouble())
+                val nv = numbers.getOrNull(i)
+                val vars = mapOf("i" to i.toDouble(), "n" to max(1, n).toDouble(), "num" to (i + 1).toDouble(),
+                    "v" to (if (nv == null || top == 0.0) 0.0 else kotlin.math.abs(nv) / top),
+                    "p" to (if (nv != null && '%' in sc.items[i].value) (nv / 100).coerceIn(0.0, 1.0) else 1.0))
                 val itemAt = if (ly.each == "items") itemMs(i, ly.sync) else startMs
                 fun anchor(a: String) = when (a) {
                     "key" -> keyMs
@@ -295,21 +310,22 @@ object StudioMotionTpl {
                 if (keys.isEmpty()) continue
                 val parts = if (ly.el == "group") ly.children else listOf(ly.copy(dx = null, dy = null))
                 val texts = parts.map { ch ->
+                    if (ch.el == "art") return@map (item ?: sc.items.firstOrNull())?.let { it.art.ifEmpty { it.icon } }.orEmpty()
                     val txt = fill(ch.text, sc, item, i + 1, keyText)
                     // a text made only of variables that came out empty: nothing to show
-                    if (ch.el == "text" && '$' in ch.text && !readable(txt)) "" else txt
+                    if (ch.el in TEXTS && '$' in ch.text && !readable(txt)) "" else txt
                 }
                 // a group whose text is gone loses its frame and icon too (no empty boxes on the screen)
-                if (ly.el == "group" && parts.indices.any { (parts[it].el == "text" || parts[it].el == "emoji") && texts[it].isEmpty() }) continue
+                if (ly.el == "group" && parts.indices.any { (parts[it].el in TEXTS || parts[it].el == "emoji") && texts[it].isEmpty() }) continue
                 for ((pi, ch) in parts.withIndex()) {
                     val txt = texts[pi]
-                    if ((ch.el == "text" || ch.el == "emoji") && txt.isEmpty()) continue
+                    if ((ch.el in TEXTS || ch.el == "emoji" || ch.el == "art") && txt.isEmpty()) continue
                     val dx = ev(ch.dx, vars, -1.0, 1.0) ?: 0f
                     val dy = ev(ch.dy, vars, -1.0, 1.0) ?: 0f
                     val ks = StudioKeys.resolve(keys).zip(keys).map { (st, k) -> k.copy(x = st.x + dx, y = st.y + dy) }
-                    val isText = ch.el == "text" || ch.el == "emoji"
-                    out += SShape(ch.el, txt, ch.color, ch.fill, ev(ch.w ?: ly.w, vars, 0.01, 1.5) ?: if (isText) 0.08f else 0.2f,
-                        ev(ch.h ?: ly.h, vars, 0.005, 1.5) ?: if (isText) 0.08f else 0.2f, ks, ch.align) to times.toList()
+                    val isText = ch.el in TEXTS || ch.el == "emoji"
+                    out += SShape(ch.el, txt, if (ch.color == "item") ITEM_COLORS[i % ITEM_COLORS.size] else ch.color, ch.fill, ev(ch.w ?: ly.w, vars, 0.01, 1.5) ?: if (isText) 0.08f else 0.2f,
+                        ev(ch.h ?: ly.h, vars, 0.005, 1.5) ?: if (isText) 0.08f else 0.2f, ks, ch.align, ev(ch.fit, vars, 0.05, 1.5) ?: 0f) to times.toList()
                 }
             }
         }

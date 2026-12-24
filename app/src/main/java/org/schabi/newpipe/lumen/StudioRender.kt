@@ -383,7 +383,7 @@ class StudioPainter(private val w: Int, private val h: Int, private val plan: St
     }
 
     /** Shapes with absolute key times: of the AI director or compiled from a motion template. */
-    private fun drawShapes(c: Canvas, list: List<Pair<SShape, List<Long>>>, tMs: Long, a: Float) {
+    private fun drawShapes(c: Canvas, list: List<Pair<SShape, List<Long>>>, tMs: Long, a: Float, w: Int = this.w) {
         if (a <= 0f || list.isEmpty()) return
         val base = min(w, h).toFloat()
         for ((sh, times) in list) {
@@ -466,7 +466,7 @@ class StudioPainter(private val w: Int, private val h: Int, private val plan: St
                         lineTo(-pw * 0.32f, ph * 0.32f)
                     }, d), shapeLine)
                 }
-                "text" -> {
+                "text" -> if (sh.fit > 0f) fitText(c, sh.text, sh.text, sh, ph, sh.fit * base, col, al) else {
                     shapeText.textSize = ph
                     while (shapeText.measureText(sh.text) > w * 0.9f / max(0.2f, st.s) && shapeText.textSize > 2 * u) shapeText.textSize *= 0.9f
                     val tw = shapeText.measureText(sh.text)
@@ -490,9 +490,51 @@ class StudioPainter(private val w: Int, private val h: Int, private val plan: St
                 "emoji" -> {
                     emoji(c, sh.text, 0f, ph * 0.35f, ph, al)
                 }
+                "bar" -> {
+                    val rad = min(pw, ph) * 0.18f
+                    if (ph >= pw) box.top = box.bottom - ph * d else box.right = box.left + pw * d
+                    c.drawRoundRect(box, rad, rad, shapeFill)
+                }
+                "count" -> fitText(c, StudioFilm.counted(sh.text, d), sh.text, sh, ph, (if (sh.fit > 0f) sh.fit else 0.9f) * base, col, al)
+                "art" -> {
+                    val bmp = if (sh.text.startsWith("<")) StudioArt.get(sh.text, (pw * max(1f, st.s)).toInt()) else null
+                    if (bmp != null) {
+                        photoPaint.alpha = (255 * al).toInt()
+                        c.drawBitmap(bmp, null, RectF(-pw / 2, -pw / 2, pw / 2, pw / 2), photoPaint)
+                    } else if (!sh.text.startsWith("<")) emoji(c, sh.text, 0f, pw * 0.27f, pw * 0.75f, al)
+                }
             }
             c.restore()
         }
+    }
+
+    /** [s] in at most two lines not wider than [maxW]; the size follows [full] so a counting number does not jump. */
+    private fun fitText(c: Canvas, s: String, full: String, sh: SShape, size: Float, maxW: Float, col: Int, al: Float) {
+        fun lines(t: String): List<String> {
+            if (shapeText.measureText(t) <= maxW || ' ' !in t) return listOf(t)
+            // the split with the shortest longest line
+            return t.indices.filter { t[it] == ' ' }.map { listOf(t.substring(0, it), t.substring(it + 1)) }
+                .minByOrNull { p -> p.maxOf { shapeText.measureText(it) } } ?: listOf(t)
+        }
+        shapeText.textSize = size
+        while (lines(full).any { shapeText.measureText(it) > maxW } && shapeText.textSize > 1.5f * u) shapeText.textSize *= 0.93f
+        val ls = lines(s)
+        val lh = shapeText.textSize * 1.08f
+        val left = sh.align == "left"
+        shapeText.textAlign = if (left) Paint.Align.LEFT else Paint.Align.CENTER
+        val y0 = shapeText.textSize * 0.35f - lh * (ls.size - 1) / 2
+        if (sh.fill) {
+            val tw = ls.maxOf { shapeText.measureText(it) }
+            val px = shapeText.textSize * 0.5f
+            val x0 = if (left) 0f else -tw / 2
+            val r = RectF(x0 - px, -lh * ls.size / 2 - px * 0.35f, x0 + tw + px, lh * ls.size / 2 + px * 0.35f)
+            shapeFill.alpha = (235 * al).toInt()
+            c.drawRoundRect(r, lh / 2, lh / 2, shapeFill)
+            shapeText.color = StudioFilm.onColor(col)
+        } else shapeText.color = col
+        shapeText.alpha = (255 * al).toInt()
+        ls.forEachIndexed { i, line -> c.drawText(line, 0f, y0 + i * lh, shapeText) }
+        shapeText.textAlign = Paint.Align.CENTER
     }
 
     /** True when the caller must put the video frame on the canvas before [draw] (hidden under a full insert). */
@@ -670,7 +712,7 @@ class StudioPainter(private val w: Int, private val h: Int, private val plan: St
         if (chapter >= 0) chapterCard(c, chapter, sc, local, a)
         else {
             val graphic = plan.graphics && StudioLayers.hasScheme(sc.kind, sc.items.size)
-            if (plan.graphics && sc.title.isNotBlank() && sc.kind !in listOf("stat", "quote", "big", "scheme"))
+            if (plan.graphics && sc.title.isNotBlank() && sc.kind !in listOf("stat", "quote", "big", "scheme") && !StudioFilm.isFilm(sc.kind))
                 kicker(c, sc.title.uppercase(), h * (if (wide) 0.12f else 0.2f), muted, a * Studio.appear(local, 0, 300))
             if (graphic) visual(c, sc, i, w / 2f, h * (if (wide) 0.5f else 0.47f), local, sceneMs, a)
             else if (plan.graphics) bigWords(c, StudioExplain.headline(plan.words, st.words), local, a)
@@ -1002,6 +1044,12 @@ class StudioPainter(private val w: Int, private val h: Int, private val plan: St
         val sceneMs = st.endMs - st.startMs
         val card = if (onPhoto) null else photo(i)
         if (plan.style == StudioStyle.DARK) {
+            if (StudioFilm.isFilm(sc.kind) && plan.graphics && card == null && !onPhoto) {
+                // the template has its own title: the words go under the picture
+                visual(c, sc, i, w / 2f, h * 0.48f, local, sceneMs, a)
+                caption(c, i, tMs, a, h * 0.79f, 5.6f * u)
+                return
+            }
             val textOnly = onPhoto || (card == null && (!plan.graphics || !StudioLayers.hasScheme(sc.kind, sc.items.size)))
             caption(c, i, tMs, a, if (onPhoto && plan.overlay && plan.graphics && StudioLayers.hasScheme(sc.kind, sc.items.size)) h * 0.74f else if (onPhoto) h * 0.62f else if (textOnly) h * 0.40f else h * 0.15f, if (textOnly) 7.6f * u else 6.2f * u)
             if (card != null) photoCard(c, card, i, w / 2f, h * 0.57f, local, sceneMs, a)
@@ -1057,7 +1105,7 @@ class StudioPainter(private val w: Int, private val h: Int, private val plan: St
             if (!styled) c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), glowLight)
             glowLight.alpha = 255
             if (a > 0f) {
-                sc.title.takeIf { it.isNotBlank() && sc.kind !in listOf("big", "stat", "quote", "scheme") }?.let { headline(c, it, h * 0.15f, a, local) }
+                sc.title.takeIf { it.isNotBlank() && sc.kind !in listOf("big", "stat", "quote", "scheme") && !StudioFilm.isFilm(sc.kind) }?.let { headline(c, it, h * 0.15f, a, local) }
                 visual(c, sc, i, w / 2f, h * 0.48f, local, sceneMs, a)
                 singleWord(c, i, tMs, a, h * 0.80f)
                 shapes(c, i, tMs, a)
@@ -1327,7 +1375,12 @@ class StudioPainter(private val w: Int, private val h: Int, private val plan: St
         if (Studio.isTpl(sc.kind)) {
             val list = plan.tplShapes.getOrNull(index).orEmpty()
             if (list.isNotEmpty()) {
-                drawShapes(c, list, local + plan.times[index].startMs, a)
+                // the ready film templates are drawn for a phone: on wider frames they keep that shape in the middle
+                val fw = if (StudioFilm.isFilm(sc.kind)) min(w, h * 9 / 16) else w
+                c.save()
+                c.translate((w - fw) / 2f, 0f)
+                drawShapes(c, list, local + plan.times[index].startMs, a, fw)
+                c.restore()
                 return
             }
             if (sc.items.isNotEmpty()) grid(c, sc.items, cx, cy, local, sceneMs, a)
@@ -2215,6 +2268,32 @@ object StudioLottie {
         val comp = runCatching { com.airbnb.lottie.LottieCompositionFactory.fromJsonStringSync(f.readText(), "noto_$code").value }.getOrNull() ?: return null
         cache[code] = comp
         return comp
+    }
+}
+
+/** Pictures drawn by the AI (SVG), kept as bitmaps for the frames that follow. */
+object StudioArt {
+    private const val KEEP = 24
+    private val cache = LinkedHashMap<String, Bitmap?>(8, 0.75f, true)
+
+    /** The cleaned SVG [svg] as a square bitmap about [side] px wide; null when it cannot be drawn. */
+    @Synchronized
+    fun get(svg: String, side: Int): Bitmap? {
+        val px = ((side + 63) / 64 * 64).coerceIn(64, 1024)
+        val key = "$px:$svg"
+        if (key in cache) return cache[key]
+        val b = try {
+            val g = com.caverock.androidsvg.SVG.getFromString(svg)
+            g.setDocumentWidth(px.toFloat())
+            g.setDocumentHeight(px.toFloat())
+            Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { g.renderToCanvas(Canvas(it)) }
+        } catch (e: Exception) {
+            L.w("studio", "film picture: ${e.message}")
+            null
+        }
+        cache[key] = b
+        while (cache.size > KEEP) cache.remove(cache.keys.first())
+        return b
     }
 }
 

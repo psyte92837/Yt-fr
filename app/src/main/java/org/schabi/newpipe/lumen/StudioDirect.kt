@@ -587,6 +587,12 @@ data class BrollHit(
 
 /** B-roll photos from Openverse (official API, no key; Wikimedia, Flickr and other open collections). Pure part. */
 object StudioBrollCatalog {
+    fun licenseName(h: BrollHit): String = when (h.license) {
+        "cc0" -> "CC0"
+        "pdm" -> "Public Domain"
+        else -> ("CC " + h.license.uppercase() + " " + h.licenseVersion).trim()
+    }
+
     /** Search for photos; [aspect] narrows to wide, tall or square pictures. */
     fun url(query: String, commercial: Boolean, aspect: StudioAspect?): String =
         "https://api.openverse.org/v1/images/?q=${StudioMusicCatalog.enc(query)}&page_size=12&mature=false" +
@@ -626,12 +632,7 @@ object StudioBrollCatalog {
         append("Photo")
         if (h.title.isNotBlank()) append(": \"").append(h.title.take(80)).append('"')
         if (h.creator.isNotBlank()) append(" by ").append(h.creator.take(60))
-        val lic = when (h.license) {
-            "cc0" -> "CC0"
-            "pdm" -> "Public Domain"
-            else -> ("CC " + h.license.uppercase() + " " + h.licenseVersion).trim()
-        }
-        append(" (").append(lic).append(')')
+        append(" (").append(licenseName(h)).append(')')
         if (h.landing.isNotBlank()) append(' ').append(h.landing)
     }
 }

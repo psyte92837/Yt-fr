@@ -72,6 +72,9 @@ object YouTube {
         return sb.toString()
     }
 
+    /** [q] with the date operator of [f]. */
+    fun dated(q: String, f: SearchFilters): String = queryWithPeriod(q, f, System.currentTimeMillis())
+
     fun sort(list: List<Video>, sort: String): List<Video> = when (sort) {
         "date" -> list.sortedByDescending { it.uploadMs }
         "views" -> list.sortedByDescending { it.views }

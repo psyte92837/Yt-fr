@@ -459,16 +459,20 @@ object RemakeTopics {
         val limit = (t.count * (if (t.strict < 2) 4 else 2) * (if (t.shape.isEmpty()) 2 else 3) / 2).coerceIn(60, 1200)
         val tag = if (TopicLogic.shorts(t)) " shorts" else ""
         val q = (names + t.queries).map { if ("short" in it.lowercase() || "шортс" in it.lowercase()) it else it + tag }.distinctBy { it.lowercase() }
-        val videos = YouTube.search(q, SearchFilters(limit = limit, period = t.period, country = VideoLang.country(t.langMode, t.langs)), stop, { !ok(it) }) { n, s -> tick(); say(t("ищу: $n · $s", "searching: $n · $s")) }
+        val sf = SearchFilters(limit = limit, period = t.period, country = VideoLang.country(t.langMode, t.langs))
+        val short = if (t.shape == "h") emptyList() else ShortsSearch.search((names + t.queries).distinctBy { it.lowercase() }, sf, stop, { ok(it) }) { n, s -> tick(); say(t("ищу шортсы: $n · $s", "searching Shorts: $n · $s")) }
         BgTasks.checkpoint()
-        val pairs = videos.map { it.query to of(it) }
+        // the ordinary search gives almost no vertical videos: only when the Shorts are few or longer ones are wanted
+        val videos = if (TopicLogic.shorts(t) && short.size >= t.count) emptyList() else YouTube.search(q, sf, stop, { !ok(it) }) { n, s -> tick(); say(t("ищу: $n · $s", "searching: $n · $s")) }
+        BgTasks.checkpoint()
+        val pairs = short.map { "s" + it.query to of(it) } + videos.map { it.query to of(it) }
         val recs = if (!t.graph) emptyList() else {
             val from = (own.distinctBy { it.id }.take(10) + TopicLogic.mix(pairs)).distinctBy { it.id }.filterNot { TopicLogic.stopped(it, words) }.map { it.id }
             walk(t, from, say) { x -> x.url.isNotEmpty() && fits(x.id, x.title, x.duration, x.isShort) && !TopicLogic.stopped(ofRec(x, 0), words) }
         }
         BgTasks.checkpoint()
         val all = (own.distinctBy { it.id } + TopicLogic.mix(pairs + recs.map { "\u0000${it.depth}" to it })).distinctBy { it.id }.filterNot { TopicLogic.stopped(it, words) }
-        RemakeLog.i("", "theme ${t.name}: channels ${own.size}, search ${videos.size} by ${q.size} queries, recommendations ${recs.size}, to check ${all.size}")
+        RemakeLog.i("", "theme ${t.name}: channels ${own.size}, shorts ${short.size}, search ${videos.size} by ${q.size} queries, recommendations ${recs.size}, to check ${all.size}")
         if (all.isEmpty()) error(t("Новых видео не нашлось. Измените запрос, возьмите период больше или нажмите «Забыть показанные».", "No new videos. Change the request, take a longer period or tap \"Forget the shown ones\"."))
         val good = ArrayList<RFound>()
         val out = ArrayList<RFound>()
@@ -495,7 +499,7 @@ object RemakeTopics {
                 val lv = if (scan == null) emptyMap() else try { texts(scan, part, frames) } catch (e: Exception) { if (e is CancellationException) throw e; RemakeLog.w("", "text check: ${e.message}"); emptyMap() }
                 val (yes0, no) = if (t.strict >= 2) part to emptyList() else TopicLogic.split(part.mapIndexed { k, f -> f.copy(text = lv[k] ?: -1) }, t.strict)
                 out += no
-                val yes = byPage(t, min, byLang, yes0.take(t.count - good.size), out)
+                val yes = byPage(t, min, byLang, words, yes0.take(t.count - good.size), out)
                 // a part nothing of which could be checked waits: shown only when the whole check does not work
                 if (t.strict < 2 && lv.isEmpty()) blind += yes else good += yes
                 if (good.isEmpty() && blind.size >= t.count) break
@@ -505,7 +509,7 @@ object RemakeTopics {
         }
         if (good.isEmpty() && out.none { it.text >= 0 }) good += blind else out += blind
         val list = good.take(t.count)
-        RemakeLog.i("", "theme ${t.name}: ${list.size} fit, ${out.count { it.text > 0 }} dropped with texts, ${out.count { it.why == "shape" }} of another shape, ${unsure.size} of unknown shape, ${out.count { it.why.isNotEmpty() && it.why != "shape" }} in another language")
+        RemakeLog.i("", "theme ${t.name}: ${list.size} fit, ${out.count { it.text > 0 }} dropped with texts, ${out.count { it.why == "shape" }} of another shape, ${unsure.size} of unknown shape, ${out.count { it.why == "length" }} of another length, ${out.count { it.why == "old" }} too old, ${out.count { it.why.length == 2 }} in another language")
         // those with texts are not looked at again tomorrow; a looser choice later may want them, then "forget the shown ones"
         remember((list + out).map { SeenVideo(it.id, it.title, it.url) })
         // the shape could not be told (no network?): to be looked at by hand, and by the next search again
@@ -587,18 +591,22 @@ object RemakeTopics {
     }
 
     /** The page of the video tells the language of the speech and the length YouTube did not give in the list; the rest goes to [out]. */
-    private fun byPage(t: RTopic, min: Int, byLang: Boolean, l: List<RFound>, out: MutableList<RFound>): List<RFound> {
+    private fun byPage(t: RTopic, min: Int, byLang: Boolean, stop: List<String>, l: List<RFound>, out: MutableList<RFound>): List<RFound> {
         val ask = l.filter { byLang || it.durMs <= 0 }
         if (ask.isEmpty()) return l
         val got = ask.map { it.id }.zip(Par.map(ask) { _, f -> WatchNext.get(f.id) }).toMap()
         BgTasks.checkpoint()
+        val start = YtQuery.periodStart(t.period, System.currentTimeMillis())
         return l.mapNotNull { f ->
             val p = got[f.id] ?: return@mapNotNull f
-            val x = if (f.durMs <= 0 && p.duration > 0) f.copy(durMs = p.duration * 1000) else f
+            val x = f.copy(durMs = if (f.durMs <= 0 && p.duration > 0) p.duration * 1000 else f.durMs, channel = f.channel.ifBlank { p.channel }, title = f.title.ifBlank { p.title },
+                views = if (f.views < 0) p.views else f.views, upload = f.upload.ifBlank { if (p.uploadMs > 0) Fmt.isoDay(p.uploadMs) else "" })
             val lang = VideoLang.code(p.speech)
             when {
                 byLang && lang.isNotEmpty() && !VideoLang.ok(t.langMode, t.langs, lang, f.title) -> { out += x.copy(why = lang); null }
-                x.durMs > 0 && !RemakeFind.fitsVideo(x.durMs / 1000, false, t.maxSec, min) -> null
+                x.durMs > 0 && !RemakeFind.fitsVideo(x.durMs / 1000, false, t.maxSec, min) -> { out += x.copy(why = "length"); null }
+                start > 0 && p.uploadMs in 1 until start -> { out += x.copy(why = "old"); null }
+                TopicLogic.stopped(x, stop) -> null
                 else -> x
             }
         }

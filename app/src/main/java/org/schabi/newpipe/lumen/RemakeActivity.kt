@@ -42,8 +42,9 @@ class RemakeActivity : LumenBase() {
         private const val BATCH = "batch"
         private const val TAB_MINE = 2
         const val TAB_TOPICS = 3
+        const val TAB_NEWS = 4
         /** The tabs as they stand in the bar. */
-        private val TABS = listOf(0, 1, TAB_TOPICS, TAB_MINE)
+        private val TABS = listOf(0, 1, TAB_TOPICS, TAB_NEWS, TAB_MINE)
 
         fun intent(ctx: Context, item: String = ""): Intent = Intent(ctx, RemakeActivity::class.java).apply { if (item.isNotEmpty()) putExtra("item", item) }
 
@@ -62,6 +63,7 @@ class RemakeActivity : LumenBase() {
     /** The video of the history being looked at, "" = the main screen. */
     private var shown = ""
     private val topics by lazy { RemakeTopicsUi(this) }
+    private val news by lazy { RemakeNewsUi(this) }
 
     /** Tab of the section: 0 — a new video, 1 — a batch, 2 — the ones made before, 3 — themes. */
     private var tab = 0
@@ -174,6 +176,7 @@ class RemakeActivity : LumenBase() {
             areas != null -> { areas = null; render() }
             shown.isNotEmpty() -> { shown = ""; render() }
             tab == TAB_TOPICS && topics.open.isNotEmpty() -> { topics.open = ""; render() }
+            tab == TAB_NEWS && news.open.isNotEmpty() -> { news.open = ""; render() }
             else -> {
                 @Suppress("DEPRECATION")
                 super.onBackPressed()
@@ -199,9 +202,10 @@ class RemakeActivity : LumenBase() {
     private fun main() {
         val c = Col(this)
         val made = RemakeJob.list().size
-        c.add(segBar(this, listOf(t("＋ Ролик", "＋ Video"), t("📦 Пачка", "📦 Batch"), t("🌅 Темы", "🌅 Themes"), t("Мои", "Mine") + if (made > 0) " · $made" else ""), TABS.indexOf(tab)) { keepTyped { tab = TABS[it]; render() } }, 0)
+        c.add(segBar(this, listOf(t("＋ Ролик", "＋ Video"), t("Пачка", "Batch"), t("Темы", "Themes"), t("Новости", "News"), t("Мои", "Mine") + if (made > 0) " · $made" else ""), TABS.indexOf(tab)) { keepTyped { tab = TABS[it]; render() } }, 0)
         when (tab) {
             TAB_TOPICS -> topics.main(c)
+            TAB_NEWS -> news.main(c)
             2 -> { queueCard(c); history(c) }
             1 -> batch(c)
             else -> form(c)
@@ -595,6 +599,12 @@ class RemakeActivity : LumenBase() {
                 "When Gemini's links are few, Lumen searches YouTube itself and Gemini picks the best of the found: {list} — the list, {count} — how many."))
         promptEditor(t("🌅 Темы: промпт запросов", "🌅 Themes: the prompt of the queries"), "remake_topic",
             t("{request} — что искать, {old} — запросы, которые уже были, {length} — длина.", "{request} — what to find, {old} — the queries used before, {length} — the length."))
+        promptEditor(t("📰 Новости: промпт запросов", "📰 News: the prompt of the queries"), "remake_news_query", t("{request} — тема, {langs} — языки.", "{request} — the theme, {langs} — the languages."))
+        promptEditor(t("📰 Новости: промпт отбора", "📰 News: the prompt that picks"), "remake_news_pick",
+            t("{request} — тема, {list} — найденные новости, {count} — сколько выбрать, {ui} — язык приложения.", "{request} — the theme, {list} — the news found, {count} — how many, {ui} — the language of the app."))
+        promptEditor(t("📰 Новости: промпт фактов из статьи", "📰 News: the prompt of the facts"), "remake_news_facts", t("{title}, {source}, {text} — статья.", "{title}, {source}, {text} — the article."))
+        promptEditor(t("📰 Новости: промпт выбора видеоряда", "📰 News: the prompt that picks the footage"), "remake_news_clip", t("{request} — что должно быть в кадре, {list} — видео, {count} — сколько.", "{request} — what must be in the picture, {list} — the videos, {count} — how many."))
+        promptEditor(t("📰 Новости: как рассказывать", "📰 News: how to tell it"), "remake_news_say", t("{title}, {source}, {facts} — новость, {wish} — ваш промпт из темы.", "{title}, {source}, {facts} — the news, {wish} — your prompt of the theme."))
         val key = Remake.promptKey(opt.mode)
         h2(t("Промпт · ", "Prompt · ") + Remake.modeName(opt.mode))
         muted(t("Задание для Gemini целиком. Поля в фигурных скобках Lumen заполнит сам. Пусто — как было. У каждого варианта свой промпт.", "The whole task for Gemini. Lumen fills the fields in braces. Empty — the default. Every variant has its own prompt."))

@@ -313,7 +313,8 @@ object RemakeBatch {
                 .setExtras(android.os.PersistableBundle().apply { putString("kind", "line") }).build())
     }.onFailure { RemakeLog.w("", "line job: ${it.message}") }
 
-    private fun working() = BgTasks.running().any { it.key.startsWith(RemakeJob.PREFIX) && it.key != RemakeJob.PREFIX + FIND && it.key != RemakeJob.PREFIX + RemakeTopics.TASK }
+    private fun working() = BgTasks.running().any { it.key.startsWith(RemakeJob.PREFIX) && it.key != RemakeJob.PREFIX + FIND && it.key != RemakeJob.PREFIX + RemakeTopics.TASK &&
+        it.key != RemakeJob.PREFIX + RemakeNews.TASK && it.key != RemakeJob.PREFIX + RemakeNews.MAKE }
 
     /** Videos of the line are being made or are about to be. */
     fun busy(): Boolean = paused.isEmpty() && (working() || queue.isNotEmpty())

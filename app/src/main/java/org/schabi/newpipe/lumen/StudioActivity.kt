@@ -284,9 +284,11 @@ class StudioActivity : LumenBase() {
         const val AUDIO_TAB = 9
         /** "🦴 Bones": skeletal animation (OpenBone), its own screen — in both apps. */
         const val BONES_TAB = 10
+        /** "🎓 Lesson": an HTML5 page of an AI as a video, its own screen — in both apps. */
+        const val PAGE_TAB = 11
 
         /** Items of the panel by place: Lumen — the five tasks and the Mix; Lumen Studio — without Clips and Mix. */
-        private val tabIds get() = if (Flavor.STUDIO) listOf(0, 1, 2, 4, EDITOR_TAB, LAYER_TAB, TASKS_TAB, AUDIO_TAB, BONES_TAB) else (0..5).toList() + TASKS_TAB + AUDIO_TAB + BONES_TAB
+        private val tabIds get() = if (Flavor.STUDIO) listOf(0, 1, 2, 4, EDITOR_TAB, LAYER_TAB, TASKS_TAB, AUDIO_TAB, BONES_TAB, PAGE_TAB) else (0..5).toList() + TASKS_TAB + AUDIO_TAB + BONES_TAB + PAGE_TAB
 
         /**
          * The Studio panel: the five tasks and the Mix, in two rows of three so the names fit on a phone
@@ -295,13 +297,13 @@ class StudioActivity : LumenBase() {
         fun tabs(ctx: Context, selected: Int, onSelect: (Int) -> Unit): View {
             val all = listOf("📱 Shorts", t("🎬 Видео", "🎬 Video"), t("🎙 Озвучка", "🎙 Voice-over"),
                 t("🎞 Клипы", "🎞 Clips"), t("🎨 Анимация", "🎨 Animation"), t("🔀 Микс", "🔀 Mix"), t("✏️ Редактор", "✏️ Editor"), t("🎛 Слой ИИ", "🎛 AI layer"),
-                t("📋 Задачи", "📋 Tasks"), t("🎧 Аудиоредактор", "🎧 Audio editor"), t("🦴 Кости", "🦴 Bones"))
+                t("📋 Задачи", "📋 Tasks"), t("🎧 Аудиоредактор", "🎧 Audio editor"), t("🦴 Кости", "🦴 Bones"), t("🎓 Урок", "🎓 Lesson"))
             val ids = tabIds
             val labels = ids.map { all[it] }
             val at = ids.indexOf(selected)
             return LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                // rows of three; the rest (Tasks, Audio editor, Bones) share the last row
+                // rows of three; the rest (Tasks, Audio editor, Bones, Lesson) goes on below
                 for (r in 0..(labels.size - 1) / 3) {
                     val from = r * 3
                     val to = minOf(from + 3, labels.size)
@@ -320,6 +322,7 @@ class StudioActivity : LumenBase() {
                 TASKS_TAB -> BoardActivity.open(ctx)
                 AUDIO_TAB -> AudioEditorActivity.open(ctx)
                 BONES_TAB -> StudioBonesActivity.open(ctx)
+                PAGE_TAB -> StudioPageActivity.open(ctx)
                 else -> openTask(ctx, StudioTask.entries[i])
             }
         }
@@ -682,6 +685,7 @@ class StudioActivity : LumenBase() {
                 TASKS_TAB -> BoardActivity.open(this)
                 AUDIO_TAB -> AudioEditorActivity.open(this)
                 BONES_TAB -> StudioBonesActivity.open(this)
+                PAGE_TAB -> StudioPageActivity.open(this)
                 else -> switchTask(StudioTask.entries[i])
             }
         }, 0)

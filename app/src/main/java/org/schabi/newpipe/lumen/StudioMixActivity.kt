@@ -425,6 +425,7 @@ class StudioMixActivity : LumenBase() {
             if (i == StudioActivity.TASKS_TAB) return@tabs BoardActivity.open(this)
             if (i == StudioActivity.AUDIO_TAB) return@tabs AudioEditorActivity.open(this)
             if (i == StudioActivity.BONES_TAB) return@tabs StudioBonesActivity.open(this)
+            if (i == StudioActivity.PAGE_TAB) return@tabs StudioPageActivity.open(this)
             StudioActivity.openTask(this, StudioTask.entries[i])
             finish()
         }, 0)

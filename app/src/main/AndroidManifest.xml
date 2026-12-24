@@ -280,6 +280,12 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/LumenTheme"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".lumen.StudioPageActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/LumenTheme"
+            android:windowSoftInputMode="adjustResize" />
         <!-- ===== Lumen: share a video from the gallery straight into the editor ===== -->
         <activity
             android:name=".lumen.EditShareActivity"

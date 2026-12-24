@@ -64,6 +64,12 @@
             android:theme="@style/LumenTheme"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name="org.schabi.newpipe.lumen.StudioPageActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/LumenTheme"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name="org.schabi.newpipe.lumen.EditShareActivity"
             android:exported="true"
             android:label="@string/lumen_edit_share"

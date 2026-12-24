@@ -111,3 +111,6 @@ StudioBonesRig.kt
 StudioBonesPack.kt
 StudioBonesPaint.kt
 StudioBonesActivity.kt
+StudioPage.kt
+StudioPageActivity.kt
+StudioVoice.kt

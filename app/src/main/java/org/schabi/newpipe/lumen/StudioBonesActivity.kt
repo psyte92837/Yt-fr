@@ -533,43 +533,6 @@ class StudioBonesActivity : LumenBase() {
         }
     }
 
-    /** Every scene read by the Edge voice; scenes voiced before are taken from the disk. */
-    private fun voice(p: BonePlan, lang: String, task: BgTasks.Task): Pair<Int, List<Pair<ShortArray, List<SWord>>?>> {
-        val rate = 24_000
-        val voices = EdgeTts.voices()
-        val name = StudioPrefs.voice.takeIf { v -> voices.any { it.shortName == v } && v.startsWith(lang, true) }
-            ?: EdgeTts.pickVoice(voices, lang, TtsPrefs.voiceFor(lang))?.shortName ?: TtsPrefs.voice
-        val o = TtsOptions(name, StudioPrefs.rate)
-        val dir = File(cacheDir, "bones_tts").apply { mkdirs() }
-        val ready = java.util.concurrent.atomic.AtomicInteger(0)
-        val n = p.scenes.size
-        val keys = p.scenes.map { StudioTtsCache.key(it.say, o) }
-        val out = Par.mapAll(p.scenes, EdgeTts.WORKERS) { i, s ->
-            if (task.cancelled) throw CancellationException()
-            // an empty list = a silent scene (Par.mapAll takes no nulls)
-            val r: List<Pair<ShortArray, List<SWord>>> = if (Studio.tokens(s.say).isEmpty()) emptyList() else {
-                val pieces = StudioTtsCache.load(dir, keys[i]) ?: (EdgeTts.synthesizeWords(s.say, o) { task.cancelled } ?: throw CancellationException())
-                    .also { StudioTtsCache.store(dir, keys[i], it) }
-                val pcm = mutableListOf<ShortArray>()
-                val words = mutableListOf<SWord>()
-                var len = 0
-                pieces.forEachIndexed { k, (mp3, ws) ->
-                    val f = File(dir, "dec_${i}_$k.mp3").apply { writeBytes(mp3) }
-                    val d = StudioAudio.decode(f).also { f.delete() }
-                    val shift = Studio.durationMs(len, rate)
-                    words += Studio.dress(ws, Studio.tokens(s.say)).map { it.copy(startMs = it.startMs + shift, endMs = it.endMs + shift) }
-                    pcm += Studio.resample(d.data, d.rate, rate)
-                    len += pcm.last().size
-                }
-                listOf(Studio.concat(pcm) to words.toList())
-            }
-            BgTasks.progress(task.key, t("Озвучка сцен ${ready.incrementAndGet()}/$n", "Voicing scenes ${ready.get()}/$n"))
-            r
-        }
-        dir.listFiles()?.forEach { f -> if (keys.none { f.name.startsWith(it) }) f.delete() }
-        return rate to out.map { it.firstOrNull() }
-    }
-
     private fun build(p: BonePlan) {
         if (StudioJob.running) return
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
@@ -582,7 +545,7 @@ class StudioBonesActivity : LumenBase() {
         val lang = lang()
         showPreview = false
         task("build", t("Озвучка и анимация…", "Voice and animation…"), { task ->
-            val (rate, voiced) = if (speak) voice(p, lang, task) else 24_000 to emptyList()
+            val (rate, voiced) = if (speak) StudioVoice.read(app, p.scenes.map { it.say }, lang, "bones_tts", { task.cancelled }) { BgTasks.progress(task.key, it) } else 24_000 to emptyList()
             BgTasks.progress(task.key, t("Скелет и движения…", "Skeleton and motion…"))
             film(app, p, portrait, subs, rate, voiced)
         }, { build(p) }) { (plan, sound) ->

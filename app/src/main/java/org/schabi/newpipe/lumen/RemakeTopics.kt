@@ -50,6 +50,11 @@ data class RTopic(
 /** What became of a found video: nothing yet, voiced before, in work now, started but not finished. */
 enum class RMark { NEW, USED, WORK, FAILED }
 
+/** A video the search has offered before, as it is kept: a line of text. */
+data class SeenVideo(val id: String, val title: String = "", val url: String = "") {
+    val link: String get() = url.ifBlank { "https://www.youtube.com/watch?v=$id" }
+}
+
 /** Themes, pure part. */
 object TopicLogic {
     val COUNTS = listOf(10, 20, 30, 50, 100, 150, 200, 300)
@@ -117,6 +122,27 @@ object TopicLogic {
             of[ch] = (of[ch] ?: 0) + 1
         }
         return out.values.toList()
+    }
+
+    /** Videos remembered as text (about 100 bytes each). */
+    const val KEEP_SEEN = 50_000
+
+    fun seenText(l: Collection<SeenVideo>): String = l.joinToString("\n") { v -> listOf(v.id, v.title.replace(Regex("\\s+"), " ").take(200), v.link).joinToString("\t") }
+
+    /** Earlier builds wrote only the id in a line. */
+    fun seenFrom(s: String): LinkedHashMap<String, SeenVideo> = LinkedHashMap<String, SeenVideo>().also { m ->
+        for (l in s.lineSequence()) l.split('\t').let { p -> if (p[0].isNotBlank()) m[p[0]] = SeenVideo(p[0], p.getOrElse(1) { "" }, p.getOrElse(2) { "" }) }
+    }
+
+    /** [old] with [l] at the end; a name known before is not lost. */
+    fun remember(old: Map<String, SeenVideo>, l: Collection<SeenVideo>): LinkedHashMap<String, SeenVideo> {
+        val m = LinkedHashMap(old)
+        for (v in l) {
+            val was = m.remove(v.id)
+            m[v.id] = v.copy(title = v.title.ifBlank { was?.title.orEmpty() }, url = v.url.ifBlank { was?.url.orEmpty() })
+        }
+        if (m.size > KEEP_SEEN) m.keys.take(m.size - KEEP_SEEN).forEach { m.remove(it) }
+        return m
     }
 
     /** Longest history of dropped videos kept for a theme. */
@@ -242,14 +268,36 @@ object RemakeTopics {
         setDropped(topic, out)
     }
 
-    /** Videos shown (or thrown out for their texts) before: never offered again. */
-    private fun seen(): Set<String> = synchronized(lock) { if (seenFile.exists()) seenFile.readLines().filter { it.isNotBlank() }.toSet() else emptySet() }
-    private fun addSeen(ids: Collection<String>) = synchronized(lock) {
-        val l = (seen() + ids).toList()
-        seenFile.writeText(l.takeLast(50_000).joinToString("\n"))
+    // Videos offered before: only a line of text each, so the lists can be cleaned and the search still passes them over.
+    private var seenMap: LinkedHashMap<String, SeenVideo>? = null
+
+    private fun seen(): LinkedHashMap<String, SeenVideo> = synchronized(lock) {
+        seenMap ?: TopicLogic.seenFrom(if (seenFile.exists()) seenFile.readText() else "").also { seenMap = it }
     }
-    fun forgetSeen() = synchronized(lock) { seenFile.delete() }
-    fun seenCount(): Int = seen().size
+
+    private fun writeSeen(m: LinkedHashMap<String, SeenVideo>) {
+        val tmp = File(dir, "seen.tmp")
+        tmp.writeText(TopicLogic.seenText(m.values))
+        if (!tmp.renameTo(seenFile)) tmp.copyTo(seenFile, overwrite = true)
+        seenMap = m
+    }
+
+    /** The search will not offer these again. */
+    fun remember(l: Collection<SeenVideo>) = synchronized(lock) { if (l.isNotEmpty()) writeSeen(TopicLogic.remember(seen(), l)) }
+    fun forget(id: String) = synchronized(lock) { writeSeen(LinkedHashMap(seen()).also { it.remove(id) }) }
+    fun forgetSeen() = synchronized(lock) { seenFile.delete(); seenMap = null }
+    fun seenCount(): Int = synchronized(lock) { seen().size }
+    /** The latest first. */
+    fun seenList(): List<SeenVideo> = synchronized(lock) { seen().values.toList().asReversed() }
+
+    /** Takes videos out of the list of the theme and its history of the dropped; their names and links stay as text. */
+    fun delete(topic: String, ids: Set<String>) = synchronized(lock) {
+        val s = found(topic)
+        val out = dropped(topic)
+        remember((s.found + out).filter { it.id in ids }.map { SeenVideo(it.id, it.title, it.url) })
+        setFound(topic, s.copy(found = s.found.filter { it.id !in ids }, picked = s.picked - ids))
+        setDropped(topic, out.filter { it.id !in ids })
+    }
 
     // ---------- the morning ----------
 
@@ -359,7 +407,7 @@ object RemakeTopics {
         fun tick() { if (task.cancelled) stop.set(true) }
         val t = queries(t0, say)
         val marks = RemakeUsed.marks()
-        val skip = seen() + marks.ids
+        val skip = synchronized(lock) { seen().keys.toSet() } + marks.ids
         val words = TopicLogic.words(t.stop)
         fun ok(v: Video) = v.id !in skip && RemakeFind.fitsVideo(v.duration, v.isShort, t.maxSec)
         fun of(v: Video) = RFound(v.id, v.url, v.title, v.channel, maxOf(0L, v.duration) * 1000, v.views, "https://i.ytimg.com/vi/${v.id}/mqdefault.jpg", v.isShort, v.uploadText)
@@ -408,7 +456,7 @@ object RemakeTopics {
         val list = good.take(t.count)
         RemakeLog.i("", "theme ${t.name}: ${list.size} fit, ${out.count { it.text > 0 }} dropped with texts, ${(list + out).count { it.text < 0 }} not checked")
         // those with texts are not looked at again tomorrow; a looser choice later may want them, then "forget the shown ones"
-        addSeen((list + out).map { it.id })
+        remember((list + out).map { SeenVideo(it.id, it.title, it.url) })
         setDropped(t.id, TopicLogic.addOut(dropped(t.id), out))
         if (list.isEmpty()) error(t("Все найденные видео с надписями: они лежат в «Отсеянных» этой темы. Можно смягчить проверку в её настройках.", "Every found video has texts on it: they are in \"Dropped\" of this theme. You can loosen the check in its settings."))
         setFound(t.id, TopicLogic.merge(found(t.id), list, marks.ids, now))

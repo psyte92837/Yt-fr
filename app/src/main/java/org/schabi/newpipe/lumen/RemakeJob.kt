@@ -176,6 +176,8 @@ object RemakeJob {
 
     /** Removes the video from the history with its files and project; the copy in Movies stays. */
     fun remove(ctx: Context, id: String) {
+        // the themes do not offer its source again
+        get(id)?.let { i -> YtQuery.videoIdFromUrl(i.url)?.let { v -> runCatching { RemakeTopics.remember(listOf(SeenVideo(v, i.srcTitle, i.url))) } } }
         task(id)?.let { BgTasks.stop(it) }
         val i = get(id)
         synchronized(lock) { write(list().filter { it.id != id }) }

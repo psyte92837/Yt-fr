@@ -236,6 +236,10 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
         } else {
             null
         }
+        if (key != null) c.button("📋 " + t("Вставить ключ из буфера", "Paste the key from the clipboard"), style = BtnStyle.TEXT) {
+            val s = clip().trim()
+            if (s.isEmpty()) toast(t("Буфер обмена пуст", "The clipboard is empty")) else { key.setText(KeyText.clean(s)); key.setSelection(key.text.length) }
+        }
         if (p == Provider.GEMINI) {
             c.button("🔑 " + t("Ещё ключи Gemini и автопереключение (", "More Gemini keys and auto-switch (") + GeminiPool.extra().size + ")",
                 style = BtnStyle.OUTLINED) {
@@ -296,6 +300,12 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
         dlg.show()
     }}
 
+    /** Text of the clipboard, "" — nothing there. */
+    private fun clip(): String = runCatching {
+        val d = a.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip ?: return@runCatching ""
+        (0 until d.itemCount).joinToString("\n") { d.getItemAt(it).coerceToText(a)?.toString().orEmpty() }
+    }.onFailure { L.w("ui", "clipboard: ${it.message}") }.getOrDefault("")
+
     /** Extra Gemini keys: a call moves to the next key on a limit, a used-up daily quota or a rejected key. */
     private fun geminiKeys() { with(a) {
         bottomSheet(t("Ключи Gemini", "Gemini keys")) { close ->
@@ -328,17 +338,27 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
             }
             val field = edit(t("Новые ключи — по одному в строке", "New keys — one per line"), multiline = true)
             fun addKeys(text: String) {
-                val got = GeminiKeys.parse(text).filter { it !in GeminiPool.all() }
-                if (got.isEmpty()) return toast(t("Ключей не найдено (или уже добавлены)", "No new keys found"))
+                if (text.isBlank()) return toast(t("Пусто: вставьте ключ", "Empty: paste a key"))
+                val found = GeminiKeys.parse(text)
+                if (found.isEmpty()) return toast(t("Это не похоже на ключ: он длиннее 20 знаков и без пробелов", "This does not look like a key: it is longer than 20 characters, without spaces"))
+                val got = found.filter { it !in GeminiPool.all() }
+                if (got.isEmpty()) return toast(t("Этот ключ уже добавлен", "This key is already added"))
+                val before = GeminiPool.extra().size
                 GeminiPool.setExtra(GeminiPool.extra() + got)
-                toast(t("Добавлено: ", "Added: ") + got.size)
+                // what is really kept, not what was asked for
+                val n = GeminiPool.extra().size - before
+                toast(if (n < got.size) t("Добавлено: $n из ${got.size}. Всего помещается ${GeminiKeys.MAX} дополнительных ключей", "Added: $n of ${got.size}. At most ${GeminiKeys.MAX} extra keys fit") else t("Добавлено: $n", "Added: $n"))
                 rerender()
                 reopen()
             }
             button("＋ " + t("Добавить", "Add"), primary = true) { addKeys(field.text.toString()) }
             button("📋 " + t("Добавить из буфера", "Add from clipboard"), style = BtnStyle.TONAL) {
-                val cm = getSystemService(android.content.ClipboardManager::class.java)
-                addKeys(cm?.primaryClip?.getItemAt(0)?.coerceToText(this@with)?.toString().orEmpty())
+                val s = clip()
+                if (s.isBlank()) toast(t("Буфер обмена пуст", "The clipboard is empty")) else {
+                    // seen in the field when it is not taken
+                    field.setText(s.trim().take(4000))
+                    addKeys(s)
+                }
             }
             if (st.size > 1 || st.isNotEmpty()) button("🔎 " + t("Проверить все ключи", "Check all keys"), style = BtnStyle.OUTLINED) {
                 toast(t("Проверяю…", "Checking…"))

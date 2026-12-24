@@ -703,7 +703,7 @@ object GeminiPool {
 
     fun extra(): List<String> = KeyVault.get(MORE)?.let { GeminiKeys.parse(it) }.orEmpty()
 
-    fun setExtra(keys: List<String>) = KeyVault.put(MORE, keys.distinct().take(GeminiKeys.MAX).joinToString("\n"))
+    fun setExtra(keys: List<String>) = KeyVault.put(MORE, GeminiKeys.pack(keys))
 
     /** Main key first (the Gemini provider's, or the one given), then the extra ones. */
     fun all(primary: String? = Provider.GEMINI.apiKey): List<String> =

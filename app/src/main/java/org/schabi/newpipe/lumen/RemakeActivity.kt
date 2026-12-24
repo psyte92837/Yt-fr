@@ -994,6 +994,13 @@ class RemakeActivity : LumenBase() {
             btn(this, t("🐞 Журнал", "🐞 Log"), style = BtnStyle.TEXT) { RemakeLog.share(this, i) },
             btn(this, t("⧉ Копировать журнал", "⧉ Copy the log"), style = BtnStyle.TEXT) { RemakeLog.copy(this, i) }
         )
+        Remake.madeBy(i).takeIf { it.isNotEmpty() }?.let { l ->
+            c.card {
+                h2(t("Чем сделано", "What made it"))
+                l.forEach { (k, v) -> p("$k: $v", 14f) }
+                muted(t("Имена ключам: Настройки → ИИ → Google Gemini → «Ещё ключи Gemini».", "Names of the keys: Settings → AI → Google Gemini → \"More Gemini keys\"."))
+            }
+        }
         // a spare voice model read the video: say so and offer the strong one
         if (i.usedModel.isNotEmpty() && LlmTier.weaker(i.usedModel, i.opt.model)) c.muted("⚠ " + t("Текст написала слабая модель ", "The text was written by a weak model: ") + i.usedModel.removePrefix("gemini-") +
             t(" вместо ", " instead of ") + i.opt.model.removePrefix("gemini-") + t(". Проверьте реплики.", ". Check the lines."))

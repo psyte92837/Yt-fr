@@ -242,7 +242,7 @@ object RemakeJob {
             RemakeBatch.ended(app, id, e)
         }) { i ->
             RemakeLog.i(id, "done · ${i.w}×${i.h} · ${i.bytes} B · took ${RemakeLog.took(i.tookMs)} · ${i.saved}")
-            note(app, id, "✓ 🎬 " + i.name, if (i.saved.isNotEmpty()) t("Сохранено: ", "Saved: ") + i.saved else t("Ролик готов", "The video is ready"), output(i))
+            note(app, id, "✓ 🎬 " + i.name, (if (i.saved.isNotEmpty()) t("Сохранено: ", "Saved: ") + i.saved else t("Ролик готов", "The video is ready")) + Remake.madeBy(i).joinToString("") { (k, v) -> "\n$k: $v" }, output(i))
             YtQuery.videoIdFromUrl(i.url)?.let { v -> runCatching { RemakeUsed.set(v, true) } }
             onEnd(i, null)
             RemakeBatch.ended(app, id, null)
@@ -268,7 +268,7 @@ object RemakeJob {
         val lines = pl.lines.mapIndexedNotNull { n, l -> texts.getOrElse(n) { l.text }.trim().takeIf { it.isNotEmpty() }?.let { l.copy(text = it) } }
         if (lines.isEmpty()) return
         if (i.project.isNotEmpty()) StudioEditStore.dir(ctx, i.project).listFiles()?.filter { it.name.startsWith("voice_raw_") || it.name.startsWith("voice_src") }?.forEach { it.delete() }
-        put(i.copy(opt = opt, plan = Remake.unvoiced(pl.copy(lines = lines)), state = "plan", error = ""))
+        put(i.copy(opt = opt, plan = Remake.unvoiced(pl.copy(lines = lines)), state = "plan", error = "", by = i.by - "voice" - "check"))
         go(ctx, id, onEnd)
     }
 
@@ -399,7 +399,7 @@ object RemakeJob {
      * or keeps silent longer than [Remake.askLimitMs] gives way to the next one: an overloaded Gemini used to hold a
      * video for 5 minutes and then fail it.
      */
-    fun <T> ask(id: String, what: String, models: List<String>, call: (String) -> T): T {
+    fun <T> ask(id: String, what: String, models: List<String>, by: (String) -> Unit = {}, call: (String) -> T): T {
         var first: Exception? = null
         val limit = Remake.askLimitMs(what)
         for ((k, m) in models.withIndex()) {
@@ -407,7 +407,8 @@ object RemakeJob {
             val t0 = System.currentTimeMillis()
             RemakeLog.i(id, "→ $what · $m")
             val owner = BgTasks.current()
-            val f = FutureTask { BgTasks.adopt(owner); Llm.wanting(models.first()) { call(m) } }
+            // the key that answered is known in the thread that asked
+            val f = FutureTask { BgTasks.adopt(owner); Llm.wanting(models.first()) { call(m) } to GeminiPool.used }
             Thread(f, "lumen-remake-ask").apply { isDaemon = true; start() }
             try {
                 while (!f.isDone) {
@@ -418,8 +419,9 @@ object RemakeJob {
                     }
                     Thread.sleep(200)
                 }
-                val r = try { f.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
-                RemakeLog.i(id, "← $what · $m · key ${GeminiPool.used} · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
+                val (r, key) = try { f.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+                by(Remake.by(m, key))
+                RemakeLog.i(id, "← $what · $m · $key · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
                 return r
             } catch (e: LlmException) {
                 RemakeLog.w(id, "✗ $what · $m · ${RemakeLog.took(System.currentTimeMillis() - t0)} · HTTP ${e.code}: ${e.message?.take(300)}")
@@ -464,7 +466,8 @@ object RemakeJob {
         save { it.copy(sent = text) }
         val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
         val none = t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
-        val (r, plan) = ask(i.id, "lines", RemakePrefs.models(i.opt.model, false)) { m ->
+        var textBy = ""
+        val (r, plan) = ask(i.id, "lines", RemakePrefs.models(i.opt.model, false), { textBy = it }) { m ->
             val a = Llm.complete(Provider.GEMINI, m, Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
                 media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), neighbours = false,
                 schema = (if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (i.opt.shots) Remake.SHOT_SCHEMA else Remake.SCHEMA)
@@ -475,7 +478,7 @@ object RemakeJob {
             a to (got ?: throw LlmException(none, code = 500))
         }
         RemakeLog.i(i.id, "plan · ${plan.lines.size} lines · ${plan.scenes.size} shots · lang ${plan.lang} · tokens ${r.inTokens}/${r.outTokens}")
-        val made = save { it.copy(plan = plan, state = "plan", usedModel = r.model, inTok = r.inTokens, outTok = r.outTokens) }
+        val made = save { it.copy(plan = plan, state = "plan", usedModel = r.model, inTok = r.inTokens, outTok = r.outTokens, by = mapOf("text" to textBy)) }
         // the author's own words are not corrected
         // the switch of the section decides, whatever the video was started with
         if (!RemakePrefs.opt.proof || (own && !shorten && plan.lines.map { it.text } == phrases)) {
@@ -487,8 +490,9 @@ object RemakeJob {
         val about = if (i.opt.mode == Remake.BY_VIDEO) plan else plan.copy(summary = "видео — только картинка под текст, говорить о нём не нужно")
         val task = Remake.proofPrompt(Prompts.get("remake_proof"), if (own) "авторский текст: смысл, имена, цифры и порядок мыслей не менять" else i.prompt, about, ui)
         // optional: an overloaded Gemini may keep a request for minutes, the draft is good enough to go on
+        val proofBy = java.util.concurrent.atomic.AtomicReference("")
         val job = FutureTask {
-            ask(i.id, "proofread", RemakePrefs.models(i.opt.model, true)) { m -> Llm.complete(Provider.GEMINI, m, Remake.PROOF_SYSTEM, task, json = true, maxTokens = 16_000, task = "remake_proof",
+            ask(i.id, "proofread", RemakePrefs.models(i.opt.model, true), { proofBy.set(it) }) { m -> Llm.complete(Provider.GEMINI, m, Remake.PROOF_SYSTEM, task, json = true, maxTokens = 16_000, task = "remake_proof",
                 media = MediaOpts(thinkingLevel = "medium"), schema = Remake.PROOF_SCHEMA, neighbours = false) }
         }
         proofing += i.id
@@ -509,7 +513,7 @@ object RemakeJob {
             val a = try { job.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
             val fixed = Remake.proofread(plan, a.text)
             RemakeLog.i(i.id, "proofread · ${plan.lines.zip(fixed.lines).count { (x, y) -> x.text != y.text }} of ${plan.lines.size} lines changed")
-            return save { it.copy(plan = fixed, sent = text + "\n\n— — —\n" + task, inTok = r.inTokens + a.inTokens, outTok = r.outTokens + a.outTokens) }
+            return save { it.copy(plan = fixed, sent = text + "\n\n— — —\n" + task, inTok = r.inTokens + a.inTokens, outTok = r.outTokens + a.outTokens, by = it.by + ("proof" to proofBy.get())) }
         } catch (e: Exception) {
             if (e is CancellationException || e is InterruptedException) throw e
             RemakeLog.w(i.id, "proofreading failed, the draft goes on: ${e.javaClass.simpleName}: ${e.message}")
@@ -532,6 +536,9 @@ object RemakeJob {
         if (style.isNotEmpty()) RemakeLog.i(i.id, "wishes for the voice: ${style.trim()}")
         var used = i.voiceUsed
         var off = i.wishOff
+        // what read each part, and what listened to it
+        var voiceBy = ""
+        var checkBy = ""
         fun ask(c: GeminiVoice.Chunk, st: String, head: String): Pair<ShortArray, Int> = GeminiVoice.audio(
             Llm.speech(GeminiVoice.text(spoken, c), c.voice, i.opt.voiceModel, st, "remake_voice", careful = true, order = RemakePrefs.voiceOrder) { m ->
                 // only "Auto" slips to a weaker model by itself
@@ -539,7 +546,7 @@ object RemakeJob {
                     say("⚠ " + t("Озвучивает запасная модель ", "A spare voice model is reading: ") + GeminiVoice.shortName(m) + "…")
                     RemakeLog.w(i.id, "spare voice model: $m")
                 } else say(head)
-            }).also { used = Llm.speechUsed; off = st.isNotEmpty() && !GeminiVoice.obeys(used) }
+            }).also { used = Llm.speechUsed; voiceBy = Remake.by(used, GeminiPool.used); off = st.isNotEmpty() && !GeminiVoice.obeys(used) }
         val pieces = arrayOfNulls<Remake.Piece>(lines.size)
         var rate = 24_000
         // the lines voiced before, unstretched: only laid out again (another reading speed)
@@ -554,6 +561,7 @@ object RemakeJob {
             // a chunk voiced before an error is not asked for again
             val f = File(pdir, "voice_raw_$k.wav")
             val t0 = System.currentTimeMillis()
+            voiceBy = ""
             val (raw, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }
                 ?: try { ask(c, style, head) } catch (e: LlmException) {
                     if (e.code != GeminiVoice.NO_AUDIO || style.isEmpty()) throw e
@@ -565,12 +573,17 @@ object RemakeJob {
                     val said = GeminiVoice.text(spoken, c)
                     val long = Remake.wishHeard(ms, said)
                     if (!long) say(t("Проверяю озвучку…", "Checking the voice…"))
-                    if (!long && !wishRead(i.id, a.first, a.second, style, said)) a else {
+                    if (!long && !wishRead(i.id, a.first, a.second, style, said) { checkBy = it }) a else {
                         RemakeLog.w(i.id, if (long) "$ms ms is too long for this text: the wishes were probably read aloud, once more without them" else "the wishes were read aloud, once more without them")
                         ask(c, "", head).also { off = true }
                     }
                 }.also { (d, dr) -> wav(f, d, dr) }
-            RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${Llm.speechUsed} · key ${GeminiPool.used} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
+            // kept at once: after an error the finished parts are not asked for again
+            if (voiceBy.isNotEmpty()) save { x ->
+                val before = if (k == 0) emptyList() else x.by["voice"].orEmpty().split("; ").filter { it.isNotBlank() }
+                x.copy(by = x.by + ("voice" to (before + voiceBy).distinct().joinToString("; ")) + (if (checkBy.isEmpty()) emptyMap() else mapOf("check" to checkBy)))
+            }
+            RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${voiceBy.ifEmpty { "voiced before" }} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
             if (k == 0) rate = r
             val pcm = if (r == rate) raw else Studio.resample(raw, r, rate)
             Remake.cut(texts, c, pcm, rate, spoken).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
@@ -636,7 +649,7 @@ object RemakeJob {
     }.getOrNull()
 
     /** Listens to the first seconds of the speech: are the wishes for the voice in it? Nobody to listen — the speech is taken as it is. */
-    private fun wishRead(id: String, pcm: ShortArray, rate: Int, style: String, text: String): Boolean {
+    private fun wishRead(id: String, pcm: ShortArray, rate: Int, style: String, text: String, by: (String) -> Unit): Boolean {
         val head = Studio.resample(pcm.copyOf(minOf(pcm.size, rate * 12)), rate, 16_000)
         val b = java.nio.ByteBuffer.allocate(head.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         b.asShortBuffer().put(head)
@@ -645,6 +658,7 @@ object RemakeJob {
             val heard = Llm.complete(Provider.GEMINI, m, "You transcribe speech exactly. Answer with the plain text only.",
                 "Write down every word you hear from the very beginning, each in the language it is spoken in (it may change on the way). Do not translate.",
                 maxTokens = 2048, task = Remake.VOICE_CHECK, image = sound, imageMime = "audio/wav").text
+            by(Remake.by(m, GeminiPool.used))
             val bad = GeminiVoice.leaked(heard, style, text)
             RemakeLog.i(id, "voice checked by ear · $m · " + (if (bad) "wishes heard" else "clean") + " · " + heard.replace(Regex("\\s+"), " ").take(160))
             return bad

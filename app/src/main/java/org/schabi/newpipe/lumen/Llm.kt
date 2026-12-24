@@ -723,9 +723,25 @@ object GeminiPool {
     /** There is another key to go on with. */
     fun switches(): Boolean = Settings.geminiRotate && all().size > 1
 
-    /** Which key answered last, "2/2" (for the log). */
-    @Volatile var used: String = ""
-        private set
+    /** Which key answered the last request of this thread, in words ([label]). */
+    private val answered = ThreadLocal<String>()
+    val used: String get() = answered.get().orEmpty()
+
+    private const val NAMES = "gemini_key_names"
+
+    private fun names(): JSONObject = runCatching { JSONObject(Lumen.prefs.getString(NAMES, "{}") ?: "{}") }.getOrDefault(JSONObject())
+
+    /** The author's own name of a key, "" — none. Kept by the key's hash. */
+    fun nameOf(key: String): String = names().optString(GeminiKeys.id(key))
+
+    fun setName(key: String, name: String) = synchronized(lock) {
+        val o = names()
+        val n = name.replace(Regex("\\s+"), " ").trim().take(40)
+        if (n.isEmpty()) o.remove(GeminiKeys.id(key)) else o.put(GeminiKeys.id(key), n)
+        Lumen.prefs.edit().putString(NAMES, o.toString()).apply()
+    }
+
+    fun label(key: String, keys: List<String> = all()): String = GeminiKeys.label(keys.indexOf(key) + 1, key, nameOf(key), t("ключ", "key"))
 
     /** [GeminiKeys.modelOrder] by the limits met so far. */
     fun modelOrder(models: List<String>, primary: String?): List<String> =
@@ -743,7 +759,7 @@ object GeminiPool {
         val keys = all()
         val fmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
         return GeminiKeys.spentKeys(keys.map { GeminiKeys.id(it) }, resting(), model, System.currentTimeMillis()).map { s ->
-            t("ключ ", "key ") + "${s.n} (${GeminiKeys.mask(keys[s.n - 1])}): " + when {
+            label(keys[s.n - 1], keys) + ": " + when {
                 s.rejected -> t("не принят Google", "rejected by Google")
                 s.daily -> t("дневной лимит до ", "daily limit until ") + fmt.format(java.util.Date(s.until))
                 else -> t("минутный лимит", "limit per minute")
@@ -759,7 +775,7 @@ object GeminiPool {
             val id = GeminiKeys.id(keys.firstOrNull() ?: primary.orEmpty())
             try {
                 return call(keys.firstOrNull() ?: primary.orEmpty()).also {
-                    used = "1/${maxOf(1, keys.size)}"
+                    answered.set(keys.firstOrNull()?.let { label(it, keys) }.orEmpty())
                     if (GeminiKeys.restFor(listOf(id), resting(), model).isNotEmpty()) { setRest(id, null); setRest("$id@$model", null) }
                 }
             } catch (e: LlmException) {
@@ -776,13 +792,13 @@ object GeminiPool {
             try {
                 return call(byId.getValue(id)).also {
                     lastGood = id
-                    used = "${keys.indexOf(byId[id]) + 1}/${keys.size}"
+                    answered.set(label(byId.getValue(id), keys))
                     if (rest.containsKey(id)) { setRest(id, null); setRest("$id@$model", null) }
                 }
             } catch (e: LlmException) {
                 val why = GeminiKeys.why(e.code, e.raw.ifBlank { e.message.orEmpty() }) ?: throw e
                 setRest(GeminiKeys.restId(id, model, why), GeminiKeys.until(why, System.currentTimeMillis()))
-                L.w("llm", "gemini key ${keys.indexOf(byId[id]) + 1}/${keys.size} · $model → $why (${e.code}), next key")
+                L.w("llm", "gemini ${label(byId.getValue(id), keys)} of ${keys.size} · $model → $why (${e.code}), next key")
                 if (first == null) first = e
             }
         }

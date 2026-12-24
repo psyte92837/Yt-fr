@@ -64,9 +64,6 @@ class RemakeTopicsTest {
 
     @Test
     fun textsOnThePicture() {
-        val a = TopicLogic.parseTexts("""{"videos":[{"n":1,"text":0},{"n":2,"text":2},{"n":3,"text":1},{"n":9,"text":0},{"n":4}]}""", 4)
-        assertEquals(mapOf(1 to 0, 2 to 2, 3 to 1), a)
-        assertTrue(TopicLogic.parseTexts("no", 4).isEmpty())
         assertEquals(listOf(true, false, false), (0..2).map { TopicLogic.textOk(it, 0) })
         assertEquals(listOf(true, true, false), (0..2).map { TopicLogic.textOk(it, 1) })
         assertTrue(TopicLogic.textOk(2, 2) && TopicLogic.textOk(-1, 0))

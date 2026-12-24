@@ -72,9 +72,8 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
             btn(a, t("＋ Новая тема", "＋ New theme"), primary = all.isEmpty()) { create() },
             btn(a, t("🔎 Найти по всем", "🔎 Find for all"), style = BtnStyle.TONAL) { if (all.isEmpty()) a.toast(t("Сначала добавьте тему", "Add a theme first")) else find(all) }
         )
-        if (all.isEmpty()) {
-            c.muted(t("Готовые темы:", "Ready themes:"))
-            c.add(choiceChips(a, READY.map { it.first to it.first }, "") { n -> settings(blank(n, READY.first { it.first == n }.second)) }, 4)
+        if (all.isEmpty()) c.button(t("🚗 Пример: Автомобили", "🚗 Example: Cars"), style = BtnStyle.TONAL) {
+            settings(blank(t("🚗 Автомобили", "🚗 Cars"), t("красивые кадры автомобилей: суперкары, классика, запуск двигателя, дрифт, салон", "beautiful car shots: supercars, classics, engine starts, drift, interiors")))
         }
         if (ticked > 0) c.button(t("🎬 Сделать отмеченные во всех темах ($ticked)", "🎬 Make the ticked in all themes ($ticked)"), primary = true) { make(all) }
         val seen = RemakeTopics.seenCount()
@@ -106,7 +105,6 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
 
     private fun find(l: List<RTopic>) {
         if (RemakeTopics.task() != null) return a.toast(t("Поиск уже идёт", "The search is already running"))
-        if (Llm.geminiKey() == null) a.toast(t("Без ключа Gemini надписи не проверяются", "Texts are not checked without a Gemini key"))
         RemakeTopics.run(a, l) { ended(it) }
         redraw()
     }
@@ -199,7 +197,8 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
                 "today" -> t("за день", "a day"); "week" -> t("за неделю", "a week"); "month" -> t("за месяц", "a month"); "year" -> t("за год", "a year"); else -> t("любая", "any")
             } }, x.period) { x = x.copy(period = it) }
             spinner(t("Надписи на видео", "Texts on the picture"), listOf(0 to t("Совсем без надписей", "None at all"), 1 to t("Мелкие можно (ник, логотип)", "Small ones are fine (a nick, a logo)"), 2 to t("Не проверять", "Do not check")), x.strict) { x = x.copy(strict = it) }
-            muted(t("Gemini смотрит по три кадра каждого видео, 20 видео за один запрос. Короткая надпись между кадрами может проскочить.", "Gemini looks at three frames of every video, 20 videos in one request. A short text between the frames may slip through."))
+muted(t("Надписи ищет сам телефон, без Gemini и без лимитов: по три кадра каждого видео, на любом языке. Короткая надпись между кадрами может проскочить, а крупные буквы в самой съёмке (вывеска, приборы) могут посчитаться надписью.",
+                "The phone itself looks for texts, without Gemini and its limits: three frames of every video, any language. A short text between the frames may slip through, and large letters in the scene itself (a sign, a dashboard) may count as a text."))
             edit(t("Любимые каналы: ссылка или @имя, по одному в строке", "Favourite channels: a link or @name, one per line"), x.channels, multiline = true).addTextChangedListener(a.changed { x = x.copy(channels = it) })
             edit(t("Стоп-слова через запятую: реакция, сборник", "Stop words by commas: reaction, compilation"), x.stop, multiline = true).addTextChangedListener(a.changed { x = x.copy(stop = it) })
             h2(t("Как делать ролики этой темы", "How the videos of this theme are made"))
@@ -218,13 +217,4 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
             }
         }
     }
-
-    private val READY get() = listOf(
-        t("🚗 Автомобили", "🚗 Cars") to t("красивые кадры автомобилей: суперкары, классика, запуск двигателя, дрифт, салон", "beautiful car shots: supercars, classics, engine starts, drift, interiors"),
-        t("🐾 Животные", "🐾 Animals") to t("милые и смешные животные: кошки, собаки, дикая природа", "cute and funny animals: cats, dogs, wildlife"),
-        t("🏔 Природа и места", "🏔 Nature and places") to t("красивая природа, города с дрона, необычные места мира", "beautiful nature, cities from a drone, unusual places of the world"),
-        t("🍳 Еда", "🍳 Food") to t("приготовление еды крупным планом, уличная еда, десерты", "cooking close up, street food, desserts"),
-        t("🛠 Как это сделано", "🛠 How it is made") to t("производство, ремесло, реставрация, работа станков", "production, crafts, restoration, machines at work"),
-        t("🏠 Дома и интерьеры", "🏠 Homes and interiors") to t("красивые дома, интерьеры, ремонт до и после, архитектура", "beautiful homes, interiors, makeovers, architecture"),
-    )
 }

@@ -14,21 +14,16 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Rect
 import android.os.PersistableBundle
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -60,8 +55,8 @@ object TopicLogic {
     val COUNTS = listOf(10, 20, 30, 50, 100, 150, 200, 300)
     const val MAX_COUNT = 500
     val PERIODS = listOf("today", "week", "month", "year", "any")
-    /** Videos on one contact sheet. */
-    const val SHEET = 20
+    /** Videos checked for texts between two looks at the count. */
+    const val PART = 20
     /** At most this many of one channel in a list (favourite channels are free of it). */
     const val PER_CHANNEL = 5
     const val QUERIES_MS = 3 * 86_400_000L
@@ -127,15 +122,7 @@ object TopicLogic {
     /** Is a video with [text] on it (−1 unknown, 0 none, 1 small, 2 large) good for [strict]? An unknown one stays, marked. */
     fun textOk(text: Int, strict: Int): Boolean = strict >= 2 || text <= strict
 
-    val TEXT_SCHEMA: JSONObject get() = JSONObject("""{"type":"OBJECT","properties":{"videos":{"type":"ARRAY","items":{"type":"OBJECT","properties":""" +
-        """{"n":{"type":"INTEGER"},"text":{"type":"INTEGER"}},"required":["n","text"]}}},"required":["videos"]}""")
     val QUERY_SCHEMA: JSONObject get() = JSONObject("""{"type":"OBJECT","properties":{"queries":{"type":"ARRAY","items":{"type":"STRING"}}},"required":["queries"]}""")
-
-    /** Number of a video on the sheet (from 1) → its text level. */
-    fun parseTexts(answer: String, n: Int): Map<Int, Int> {
-        val a = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("videos") ?: return emptyMap()
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.has("text") && it.optInt("n") in 1..n }.associate { it.optInt("n") to it.optInt("text").coerceIn(0, 2) }
-    }
 
     /** The new list of a theme: fresh videos first, then those of before that are ticked or were never looked at. */
     fun merge(old: RSearch, fresh: List<RFound>, used: Set<String>, now: Long): RSearch {
@@ -366,12 +353,20 @@ object RemakeTopics {
         val good = ArrayList<RFound>()
         val out = ArrayList<String>()
         if (t.strict >= 2) good += all.take(t.count)
-        else for (part in all.chunked(TopicLogic.SHEET)) {
-            if (good.size >= t.count) break
-            BgTasks.checkpoint()
-            say(t("проверяю надписи: подходит ${good.size} из ${t.count}", "checking for texts: ${good.size} of ${t.count} fit"))
-            val lv = runCatching { texts(part) }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "text check: ${e.message}"); emptyMap() }
-            for ((k, f) in part.withIndex()) (lv[k + 1] ?: -1).let { x -> if (TopicLogic.textOk(x, t.strict)) good += f.copy(text = x) else out += f.id }
+        else {
+            // Throwable: a phone the library was not built for has no native part of it
+            val scan = try { TextScan(Lumen.app) } catch (e: Throwable) { RemakeLog.w("", "text detector: ${e.javaClass.simpleName}: ${e.message}"); null }
+            try {
+                for (part in all.chunked(TopicLogic.PART)) {
+                    if (good.size >= t.count) break
+                    BgTasks.checkpoint()
+                    say(t("проверяю надписи: подходит ${good.size} из ${t.count}", "checking for texts: ${good.size} of ${t.count} fit"))
+                    val lv = if (scan == null) emptyMap() else try { texts(scan, part) } catch (e: Exception) { if (e is CancellationException) throw e; RemakeLog.w("", "text check: ${e.message}"); emptyMap() }
+                    for ((k, f) in part.withIndex()) (lv[k] ?: -1).let { x -> if (TopicLogic.textOk(x, t.strict)) good += f.copy(text = x) else out += f.id }
+                }
+            } finally {
+                scan?.close()
+            }
         }
         val list = good.take(t.count)
         RemakeLog.i("", "theme ${t.name}: ${list.size} fit, ${out.size} with texts, ${list.count { it.text < 0 }} not checked")
@@ -390,7 +385,7 @@ object RemakeTopics {
         val old = if (t.queriesFor == ask) t.queries else emptyList()
         val got = runCatching {
             val text = Prompts.get("remake_topic").replace("{old}", old.joinToString("; ").ifBlank { "—" }).replace("{length}", if (t.maxSec <= 60) "шортсы" else "видео до ${t.maxSec / 60} мин").replace("{request}", ask)
-            RemakeJob.ask("", "queries", light()) { m ->
+            RemakeJob.ask("", "queries", Remake.models(RemakePrefs.opt.model, true)) { m ->
                 Llm.complete(Provider.GEMINI, m, "", text, json = true, maxTokens = 3000, task = "remake_topic", schema = TopicLogic.QUERY_SCHEMA, neighbours = false, light = true)
             }.text.let { a -> RemakeFind.parseAnswer(a, null).queries }
         }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "queries: ${e.message}"); emptyList() }
@@ -401,56 +396,36 @@ object RemakeTopics {
         return n
     }
 
-    /** Small tasks go to the light models first: the strong ones have 20 requests a day, and the lines need them. */
-    private fun light() = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest") + Remake.models(Remake.MODEL, false).filter { it != "gemini-3.5-flash-lite" }
-
-    private fun texts(part: List<RFound>): Map<Int, Int> {
-        val (jpg, shown) = sheet(part)
-        if (shown.isEmpty()) return emptyMap()
-        val a = RemakeJob.ask("", "texts", light()) { m ->
-            Llm.complete(Provider.GEMINI, m, "", Prompts.get("remake_text").replace("{count}", part.size.toString()), json = true, maxTokens = 4000, task = "remake_text",
-                image = Base64.encodeToString(jpg, Base64.NO_WRAP), schema = TopicLogic.TEXT_SCHEMA, neighbours = false, light = true)
-        }.text
-        // a video without frames was not seen by anyone
-        return TopicLogic.parseTexts(a, part.size).filterKeys { it in shown }
+    /** The largest text on three frames of every video, found on the phone itself; no frames or no detector — not in the answer. */
+    private fun texts(scan: TextScan, part: List<RFound>): Map<Int, Int> {
+        val frames = Par.map(part.flatMap { f -> (1..3).map { f to it } }, 8) { _, (f, k) -> frame(f.id, k) }
+        val out = HashMap<Int, Int>()
+        var ms = 0L
+        for (n in part.indices) {
+            BgTasks.checkpoint()
+            for (k in 0..2) {
+                val b = frames[n * 3 + k] ?: continue
+                val pic = middle(b, part[n].short)
+                val t0 = System.currentTimeMillis()
+                val boxes = scan.boxes(pic)
+                ms += System.currentTimeMillis() - t0
+                pic.recycle()
+                val lv = TextBoxes.level(boxes)
+                if (lv > (out[n] ?: -1)) out[n] = lv
+                if (lv > 0) RemakeLog.i("", "text $lv on ${part[n].id} frame $k: " + boxes.take(4).joinToString(" ") { "%.0fx%.1f@%.0f,%.0f".format(Locale.US, it.w * 100, it.h * 100, it.x0 * 100, it.y0 * 100) })
+            }
+        }
+        val count = frames.count { it != null }
+        RemakeLog.i("", "text check: ${part.size} videos, $count frames, ${if (count > 0) ms / count else 0} ms each")
+        return out
     }
 
-    private const val CW = 202
-    private const val CH = 360
-
-    /** Three frames of every video on one picture, numbered; the numbers that have at least one frame. */
-    private fun sheet(part: List<RFound>): Pair<ByteArray, Set<Int>> {
-        val frames = Par.map(part.flatMap { f -> (1..3).map { f to it } }, 8) { _, (f, k) -> frame(f.id, k) }
-        val cols = 4
-        val rows = (part.size + cols - 1) / cols
-        val w = cols * (3 * CW + 14)
-        val bmp = Bitmap.createBitmap(w, rows * (CH + 34), Bitmap.Config.RGB_565)
-        val shown = HashSet<Int>()
-        try {
-            val c = Canvas(bmp)
-            c.drawColor(Color.WHITE)
-            val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 28f; isFakeBoldText = true }
-            val img = Paint(Paint.FILTER_BITMAP_FLAG)
-            for (n in part.indices) {
-                val x = (n % cols) * (3 * CW + 14)
-                val y = (n / cols) * (CH + 34)
-                c.drawText("#${n + 1}", x + 4f, y + 27f, ink)
-                for (k in 0..2) {
-                    val b = frames[n * 3 + k] ?: continue
-                    shown += n + 1
-                    val box = Rect(x + k * CW, y + 32, x + k * CW + CW - 2, y + 32 + CH)
-                    // a vertical video stands in the middle of a wide frame
-                    if (part[n].short) (b.height * 9 / 16).coerceAtMost(b.width).let { cw -> c.drawBitmap(b, Rect((b.width - cw) / 2, 0, (b.width + cw) / 2, b.height), box, img) }
-                    else (box.width() * b.height / b.width).let { h -> c.drawBitmap(b, null, Rect(box.left, box.top, box.right, box.top + h), img) }
-                    b.recycle()
-                }
-            }
-            val o = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.JPEG, 85, o)
-            return o.toByteArray() to shown
-        } finally {
-            bmp.recycle()
-        }
+    /** The picture without the bars YouTube puts around it in a 4:3 frame. */
+    private fun middle(b: Bitmap, short: Boolean): Bitmap {
+        val w = if (short) (b.height * 9 / 16).coerceAtMost(b.width) else b.width
+        val h = if (short) b.height else (b.width * 9 / 16).coerceAtMost(b.height)
+        if (w == b.width && h == b.height) return b
+        return Bitmap.createBitmap(b, (b.width - w) / 2, (b.height - h) / 2, w, h).also { if (it !== b) b.recycle() }
     }
 
     /** Frame [k] (1…3) that YouTube itself takes from the video. */

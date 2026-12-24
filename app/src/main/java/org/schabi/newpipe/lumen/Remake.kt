@@ -552,6 +552,8 @@ object Remake {
     // ---------- the manner of the voice ----------
 
     const val TONE_AUTO = "auto"
+    /** Task of listening to a speech: a light model is chosen for it on purpose ([WeakAi] says nothing). */
+    const val VOICE_CHECK = "remake_voice_check"
 
     /** One short sentence before the text: longer notes are read aloud even by the models that understand them. "" — no wishes. */
     fun voiceStyle(opt: ROptions, manner: String, lang: String): String {

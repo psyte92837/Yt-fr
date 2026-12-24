@@ -32,6 +32,7 @@ object WeakAi {
 
     /** Called after every answer ([Flavor.answered]): the function, the model that was wanted and the one that answered. */
     fun answered(task: String, wanted: String, used: String) {
+        if (task == Remake.VOICE_CHECK) return
         val spare = LlmTier.weaker(used, wanted)
         if (!LlmTier.told(mode, used, wanted)) return
         val now = System.currentTimeMillis()

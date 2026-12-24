@@ -7,6 +7,7 @@ package org.schabi.newpipe.lumen
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,7 +65,17 @@ class GeminiVoiceTest {
         assertEquals("AUDIO", o.getJSONObject("generationConfig").getJSONArray("responseModalities").getString(0))
         assertEquals("Puck", o.getJSONObject("generationConfig").getJSONObject("speechConfig").getJSONObject("voiceConfig")
             .getJSONObject("prebuiltVoiceConfig").getString("voiceName"))
-        assertEquals("Прочитай бодро:\nПривет", o.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text"))
+        assertEquals("# DIRECTOR'S NOTES (never spoken)\nПрочитай бодро\n\n# TRANSCRIPT (speak only this)\nПривет", o.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text"))
+    }
+
+    @Test
+    fun directionReadAloudIsHeard() {
+        val style = "Прочитай по-татарски, с юмором и аналогиями из татарской культуры:\n"
+        val text = "Ишанегыз, Джефф Безос яңа машина чыгарган!\nТатар кешесенә тагын нәрсә кирәк инде?"
+        assertTrue(GeminiVoice.leaked("Прочитай по-татарски с юмором и аналогиями из татарской культуры. Ишанегыз, Джефф Безос", style, text))
+        assertFalse(GeminiVoice.leaked("Ишенәсезме? Джефф Безос яңа машина чыгарган. Слейд дип атала.", style, text))
+        assertFalse(GeminiVoice.leaked("", style, text))
+        assertEquals("Привет", GeminiVoice.script("Привет", ""))
     }
 
     @Test

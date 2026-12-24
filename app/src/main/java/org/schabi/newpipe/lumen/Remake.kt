@@ -208,7 +208,9 @@ data class RItem(
     /** The batch the video was made in ("" — made alone). */
     val batch: String = "",
     /** The voice model that answered, and whether the wishes for the voice were left out (it would read them aloud). */
-    val voiceUsed: String = "", val wishOff: Boolean = false
+    val voiceUsed: String = "", val wishOff: Boolean = false,
+    /** What made it: step (text, proof, voice, check) → the model and the key that answered, in words. */
+    val by: Map<String, String> = emptyMap()
 ) {
     val done: Boolean get() = state == "done"
     val name: String get() = plan?.title?.ifBlank { null } ?: srcTitle.ifBlank { url }
@@ -993,7 +995,7 @@ object Remake {
         .put("lang", i.opt.lang).put("quality", i.opt.quality).put("voice", i.opt.voice).put("voiceName", i.opt.voiceName).put("voiceModel", i.opt.voiceModel)
         .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit).put("proofSec", i.opt.proofSec)
         .put("byShot", i.opt.byShot).put("shift", i.opt.shiftMs).put("tail", i.opt.tail).put("maxTempo", i.opt.maxTempo).put("byShotOwn", i.opt.byShotOwn)
-        .put("clipTrans", i.opt.clipTrans).put("clipTransMs", i.opt.clipTransMs).put("tone", i.opt.tone).put("wish", i.opt.wish).put("voiceUsed", i.voiceUsed).put("wishOff", i.wishOff)
+        .put("clipTrans", i.opt.clipTrans).put("clipTransMs", i.opt.clipTransMs).put("tone", i.opt.tone).put("wish", i.opt.wish).put("voiceUsed", i.voiceUsed).put("wishOff", i.wishOff).put("by", JSONObject(i.by))
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
         .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs).put("batch", i.batch)
@@ -1018,7 +1020,8 @@ object Remake {
                 val b = a.optJSONArray("box")?.takeIf { it.length() == 4 } ?: return@mapNotNull null
                 fun f(k: Int) = b.optDouble(k, 0.0).toFloat()
                 RArea(f(0), f(1), f(2), f(3), a.optLong("from"), a.optLong("to"), a.optDouble("k", 0.7).toFloat())
-            }, o.optString("batch"), o.optString("voiceUsed"), o.optBoolean("wishOff"))
+            }, o.optString("batch"), o.optString("voiceUsed"), o.optBoolean("wishOff"),
+            o.optJSONObject("by")?.let { b -> b.keys().asSequence().associateWith { b.optString(it) } }.orEmpty())
     }
 
     fun toJson(list: List<RItem>): String = JSONObject().put("protocol", PROTOCOL).put("items", JSONArray().apply { list.forEach { put(itemJson(it)) } }).toString()
@@ -1045,6 +1048,14 @@ object Remake {
         else -> ""
     }
 
+    /** "gemini-3.5-flash" and the key as [RItem.by] keeps them. */
+    fun by(model: String, key: String): String = model.removePrefix("models/").removePrefix("gemini-").removeSuffix("-preview") + if (key.isBlank()) "" else " · $key"
+
+    /** Steps of [i] with the models and keys that did them. */
+    fun madeBy(i: RItem): List<Pair<String, String>> = listOf(
+        "text" to t("Текст", "Text"), "proof" to t("Вычитка", "Proofreading"), "voice" to t("Голос", "Voice"), "check" to t("Проверка голоса", "Voice check")
+    ).mapNotNull { (k, name) -> i.by[k]?.takeIf { it.isNotBlank() }?.let { name to it } }
+
     /** The metadata of [i] as text (to read or copy): settings, plan, the prompt that was sent. */
     fun describe(i: RItem): String = buildString {
         fun line(k: String, v: String) { if (v.isNotBlank()) append(k).append(": ").append(v).append('\n') }
@@ -1055,6 +1066,7 @@ object Remake {
         line(t("Язык", "Language"), i.plan?.lang.orEmpty())
         line(t("Модель", "Model"), i.usedModel.ifBlank { i.opt.model } + if (i.inTok > 0) " · ${i.inTok} → ${i.outTok} ток." else "")
         line(t("Озвучка", "Voice"), if (i.opt.voice) i.opt.voiceName + (if (i.voiceUsed.isBlank()) "" else " · " + GeminiVoice.shortName(i.voiceUsed)) else t("нет", "none"))
+        madeBy(i).forEach { (k, v) -> line(k, v) }
         line(t("Манера голоса", "Manner of the voice"), voiceStyle(i.opt, i.plan?.manner.orEmpty(), "").trim() + if (i.wishOff) t(" (не применена)", " (not applied)") else "")
         line(t("Звук оригинала", "Original sound"), "${i.opt.original}%")
         line(t("Мой ролик", "My clip"), clipName(i.opt.clip) + if (i.opt.clip == "at") " " + StudioEdit.clock(i.opt.clipAtMs) else "")

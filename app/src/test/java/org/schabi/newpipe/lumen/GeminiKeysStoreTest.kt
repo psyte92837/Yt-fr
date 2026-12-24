@@ -32,4 +32,18 @@ class GeminiKeysStoreTest {
     fun aCopiedKeyIsTakenWithWhatCameAlong() {
         assertEquals(listOf(old('a'), new('b')), GeminiKeys.parse("Key 1:\u00A0${old('a')}\u200B\r\n\uFEFF\"${new('b')}\""))
     }
+
+    @Test
+    fun aKeyIsCalledByItsNameOrNumber() {
+        assertEquals("ключ 2 (AIza…aaaa)", GeminiKeys.label(2, old('a'), "", "ключ"))
+        assertEquals("«Рабочий» (AIza…aaaa)", GeminiKeys.label(2, old('a'), " Рабочий ", "ключ"))
+        assertEquals("3.1-flash-tts · «Рабочий»", Remake.by("gemini-3.1-flash-tts-preview", "«Рабочий»"))
+    }
+
+    @Test
+    fun whatMadeAVideoIsKept() {
+        val i = RItem("r1", "u", 1, "p", ROptions(), by = mapOf("text" to "3.5-flash · ключ 1", "voice" to "3.8-flash-tts · ключ 2"))
+        assertEquals(i.by, Remake.fromJson(Remake.toJson(listOf(i))).single().by)
+        assertEquals(emptyMap<String, String>(), Remake.fromJson(Remake.toJson(listOf(i.copy(by = emptyMap())))).single().by)
+    }
 }

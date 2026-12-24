@@ -84,9 +84,10 @@ object RemakeLog {
         val opt = RemakePrefs.opt
         val head = listOf(
             "time" to SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date()),
-            "app" to L.appVersion(ctx),
+            "app" to L.appVersion(ctx) + " · build ${org.schabi.newpipe.BuildConfig.LUMEN_BUILD}",
             "android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}",
             "gemini key" to if (runCatching { Llm.geminiKey() }.getOrNull() != null) "yes" else "NO",
+            "gemini keys" to runCatching { GeminiPool.status().let { l -> val ks = l.map { it.first }; "${l.size} · switching ${Settings.geminiRotate} · " + l.joinToString(" | ") { (k, s) -> GeminiPool.label(k, ks) + ": " + s } } }.getOrDefault("?"),
             "settings" to "model ${opt.model} · order ${RemakePrefs.order} · voice ${opt.voiceModel} ${RemakePrefs.voiceOrder} ${opt.voiceName} · proofread ${opt.proof} · mode ${opt.mode} · ${opt.quality}p · " +
                 "lang ${opt.lang.ifBlank { "prompt" }} · original ${opt.original}% · clip ${if (RemakePrefs.hasClip) opt.clip.ifBlank { "off" } else "none"}",
             "running" to BgTasks.running().filter { it.key.startsWith(RemakeJob.PREFIX) }.joinToString(" | ") { it.key.removePrefix(RemakeJob.PREFIX) + ": " + it.message }.ifBlank { "nothing" }
@@ -108,6 +109,7 @@ object RemakeLog {
         "url ${i.url} · ${i.srcTitle.take(80)} · ${i.durMs} ms",
         "mode ${i.opt.mode} · model ${i.opt.model} → ${i.usedModel.ifBlank { "—" }} · tokens ${i.inTok}/${i.outTok} · proofread ${i.opt.proof}",
         "voice ${i.opt.voice} ${i.opt.voiceName} ${i.opt.voiceModel} · lang ${i.opt.lang.ifBlank { "prompt" }} · ${i.opt.quality}p · original ${i.opt.original}% · subs ${i.opt.subs} · clip ${i.opt.clip.ifBlank { "off" }}",
+        "made by: " + Remake.madeBy(i).joinToString(" | ") { (k, v) -> "$k: $v" }.ifBlank { "—" },
         "lines ${i.plan?.lines?.size ?: 0} (voiced ${i.plan?.lines?.count { it.lenMs > 0 } ?: 0}) · shots ${i.plan?.scenes?.size ?: 0} · areas ${i.areas.size}",
         "project ${i.project.ifBlank { "—" }} · file ${i.file.ifBlank { "—" }} · ${i.w}×${i.h} · ${i.bytes} B · took ${took(i.tookMs)}",
         "prompt: " + i.prompt.replace('\n', ' ').take(600)

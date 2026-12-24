@@ -312,10 +312,10 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
             fun reopen() { close(); geminiKeys() }
             muted(t("Добавьте ключи с других аккаунтов Google (aistudio.google.com → Get API key). Если ключ упрётся в лимит в минуту, в дневную квоту " +
                 "или не будет принят, запрос сразу уйдёт со следующим ключом, а этот отдохнёт: минуту, до сброса квоты (полночь по Калифорнии) или 6 часов. " +
-                "Ключи шифруются на устройстве и не попадают в экспорт.",
+                "Лимит считается на проект Google, а не на ключ: два ключа из одного проекта делят один лимит. Ключи шифруются на устройстве и не попадают в экспорт.",
                 "Add keys from other Google accounts (aistudio.google.com → Get API key). When a key hits the per-minute limit, the daily quota " +
                     "or is rejected, the request goes straight on with the next key, and that one rests: a minute, until the quota resets (midnight California time) or 6 hours. " +
-                    "Keys are encrypted on the device and never exported."))
+                    "The limit belongs to a Google project, not to a key: two keys of one project share it. Keys are encrypted on the device and never exported."))
             check(t("Автопереключение между ключами при ошибках и лимитах", "Switch between keys on errors and limits"), Settings.geminiRotate) {
                 Settings.geminiRotate = it
                 rerender()
@@ -324,10 +324,21 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
             val main = Provider.GEMINI.apiKey?.takeIf { it.isNotBlank() }
             if (st.isEmpty()) muted(t("Ключей пока нет.", "No keys yet."))
             st.forEachIndexed { i, (k, state) ->
-                val label = (if (k == main) t("Основной · ", "Main · ") else "${i + 1}. ") + GeminiKeys.mask(k)
+                val own = GeminiPool.nameOf(k)
+                val label = (if (k == main) t("Основной · ", "Main · ") else "${i + 1}. ") + (if (own.isEmpty()) "" else "$own · ") + GeminiKeys.mask(k)
                 card {
                     add(rowOf(ctx, text(ctx, label, Type.BODY, bold = true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) },
                         text(ctx, state, 12f, color = if (state.startsWith("✓")) Palette.ACCENT else Palette.MUTED)), 0)
+                    button("✎ " + if (own.isEmpty()) t("Дать имя", "Give a name") else t("Изменить имя", "Change the name"), style = BtnStyle.TEXT) {
+                        val e = edt(this@with, t("Например: рабочий аккаунт", "For example: work account"), own)
+                        val box = LinearLayout(this@with).apply {
+                            setPadding(dp(24), dp(8), dp(24), 0)
+                            addView(e, LinearLayout.LayoutParams(-1, -2))
+                        }
+                        AlertDialog.Builder(this@with).setTitle(t("Имя ключа ", "Name of the key ") + GeminiKeys.mask(k)).setView(box)
+                            .setPositiveButton(t("Сохранить", "Save")) { _, _ -> GeminiPool.setName(k, e.text.toString()); reopen() }
+                            .setNegativeButton(t("Отмена", "Cancel"), null).show()
+                    }
                     if (k != main) button("✕ " + t("Убрать", "Remove"), style = BtnStyle.TEXT) {
                         val before = GeminiPool.extra()
                         GeminiPool.setExtra(before - k)
@@ -365,7 +376,7 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
                 val keys = st.map { it.first }
                 Lumen.async({
                     keys.mapIndexed { i, k ->
-                        "${i + 1}. " + GeminiKeys.mask(k) + " — " + try {
+                        "${i + 1}. " + GeminiPool.nameOf(k).let { if (it.isEmpty()) "" else "$it · " } + GeminiKeys.mask(k) + " — " + try {
                             t("✓ работает, моделей ", "✓ works, models ") + Llm.geminiKeyTest(k)
                         } catch (e: Exception) {
                             "✗ " + (e.message ?: e.javaClass.simpleName).take(160)

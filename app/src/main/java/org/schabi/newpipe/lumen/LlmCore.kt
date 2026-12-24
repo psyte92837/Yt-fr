@@ -599,6 +599,10 @@ object GeminiKeys {
     /** The key as shown in settings: its first and last characters. */
     fun mask(key: String): String = if (key.length <= 10) "••••" else key.take(4) + "…" + key.takeLast(4)
 
+    /** A key in words: the author's own name for it or its number, with the ends of the key. */
+    fun label(n: Int, key: String, name: String, word: String): String =
+        (if (name.isBlank()) "$word $n" else "«${name.trim()}»") + " (" + mask(key) + ")"
+
     /** Resting times as stored in prefs: "id:until,id:until", expired ones dropped. */
     fun restText(m: Map<String, Long>, now: Long): String = m.filter { it.value > now }.entries.joinToString(",") { it.key + ":" + it.value }
 

@@ -60,7 +60,7 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
                 h2(x.name.ifBlank { x.request.take(40) } + if (s.viewedAt < s.at && s.found.isNotEmpty()) " 🔵" else "")
                 muted(listOfNotNull(t("новых: $fresh", "new: $fresh"), (s.found.size - fresh).takeIf { it > 0 }?.let { t("использовано: $it", "used: $it") },
                     s.picked.size.takeIf { it > 0 }?.let { t("отмечено: $it", "ticked: $it") }, if (s.at > 0) day(s.at) else t("ещё не искали", "not searched yet"),
-                    if (x.on) null else t("утром не искать", "not in the morning")).joinToString(" · "))
+                    RemakeTopics.dropped(x.id).size.takeIf { it > 0 }?.let { t("отсеяно: $it", "dropped: $it") }, if (x.on) null else t("утром не искать", "not in the morning")).joinToString(" · "))
                 row(
                     btn(ctx, t("Открыть список", "Open the list"), primary = s.found.isNotEmpty()) { show(x) },
                     btn(ctx, t("🔎 Найти", "🔎 Find"), style = BtnStyle.TONAL) { find(listOf(x)) },
@@ -122,11 +122,13 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
         )
         running(c)
         c.h2(x.name)
-        if (s.found.isEmpty()) { c.muted(t("Пока пусто. Нажмите «🔎 Найти ещё».", "Empty so far. Tap \"🔎 Find more\".")); return }
+        val out = RemakeTopics.dropped(x.id)
+        if (s.found.isEmpty() && out.isEmpty()) { c.muted(t("Пока пусто. Нажмите «🔎 Найти ещё».", "Empty so far. Tap \"🔎 Find more\".")); return }
         val used = s.found.count { marks.of(it.id) != RMark.NEW }
-        c.add(choiceChips(a, listOf("new" to t("Новые · ${s.found.size - used}", "New · ${s.found.size - used}"), "used" to t("Использованные · $used", "Used · $used"), "all" to t("Все", "All")), filter) {
+        c.add(choiceChips(a, listOf("new" to t("Новые · ${s.found.size - used}", "New · ${s.found.size - used}"), "used" to t("Использованные · $used", "Used · $used"), "out" to t("Отсеянные · ${out.size}", "Dropped · ${out.size}"), "all" to t("Все", "All")), filter) {
             filter = it; shown = PAGE; redraw()
         }, 4)
+        if (filter == "out") return droppedList(c, x, out, marks)
         val part = s.found.filter { f -> filter == "all" || (marks.of(f.id) == RMark.NEW) == (filter == "new") }
         lateinit var go: android.widget.TextView
         fun label() { go.text = RemakeTopics.found(x.id).picked.size.let { n -> if (n == 0) t("Отметьте видео", "Tick videos") else t("🎬 Сделать отмеченные ($n)", "🎬 Make the ticked ($n)") } }
@@ -141,6 +143,19 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
         for (f in part.take(shown)) c.card { a.foundRow(this, f, f.id in s.picked, marks) { v -> pick { p -> if (v) p + f.id else p - f.id }; label() } }
         if (part.isEmpty()) c.muted(t("Здесь ничего нет", "Nothing here"))
         if (part.size > shown) c.button(t("Показать ещё (${part.size - shown})", "Show more (${part.size - shown})"), style = BtnStyle.TONAL) { shown += PAGE; redraw() }
+    }
+
+    /** History of the videos dropped for their texts; a ticked one goes back to the list of the theme. */
+    private fun droppedList(c: Col, x: RTopic, out: List<RFound>, marks: RemakeUsed.Marks) {
+        c.muted(t("Здесь видео, на которых нашлись надписи или которые не удалось проверить. В утренний список они не попадают. Нажмите на картинку, чтобы посмотреть, а если видео подходит, отметьте его: оно перейдёт в список темы.",
+            "Videos with texts on them, and those that could not be checked. They are not in the morning list. Tap a picture to look; if the video is fine, tick it: it goes to the list of the theme."))
+        for (f in out.take(shown)) c.card {
+            a.foundRow(this, f, false, marks) { v ->
+                if (v) { RemakeTopics.restore(x.id, f.id); a.toast(t("Добавлено в список темы и отмечено", "Added to the list of the theme and ticked")); redraw() }
+            }
+        }
+        if (out.isEmpty()) c.muted(t("Здесь ничего нет", "Nothing here"))
+        if (out.size > shown) c.button(t("Показать ещё (${out.size - shown})", "Show more (${out.size - shown})"), style = BtnStyle.TONAL) { shown += PAGE; redraw() }
     }
 
     /** Puts the ticked videos of [topics] into one line, each with the prompt and choices of its theme. */

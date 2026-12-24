@@ -119,6 +119,27 @@ object TopicLogic {
         return out.values.toList()
     }
 
+    /** Longest history of dropped videos kept for a theme. */
+    const val KEEP_OUT = 2000
+
+    /**
+     * Checked videos as (shown, dropped): with texts, and those that could not be checked — but when nothing at all could be,
+     * they are shown with a mark, or a broken check would leave an empty morning.
+     */
+    fun split(l: List<RFound>, strict: Int): Pair<List<RFound>, List<RFound>> {
+        val blind = l.none { it.text >= 0 }
+        return l.partition { textOk(it.text, strict) && (strict >= 2 || blind || it.text >= 0) }
+    }
+
+    /** History of the dropped ones: the latest first. */
+    fun addOut(old: List<RFound>, fresh: List<RFound>): List<RFound> = (fresh + old).distinctBy { it.id }.take(KEEP_OUT)
+
+    /** The dropped video [id] goes to the list of the theme, ticked: (list, history of the dropped). */
+    fun restore(s: RSearch, out: List<RFound>, id: String): Pair<RSearch, List<RFound>> {
+        val f = out.firstOrNull { it.id == id } ?: return s to out
+        return s.copy(found = listOf(f) + s.found.filter { it.id != id }, picked = s.picked + id) to out.filter { it.id != id }
+    }
+
     /** Is a video with [text] on it (−1 unknown, 0 none, 1 small, 2 large) good for [strict]? An unknown one stays, marked. */
     fun textOk(text: Int, strict: Int): Boolean = strict >= 2 || text <= strict
 
@@ -206,10 +227,20 @@ object RemakeTopics {
     fun remove(id: String) = synchronized(lock) {
         write(list().filter { it.id != id })
         File(dir, "$id.json").delete()
+        File(dir, "$id-out.json").delete()
     }
 
     fun found(id: String): RSearch = synchronized(lock) { File(dir, "$id.json").let { if (it.exists()) RemakeFind.searchFrom(it.readText()) else RSearch() } }
     fun setFound(id: String, s: RSearch) = synchronized(lock) { File(dir, "$id.json").writeText(RemakeFind.searchJson(s)) }
+
+    /** Videos dropped for their texts: kept to be looked at and taken back. */
+    fun dropped(id: String): List<RFound> = synchronized(lock) { File(dir, "$id-out.json").let { if (it.exists()) RemakeFind.searchFrom(it.readText()).found else emptyList() } }
+    private fun setDropped(id: String, l: List<RFound>) = synchronized(lock) { File(dir, "$id-out.json").writeText(RemakeFind.searchJson(RSearch(found = l))) }
+    fun restore(topic: String, id: String) = synchronized(lock) {
+        val (s, out) = TopicLogic.restore(found(topic), dropped(topic), id)
+        setFound(topic, s)
+        setDropped(topic, out)
+    }
 
     /** Videos shown (or thrown out for their texts) before: never offered again. */
     private fun seen(): Set<String> = synchronized(lock) { if (seenFile.exists()) seenFile.readLines().filter { it.isNotBlank() }.toSet() else emptySet() }
@@ -351,7 +382,8 @@ object RemakeTopics {
         RemakeLog.i("", "theme ${t.name}: channels ${own.size}, search ${videos.size} by ${q.size} queries, to check ${all.size}")
         if (all.isEmpty()) error(t("Новых видео не нашлось. Измените запрос, возьмите период больше или нажмите «Забыть показанные».", "No new videos. Change the request, take a longer period or tap \"Forget the shown ones\"."))
         val good = ArrayList<RFound>()
-        val out = ArrayList<String>()
+        val out = ArrayList<RFound>()
+        val blind = ArrayList<RFound>()
         if (t.strict >= 2) good += all.take(t.count)
         else {
             // Throwable: a phone the library was not built for has no native part of it
@@ -362,17 +394,23 @@ object RemakeTopics {
                     BgTasks.checkpoint()
                     say(t("проверяю надписи: подходит ${good.size} из ${t.count}", "checking for texts: ${good.size} of ${t.count} fit"))
                     val lv = if (scan == null) emptyMap() else try { texts(scan, part) } catch (e: Exception) { if (e is CancellationException) throw e; RemakeLog.w("", "text check: ${e.message}"); emptyMap() }
-                    for ((k, f) in part.withIndex()) (lv[k] ?: -1).let { x -> if (TopicLogic.textOk(x, t.strict)) good += f.copy(text = x) else out += f.id }
+                    val (yes, no) = TopicLogic.split(part.mapIndexed { k, f -> f.copy(text = lv[k] ?: -1) }, t.strict)
+                    // a part nothing of which could be checked waits: shown only when the whole check does not work
+                    if (lv.isEmpty()) blind += yes else good += yes
+                    out += no
+                    if (good.isEmpty() && blind.size >= t.count) break
                 }
             } finally {
                 scan?.close()
             }
         }
+        if (good.isEmpty() && out.isEmpty()) good += blind else out += blind
         val list = good.take(t.count)
-        RemakeLog.i("", "theme ${t.name}: ${list.size} fit, ${out.size} with texts, ${list.count { it.text < 0 }} not checked")
+        RemakeLog.i("", "theme ${t.name}: ${list.size} fit, ${out.count { it.text > 0 }} dropped with texts, ${(list + out).count { it.text < 0 }} not checked")
         // those with texts are not looked at again tomorrow; a looser choice later may want them, then "forget the shown ones"
-        addSeen(list.map { it.id } + out)
-        if (list.isEmpty()) error(t("Все найденные видео с надписями. Смягчите проверку в настройках темы.", "Every found video has texts on it. Loosen the check in the settings of the theme."))
+        addSeen((list + out).map { it.id })
+        setDropped(t.id, TopicLogic.addOut(dropped(t.id), out))
+        if (list.isEmpty()) error(t("Все найденные видео с надписями: они лежат в «Отсеянных» этой темы. Можно смягчить проверку в её настройках.", "Every found video has texts on it: they are in \"Dropped\" of this theme. You can loosen the check in its settings."))
         setFound(t.id, TopicLogic.merge(found(t.id), list, marks.ids, now))
         return list.size
     }

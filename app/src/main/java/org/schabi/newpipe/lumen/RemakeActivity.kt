@@ -749,7 +749,7 @@ class RemakeActivity : LumenBase() {
         0 -> t("без надписей", "no texts")
         1 -> t("мелкая надпись", "a small text")
         2 -> t("с надписями", "with texts")
-        else -> null
+        else -> if (f.gemini || tab != TAB_TOPICS) null else t("надписи не проверены", "texts not checked")
     }
 
     private fun preview(f: RFound, on: Boolean, marks: RemakeUsed.Marks, tick: (Boolean) -> Unit) = bottomSheet(f.title.ifBlank { f.id }.take(80)) { dismiss ->

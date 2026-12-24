@@ -88,6 +88,23 @@ class RemakeTopicsTest {
     }
 
     @Test
+    fun deletedVideosStayAsText() {
+        // a list of an earlier build has only ids
+        val old = TopicLogic.seenFrom("aaa\nbbb\n\n")
+        assertEquals(listOf("aaa", "bbb"), old.keys.toList())
+        val m = TopicLogic.remember(old, listOf(SeenVideo("aaa", "Дрифт\tночью\nв городе", "https://youtube.com/shorts/aaa"), SeenVideo("ccc")))
+        val back = TopicLogic.seenFrom(TopicLogic.seenText(m.values))
+        assertEquals(listOf("bbb", "aaa", "ccc"), back.keys.toList())
+        assertEquals(SeenVideo("aaa", "Дрифт ночью в городе", "https://youtube.com/shorts/aaa"), back["aaa"])
+        assertEquals("https://www.youtube.com/watch?v=ccc", back["ccc"]!!.link)
+        // the name is not lost when only the id comes again
+        assertEquals("Дрифт ночью в городе", TopicLogic.remember(back, listOf(SeenVideo("aaa")))["aaa"]!!.title)
+        val many = TopicLogic.remember(back, (1..TopicLogic.KEEP_SEEN).map { SeenVideo("v$it") })
+        assertEquals(TopicLogic.KEEP_SEEN, many.size)
+        assertFalse("aaa" in many)
+    }
+
+    @Test
     fun usedVideosAreToldApart() {
         fun item(id: String, state: String) = RItem(id, "u", 0, "p", ROptions(), state = state)
         val items = mapOf("done" to listOf(item("r1", "done")), "work" to listOf(item("r2", "new")), "bad" to listOf(item("r3", "plan")), "again" to listOf(item("r2", "new"), item("r1", "done")))

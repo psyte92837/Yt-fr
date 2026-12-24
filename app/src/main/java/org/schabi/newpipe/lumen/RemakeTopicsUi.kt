@@ -77,9 +77,10 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
         }
         if (ticked > 0) c.button(t("🎬 Сделать отмеченные во всех темах ($ticked)", "🎬 Make the ticked in all themes ($ticked)"), primary = true) { make(all) }
         val seen = RemakeTopics.seenCount()
+        if (seen > 0) c.button(t("📄 Список пропускаемых ($seen)", "📄 Videos to pass over ($seen)"), style = BtnStyle.TEXT) { seenSheet() }
         if (seen > 0) c.button(t("Забыть показанные видео ($seen)", "Forget the videos shown before ($seen)"), style = BtnStyle.TEXT) {
             AlertDialog.Builder(a).setTitle(t("Забыть показанные?", "Forget the shown ones?"))
-                .setMessage(t("Поиск снова сможет предложить видео, которые вы уже видели. Озвученные раньше он всё равно не предложит.", "The search may offer videos you have already seen. Those voiced before are still not offered."))
+                .setMessage(t("Список пропускаемых очистится, и поиск снова сможет предложить видео, которые вы уже видели или удалили. Озвученные раньше он всё равно не предложит.", "The list of videos to pass over is cleared, and the search may offer those you have already seen or deleted. Those voiced before are still not offered."))
                 .setPositiveButton(t("Забыть", "Forget")) { _, _ -> RemakeTopics.forgetSeen(); redraw() }.setNegativeButton(t("Отмена", "Cancel"), null).show()
         }
     }
@@ -140,7 +141,14 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
         go = btn(a, "", primary = true) { make(listOf(x)) }
         label()
         c.add(go, 4)
-        for (f in part.take(shown)) c.card { a.foundRow(this, f, f.id in s.picked, marks) { v -> pick { p -> if (v) p + f.id else p - f.id }; label() } }
+        if (part.isNotEmpty()) c.button(t("🗑 Удалить неотмеченные", "🗑 Delete the unticked"), style = BtnStyle.TEXT) {
+            val picked = RemakeTopics.found(x.id).picked
+            deleteAll(x, part.map { it.id }.filter { it !in picked })
+        }
+        for (f in part.take(shown)) c.card {
+            a.foundRow(this, f, f.id in s.picked, marks) { v -> pick { p -> if (v) p + f.id else p - f.id }; label() }
+            button(t("🗑 Удалить", "🗑 Delete"), style = BtnStyle.TEXT) { deleteOne(x, f) }
+        }
         if (part.isEmpty()) c.muted(t("Здесь ничего нет", "Nothing here"))
         if (part.size > shown) c.button(t("Показать ещё (${part.size - shown})", "Show more (${part.size - shown})"), style = BtnStyle.TONAL) { shown += PAGE; redraw() }
     }
@@ -149,13 +157,66 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
     private fun droppedList(c: Col, x: RTopic, out: List<RFound>, marks: RemakeUsed.Marks) {
         c.muted(t("Здесь видео, на которых нашлись надписи или которые не удалось проверить. В утренний список они не попадают. Нажмите на картинку, чтобы посмотреть, а если видео подходит, отметьте его: оно перейдёт в список темы.",
             "Videos with texts on them, and those that could not be checked. They are not in the morning list. Tap a picture to look; if the video is fine, tick it: it goes to the list of the theme."))
+        if (out.isNotEmpty()) c.button(t("🗑 Удалить все отсеянные", "🗑 Delete all the dropped"), style = BtnStyle.TEXT) { deleteAll(x, out.map { it.id }) }
         for (f in out.take(shown)) c.card {
+            button(t("🗑 Удалить", "🗑 Delete"), style = BtnStyle.TEXT) { deleteOne(x, f) }
             a.foundRow(this, f, false, marks) { v ->
                 if (v) { RemakeTopics.restore(x.id, f.id); a.toast(t("Добавлено в список темы и отмечено", "Added to the list of the theme and ticked")); redraw() }
             }
         }
         if (out.isEmpty()) c.muted(t("Здесь ничего нет", "Nothing here"))
         if (out.size > shown) c.button(t("Показать ещё (${out.size - shown})", "Show more (${out.size - shown})"), style = BtnStyle.TONAL) { shown += PAGE; redraw() }
+    }
+
+    private fun deleteOne(x: RTopic, f: RFound) {
+        RemakeTopics.delete(x.id, setOf(f.id))
+        a.toast(t("Удалено. Поиск его больше не предложит", "Deleted. The search will not offer it again"))
+        redraw()
+    }
+
+    private fun deleteAll(x: RTopic, ids: List<String>) {
+        if (ids.isEmpty()) return a.toast(t("Удалять нечего", "Nothing to delete"))
+        AlertDialog.Builder(a).setTitle(t("Удалить видео: ${ids.size}?", "Delete ${ids.size} videos?"))
+            .setMessage(t("Они исчезнут из списка. Названия и ссылки останутся текстом, чтобы поиск их пропускал. Сделанные ролики не удаляются.",
+                "They leave the list. Their names and links stay as text, so the search passes them over. The videos you made are not deleted."))
+            .setPositiveButton(t("Удалить", "Delete")) { _, _ -> RemakeTopics.delete(x.id, ids.toSet()); shown = PAGE; redraw() }.setNegativeButton(t("Отмена", "Cancel"), null).show()
+    }
+
+    /** Names and links of the videos the search passes over: to find one, to let it be offered again, to send them all as a file. */
+    private fun seenSheet() = a.bottomSheet(t("📄 Список пропускаемых", "📄 Videos to pass over"), onDismiss = { redraw() }) { _ ->
+        muted(t("Поиск не предлагает эти видео. Хранятся только название и ссылка, до ${TopicLogic.KEEP_SEEN} штук.", "The search does not offer these. Only the name and the link are kept, up to ${TopicLogic.KEEP_SEEN}."))
+        button(t("Отправить списком (файл .txt)", "Send as a list (.txt file)"), style = BtnStyle.TONAL) { shareSeen() }
+        val q = edit(t("Найти по названию или ссылке", "Find by the name or link"), "")
+        val box = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        fun fill() {
+            box.removeAllViews()
+            val s = q.text.toString().trim().lowercase()
+            val l = RemakeTopics.seenList().filter { s.isEmpty() || s in it.title.lowercase() || s in it.link.lowercase() }
+            val c = Col(ctx, 0)
+            for (v in l.take(PAGE)) c.card {
+                p(v.title.ifBlank { v.id }, 14f)
+                muted(v.link)
+                row(
+                    btn(ctx, t("▶ Смотреть", "▶ Watch"), style = BtnStyle.TEXT) { PlayerActivity.open(a, v.link) },
+                    btn(ctx, t("Больше не пропускать", "Offer again"), style = BtnStyle.TEXT) { RemakeTopics.forget(v.id); fill() }
+                )
+            }
+            if (l.size > PAGE) c.muted(t("Показаны последние $PAGE из ${l.size}. Остальные найдёт поиск.", "The latest $PAGE of ${l.size} are shown. Find the others by the name."))
+            if (l.isEmpty()) c.muted(t("Ничего не найдено", "Nothing found"))
+            box.addView(c.root)
+        }
+        q.addTextChangedListener(a.changed { fill() })
+        add(box, 4)
+        fill()
+    }
+
+    private fun shareSeen() = Lumen.async({
+        val dir = java.io.File(a.externalCacheDir ?: a.cacheDir, "reports").apply { mkdirs() }
+        java.io.File(dir, "lumen-videos.txt").apply { writeText(RemakeTopics.seenList().joinToString("\n") { it.title.ifBlank { it.id } + "\t" + it.link }) }
+    }, a::err) { f ->
+        val uri = androidx.core.content.FileProvider.getUriForFile(a, "${a.packageName}.provider", f)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        a.startActivity(android.content.Intent.createChooser(send, t("Отправить список", "Send the list")))
     }
 
     /** Puts the ticked videos of [topics] into one line, each with the prompt and choices of its theme. */

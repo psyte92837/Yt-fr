@@ -23,6 +23,19 @@ import java.util.concurrent.FutureTask
 object RemakePrefs {
     private val p get() = Lumen.prefs
 
+    /** The author's own order of models, the best first; empty — the order of Lumen ([Remake.models]). */
+    var order: List<String>
+        get() = p.getString("remake_models", "").orEmpty().split('\n').filter { it.isNotBlank() }
+        set(v) = p.edit().putString("remake_models", v.distinct().joinToString("\n")).apply()
+
+    /** After the author's own models the spare ones of Lumen are asked too. */
+    var spare: Boolean
+        get() = p.getBoolean("remake_models_spare", true)
+        set(v) = p.edit().putBoolean("remake_models_spare", v).apply()
+
+    /** Models to ask in turn; [own] — [chosen] was picked for this very work and goes before the order. */
+    fun models(chosen: String, proof: Boolean, own: Boolean = false): List<String> = Remake.ordered(order, spare, chosen, proof, own)
+
     /** What was typed last in every variant ([ROptions.mode]): switching between them loses nothing. */
     fun draft(mode: String): String = p.getString(if (mode == Remake.BY_VIDEO) "remake_last_prompt" else "remake_last_$mode", "") ?: ""
     fun setDraft(mode: String, s: String) = p.edit().putString(if (mode == Remake.BY_VIDEO) "remake_last_prompt" else "remake_last_$mode", s).apply()
@@ -443,7 +456,7 @@ object RemakeJob {
         save { it.copy(sent = text) }
         val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
         val none = t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
-        val (r, plan) = ask(i.id, "lines", Remake.models(i.opt.model, false)) { m ->
+        val (r, plan) = ask(i.id, "lines", RemakePrefs.models(i.opt.model, false)) { m ->
             val a = Llm.complete(Provider.GEMINI, m, Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
                 media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), neighbours = false,
                 schema = (if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (i.opt.shots) Remake.SHOT_SCHEMA else Remake.SCHEMA)
@@ -467,7 +480,7 @@ object RemakeJob {
         val task = Remake.proofPrompt(Prompts.get("remake_proof"), if (own) "авторский текст: смысл, имена, цифры и порядок мыслей не менять" else i.prompt, about, ui)
         // optional: an overloaded Gemini may keep a request for minutes, the draft is good enough to go on
         val job = FutureTask {
-            ask(i.id, "proofread", Remake.models(i.opt.model, true)) { m -> Llm.complete(Provider.GEMINI, m, Remake.PROOF_SYSTEM, task, json = true, maxTokens = 16_000, task = "remake_proof",
+            ask(i.id, "proofread", RemakePrefs.models(i.opt.model, true)) { m -> Llm.complete(Provider.GEMINI, m, Remake.PROOF_SYSTEM, task, json = true, maxTokens = 16_000, task = "remake_proof",
                 media = MediaOpts(thinkingLevel = "medium"), schema = Remake.PROOF_SCHEMA, neighbours = false) }
         }
         proofing += i.id

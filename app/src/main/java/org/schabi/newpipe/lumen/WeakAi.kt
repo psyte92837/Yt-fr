@@ -10,9 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** Warns when a request of any function of the app was answered by a weak model. */
 object WeakAi {
@@ -57,9 +54,20 @@ object WeakAi {
     }
 
     private fun line(task: String, wanted: String, used: String, spare: Boolean): String {
-        val until = if (spare) GeminiPool.spentUntil(wanted) else 0
         return "• " + name(task) + ": " + short(used) + if (!spare) t(" (так выбрано в настройках)", " (chosen in the settings)")
-        else t(" вместо ", " instead of ") + short(wanted) + if (until > 0) t(", лимит до ", ", its limit lasts until ") + SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(until)) else ""
+        else t(" вместо ", " instead of ") + short(wanted) + why(wanted)
+    }
+
+    /** What happened to the wanted model: which of the author's keys are out, or that the keys are not to blame. */
+    private fun why(wanted: String): String {
+        if (!wanted.removePrefix("models/").startsWith("gemini")) return ""
+        val out = GeminiPool.spentKeys(wanted)
+        val left = GeminiPool.all().size - out.size
+        return when {
+            out.isEmpty() -> t(". Ключи не на лимите: модель перегружена или не ответила", ". No key is at its limit: the model is overloaded or did not answer")
+            left > 0 -> ". " + out.joinToString("; ") + t(". Другие ключи не на лимите, но модель не ответила", ". The other keys are not at a limit, but the model did not answer")
+            else -> ". " + out.joinToString("; ")
+        }
     }
 
     private fun short(model: String) = model.removePrefix("models/").removePrefix("gemini-").replace("-preview", "").replace('-', ' ')

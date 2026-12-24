@@ -568,6 +568,16 @@ object GeminiKeys {
     fun spent(ids: List<String>, rest: Map<String, Long>, model: String, now: Long): Boolean =
         ids.isNotEmpty() && restFor(ids, rest, model).let { r -> ids.all { (r[it] ?: 0L) > now } }
 
+    /** State of a key for one model: its number from 1, until when it rests, is it the daily limit, was the key itself rejected. */
+    data class Spent(val n: Int, val until: Long, val daily: Boolean, val rejected: Boolean)
+
+    /** Keys that cannot be asked for [model] now. */
+    fun spentKeys(ids: List<String>, rest: Map<String, Long>, model: String, now: Long): List<Spent> = ids.mapIndexedNotNull { k, id ->
+        val key = rest[id] ?: 0L
+        val lim = rest["$id@$model"] ?: 0L
+        if (maxOf(key, lim) <= now) null else Spent(k + 1, maxOf(key, lim), lim > now && lim == until(Why.DAILY, now), key > now)
+    }
+
     /** Models from the best to the weakest; those spent on every key go last (their order kept). */
     fun modelOrder(models: List<String>, ids: List<String>, rest: Map<String, Long>, now: Long): List<String> =
         models.partition { !spent(ids, rest, it, now) }.let { (ok, out) -> ok + out }

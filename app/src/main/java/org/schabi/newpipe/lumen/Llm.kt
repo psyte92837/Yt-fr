@@ -543,7 +543,7 @@ object Llm {
 
     /** Lists models available for the provider, where its API supports it. */
     fun listModels(p: Provider): List<String> =
-        LlmParse.models(http("${p.baseUrl}/models", "GET", authHeaders(endpoint(p)), null), p.kind == ApiKind.GEMINI)
+        LlmParse.models(http("${p.baseUrl}/models" + (if (p.kind == ApiKind.GEMINI) "?pageSize=1000" else ""), "GET", authHeaders(endpoint(p)), null), p.kind == ApiKind.GEMINI)
 
     fun ping(p: Provider): String {
         if (p == Provider.MANUAL) return t("OK — запросы будут копироваться в другой ИИ", "OK — requests will be copied to another AI")
@@ -728,10 +728,35 @@ object GeminiPool {
         return if (GeminiKeys.spent(ids, r, model, System.currentTimeMillis())) GeminiKeys.restFor(ids, r, model).values.min() else 0
     }
 
+    /** Which keys are out for [model], in words: "ключ 1 (AIza…x3Fd): дневной лимит до 24.12 14:00". */
+    fun spentKeys(model: String): List<String> {
+        val keys = all()
+        val fmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
+        return GeminiKeys.spentKeys(keys.map { GeminiKeys.id(it) }, resting(), model, System.currentTimeMillis()).map { s ->
+            t("ключ ", "key ") + "${s.n} (${GeminiKeys.mask(keys[s.n - 1])}): " + when {
+                s.rejected -> t("не принят Google", "rejected by Google")
+                s.daily -> t("дневной лимит до ", "daily limit until ") + fmt.format(java.util.Date(s.until))
+                else -> t("минутный лимит", "limit per minute")
+            }
+        }
+    }
+
     /** [call] for [model] with the first key that is not at its limit; every key is tried before the error goes out. */
     fun <T> run(primary: String?, model: String, call: (String) -> T): T {
         val keys = all(primary)
-        if (keys.size < 2 || !Settings.geminiRotate) return call(keys.firstOrNull() ?: primary.orEmpty()).also { used = "1/1" }
+        if (keys.size < 2 || !Settings.geminiRotate) {
+            // nothing to switch to, but the limit is remembered: warnings and settings tell about it
+            val id = GeminiKeys.id(keys.firstOrNull() ?: primary.orEmpty())
+            try {
+                return call(keys.firstOrNull() ?: primary.orEmpty()).also {
+                    used = "1/${maxOf(1, keys.size)}"
+                    if (GeminiKeys.restFor(listOf(id), resting(), model).isNotEmpty()) { setRest(id, null); setRest("$id@$model", null) }
+                }
+            } catch (e: LlmException) {
+                GeminiKeys.why(e.code, e.raw.ifBlank { e.message.orEmpty() })?.let { setRest(GeminiKeys.restId(id, model, it), GeminiKeys.until(it, System.currentTimeMillis())) }
+                throw e
+            }
+        }
         val byId = keys.associateBy { GeminiKeys.id(it) }
         val rest = GeminiKeys.restFor(byId.keys.toList(), resting(), model)
         val order = GeminiKeys.order(byId.keys.toList(), rest, System.currentTimeMillis(), lastGood)

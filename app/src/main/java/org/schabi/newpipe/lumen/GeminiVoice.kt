@@ -130,9 +130,23 @@ object GeminiVoice {
     fun style(rate: Int, wish: String, ru: Boolean, tone: String = VoiceTone.DEFAULT): String = VoiceTone.instruction(tone, rate, wish, ru)
 
     /** Body of a generateContent request that answers with audio in [voice]. */
+    /**
+     * The text with the direction kept apart from it: put right before the text as a sentence of its own, the direction
+     * was now and then read aloud even by the strong model.
+     */
+    fun script(text: String, style: String): String = if (style.isBlank()) text else
+        "# DIRECTOR'S NOTES (never spoken)\n${style.trim().trimEnd(':')}\n\n# TRANSCRIPT (speak only this)\n$text"
+
+    private val WORD = Regex("[\\p{L}]{4,}")
+    private fun stems(s: String) = WORD.findAll(s.lowercase()).map { it.value.take(5) }.toSet()
+
+    /** The direction is heard in [transcript], the beginning of the speech: two of its words that are not in [text]. */
+    fun leaked(transcript: String, style: String, text: String): Boolean =
+        ((stems(style) + stems("director notes never spoken transcript speak")) - stems(text)).intersect(stems(transcript)).size >= 2
+
     fun body(text: String, voice: String, style: String): String = JSONObject()
         .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject()
-            .put("text", if (style.isBlank()) text else "$style\n$text")))))
+            .put("text", script(text, style))))))
         .put("generationConfig", JSONObject()
             .put("responseModalities", JSONArray().put("AUDIO"))
             .put("speechConfig", JSONObject().put("voiceConfig", JSONObject()

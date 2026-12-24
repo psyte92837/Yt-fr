@@ -561,8 +561,12 @@ object RemakeJob {
                     ask(c, "", head).also { off = true }
                 }.let { a ->
                     val ms = Studio.durationMs(a.first.size, a.second)
-                    if (style.isEmpty() || off || !Remake.wishHeard(ms, GeminiVoice.text(spoken, c))) a else {
-                        RemakeLog.w(i.id, "$ms ms is too long for this text: the wishes were probably read aloud, once more without them")
+                    if (style.isEmpty() || off) return@let a
+                    val said = GeminiVoice.text(spoken, c)
+                    val long = Remake.wishHeard(ms, said)
+                    if (!long) say(t("Проверяю озвучку…", "Checking the voice…"))
+                    if (!long && !wishRead(i.id, a.first, a.second, style, said)) a else {
+                        RemakeLog.w(i.id, if (long) "$ms ms is too long for this text: the wishes were probably read aloud, once more without them" else "the wishes were read aloud, once more without them")
                         ask(c, "", head).also { off = true }
                     }
                 }.also { (d, dr) -> wav(f, d, dr) }
@@ -630,6 +634,26 @@ object RemakeJob {
         }
         o.getInt("rate") to out
     }.getOrNull()
+
+    /** Listens to the first seconds of the speech: are the wishes for the voice in it? Nobody to listen — the speech is taken as it is. */
+    private fun wishRead(id: String, pcm: ShortArray, rate: Int, style: String, text: String): Boolean {
+        val head = Studio.resample(pcm.copyOf(minOf(pcm.size, rate * 12)), rate, 16_000)
+        val b = java.nio.ByteBuffer.allocate(head.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.asShortBuffer().put(head)
+        val sound = android.util.Base64.encodeToString(Studio.wavHeader(head.size * 2, 16_000) + b.array(), android.util.Base64.NO_WRAP)
+        for (m in listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")) try {
+            val heard = Llm.complete(Provider.GEMINI, m, "You transcribe speech exactly. Answer with the plain text only.",
+                "Write down every word you hear from the very beginning, each in the language it is spoken in (it may change on the way). Do not translate.",
+                maxTokens = 2048, task = Remake.VOICE_CHECK, image = sound, imageMime = "audio/wav").text
+            val bad = GeminiVoice.leaked(heard, style, text)
+            RemakeLog.i(id, "voice checked by ear · $m · " + (if (bad) "wishes heard" else "clean") + " · " + heard.replace(Regex("\\s+"), " ").take(160))
+            return bad
+        } catch (e: Exception) {
+            if (e is java.util.concurrent.CancellationException) throw e
+            RemakeLog.w(id, "voice not checked by $m: ${e.message?.take(120)}")
+        }
+        return false
+    }
 
     private fun wav(f: File, pcm: ShortArray, rate: Int) {
         val b = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)

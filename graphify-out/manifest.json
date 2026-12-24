@@ -1,2017 +1,2047 @@
 {
   "app/src/main/java/org/schabi/newpipe/lumen/AgentCore.kt": {
-    "mtime": 1798085402.6190007,
-    "seen": 1798085413.7898188,
+    "mtime": 1798090163.8128672,
+    "seen": 1798090171.908666,
     "ast_hash": "4e5bb38134dbc5d8a0d01c24acbb39c5",
     "semantic_hash": "4e5bb38134dbc5d8a0d01c24acbb39c5"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AgentFunctions.kt": {
-    "mtime": 1798085402.6190212,
-    "seen": 1798085413.7898262,
+    "mtime": 1798090163.8128824,
+    "seen": 1798090171.9086714,
     "ast_hash": "b48843d53f59b2d3fbe051512d7a6c2e",
     "semantic_hash": "b48843d53f59b2d3fbe051512d7a6c2e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AiJournal.kt": {
-    "mtime": 1798085402.6190429,
-    "seen": 1798085413.7898288,
+    "mtime": 1798090163.8128989,
+    "seen": 1798090171.9086735,
     "ast_hash": "f2b15f847894edeea065fad7467d4eb7",
     "semantic_hash": "f2b15f847894edeea065fad7467d4eb7"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AiSettings.kt": {
-    "mtime": 1798085402.6190643,
-    "seen": 1798085413.7898307,
-    "ast_hash": "e1bbebd336fac6d1c0c828f25a1ff84a",
-    "semantic_hash": "e1bbebd336fac6d1c0c828f25a1ff84a"
+    "mtime": 1798090163.8129144,
+    "seen": 1798090171.908675,
+    "ast_hash": "3e079d9162f8648c46d26742e5380321",
+    "semantic_hash": "3e079d9162f8648c46d26742e5380321"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AiStats.kt": {
-    "mtime": 1798085402.6190915,
-    "seen": 1798085413.7898319,
+    "mtime": 1798090163.8129363,
+    "seen": 1798090171.9086761,
     "ast_hash": "29df6f4f3310e4137950036db1d47df4",
     "semantic_hash": "29df6f4f3310e4137950036db1d47df4"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Algo.kt": {
-    "mtime": 1798085402.6191084,
-    "seen": 1798085413.7898333,
+    "mtime": 1798090163.8129468,
+    "seen": 1798090171.9086769,
     "ast_hash": "46f33232c573fba725bb03efaf73829a",
     "semantic_hash": "46f33232c573fba725bb03efaf73829a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AlgoCore.kt": {
-    "mtime": 1798085402.6191359,
-    "seen": 1798085413.7898345,
+    "mtime": 1798090163.81297,
+    "seen": 1798090171.908678,
     "ast_hash": "e2d476473ff2e0b0ff24fd801b839b6d",
     "semantic_hash": "e2d476473ff2e0b0ff24fd801b839b6d"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AlgoJudge.kt": {
-    "mtime": 1798085402.61916,
-    "seen": 1798085413.7898357,
+    "mtime": 1798090163.8129895,
+    "seen": 1798090171.9086792,
     "ast_hash": "20d3f1bc9e36c80c5e149d1e876189c7",
     "semantic_hash": "20d3f1bc9e36c80c5e149d1e876189c7"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AlgoParse.kt": {
-    "mtime": 1798085402.619178,
-    "seen": 1798085413.7898371,
+    "mtime": 1798090163.813003,
+    "seen": 1798090171.90868,
     "ast_hash": "f618889f34fa03a5fc0d8ea63b8fc8ce",
     "semantic_hash": "f618889f34fa03a5fc0d8ea63b8fc8ce"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AlgoPredict.kt": {
-    "mtime": 1798085402.6191983,
-    "seen": 1798085413.789838,
+    "mtime": 1798090163.8130162,
+    "seen": 1798090171.9086812,
     "ast_hash": "ac97beeded47b09a08323c0485b0429b",
     "semantic_hash": "ac97beeded47b09a08323c0485b0429b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AlgoPrompts.kt": {
-    "mtime": 1798085402.619228,
-    "seen": 1798085413.7898393,
+    "mtime": 1798090163.8130345,
+    "seen": 1798090171.9086823,
     "ast_hash": "297d13fcef64cd1f296ac1f1336b91ed",
     "semantic_hash": "297d13fcef64cd1f296ac1f1336b91ed"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AlgoTab.kt": {
-    "mtime": 1798085402.6192496,
-    "seen": 1798085413.7898412,
+    "mtime": 1798090163.8130496,
+    "seen": 1798090171.9086833,
     "ast_hash": "e298de7534c5fea5de151089dec9ee1a",
     "semantic_hash": "e298de7534c5fea5de151089dec9ee1a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Analysis.kt": {
-    "mtime": 1798085402.6192806,
-    "seen": 1798085413.7898424,
+    "mtime": 1798090163.813108,
+    "seen": 1798090171.9086843,
     "ast_hash": "a47a25f5ea0ff468a25ee1d4eef6451a",
     "semantic_hash": "a47a25f5ea0ff468a25ee1d4eef6451a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Artifacts.kt": {
-    "mtime": 1798085402.6193027,
-    "seen": 1798085413.7898438,
+    "mtime": 1798090163.813124,
+    "seen": 1798090171.908685,
     "ast_hash": "d3770292752985fb5c8ffa9f102aa3ad",
     "semantic_hash": "d3770292752985fb5c8ffa9f102aa3ad"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AskAi.kt": {
-    "mtime": 1798085402.6193306,
-    "seen": 1798085413.789845,
+    "mtime": 1798090163.8131502,
+    "seen": 1798090171.9086862,
     "ast_hash": "954ca62834d9fc291e96d08c35c52bb9",
     "semantic_hash": "954ca62834d9fc291e96d08c35c52bb9"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AudienceTab.kt": {
-    "mtime": 1798085402.6193488,
-    "seen": 1798085413.7898462,
+    "mtime": 1798090163.8131645,
+    "seen": 1798090171.908687,
     "ast_hash": "db924d0d5584a2166e94312f2d56cb81",
     "semantic_hash": "db924d0d5584a2166e94312f2d56cb81"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AudioAmb.kt": {
-    "mtime": 1798085402.6193697,
-    "seen": 1798085413.7898479,
+    "mtime": 1798090163.8131819,
+    "seen": 1798090171.908688,
     "ast_hash": "64ebb7f071614db61401821d9bc05ff2",
     "semantic_hash": "64ebb7f071614db61401821d9bc05ff2"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AudioDsp.kt": {
-    "mtime": 1798085402.6194053,
-    "seen": 1798085413.789849,
+    "mtime": 1798090163.8132105,
+    "seen": 1798090171.9086895,
     "ast_hash": "ea8ee1678ba3cc31b12bad297aabfc72",
     "semantic_hash": "ea8ee1678ba3cc31b12bad297aabfc72"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AudioEdit.kt": {
-    "mtime": 1798085402.6194303,
-    "seen": 1798085413.7898505,
+    "mtime": 1798090163.8132286,
+    "seen": 1798090171.9086902,
     "ast_hash": "98334a9e5248ccadc28d13899e5cdebb",
     "semantic_hash": "98334a9e5248ccadc28d13899e5cdebb"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AudioEditorActivity.kt": {
-    "mtime": 1798085402.6194558,
-    "seen": 1798085413.7898517,
+    "mtime": 1798090163.8132484,
+    "seen": 1798090171.9086914,
     "ast_hash": "e1ea110c5aa1f7b13fa6809cf10f8a36",
     "semantic_hash": "e1ea110c5aa1f7b13fa6809cf10f8a36"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AudioEngine.kt": {
-    "mtime": 1798085402.619508,
-    "seen": 1798085413.7898526,
+    "mtime": 1798090163.8132918,
+    "seen": 1798090171.9086921,
     "ast_hash": "3321f1898fafe7abe35cc5736a7d176b",
     "semantic_hash": "3321f1898fafe7abe35cc5736a7d176b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AudioMp3.kt": {
-    "mtime": 1798085402.6195333,
-    "seen": 1798085413.7898543,
+    "mtime": 1798090163.813311,
+    "seen": 1798090171.9086933,
     "ast_hash": "9e9c88471963f87a7a65624f569e4f55",
     "semantic_hash": "9e9c88471963f87a7a65624f569e4f55"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Audit.kt": {
-    "mtime": 1798085402.6195703,
-    "seen": 1798085413.789856,
+    "mtime": 1798090163.8133237,
+    "seen": 1798090171.9086943,
     "ast_hash": "fc591ae47bd19fb813b884c168f360a8",
     "semantic_hash": "fc591ae47bd19fb813b884c168f360a8"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AuditActivity.kt": {
-    "mtime": 1798085402.6195967,
-    "seen": 1798085413.7898574,
+    "mtime": 1798090163.8133426,
+    "seen": 1798090171.9086955,
     "ast_hash": "b10c8aad6a6f9d788a7af10ef9410a79",
     "semantic_hash": "b10c8aad6a6f9d788a7af10ef9410a79"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/AzureSpeech.kt": {
-    "mtime": 1798085402.6196206,
-    "seen": 1798085413.7898588,
+    "mtime": 1798090163.8133585,
+    "seen": 1798090171.9086967,
     "ast_hash": "bb43f5a164b6e19dcfa79c4c09c480ca",
     "semantic_hash": "bb43f5a164b6e19dcfa79c4c09c480ca"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Backup.kt": {
-    "mtime": 1798085402.6196377,
-    "seen": 1798085413.7898602,
+    "mtime": 1798090163.8133707,
+    "seen": 1798090171.9086976,
     "ast_hash": "ad0ec8c6238733b393ea010880a1ef85",
     "semantic_hash": "ad0ec8c6238733b393ea010880a1ef85"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Bite.kt": {
-    "mtime": 1798085402.6196547,
-    "seen": 1798085413.7898617,
+    "mtime": 1798090163.8133829,
+    "seen": 1798090171.9086983,
     "ast_hash": "73d0602851d0b8b2b97cd02a81e26dd2",
     "semantic_hash": "73d0602851d0b8b2b97cd02a81e26dd2"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BiteActivity.kt": {
-    "mtime": 1798085402.6196725,
-    "seen": 1798085413.789863,
+    "mtime": 1798090163.8133962,
+    "seen": 1798090171.9087,
     "ast_hash": "8cb2148b6324819bc866ab934a36be3b",
     "semantic_hash": "8cb2148b6324819bc866ab934a36be3b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BiteLoad.kt": {
-    "mtime": 1798085402.6196942,
-    "seen": 1798085413.7898645,
+    "mtime": 1798090163.8134148,
+    "seen": 1798090171.908701,
     "ast_hash": "43eecca32136109b35383a49ee19ef51",
     "semantic_hash": "43eecca32136109b35383a49ee19ef51"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BiteShare.kt": {
-    "mtime": 1798085402.619715,
-    "seen": 1798085413.789866,
+    "mtime": 1798090163.8134298,
+    "seen": 1798090171.908702,
     "ast_hash": "e5bf4755de289d9051e2f8694fcc475d",
     "semantic_hash": "e5bf4755de289d9051e2f8694fcc475d"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Board.kt": {
-    "mtime": 1798085402.6197343,
-    "seen": 1798085413.7898679,
+    "mtime": 1798090163.813448,
+    "seen": 1798090171.908703,
     "ast_hash": "ef841a0daae54dab04b50aebc43a93d3",
     "semantic_hash": "ef841a0daae54dab04b50aebc43a93d3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BoardActivity.kt": {
-    "mtime": 1798085402.6197572,
-    "seen": 1798085413.7898695,
+    "mtime": 1798090163.813468,
+    "seen": 1798090171.908704,
     "ast_hash": "47fc4fce01c4f1923aaa431e34139bfc",
     "semantic_hash": "47fc4fce01c4f1923aaa431e34139bfc"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotActivity.kt": {
-    "mtime": 1798085402.619797,
-    "seen": 1798085413.7898707,
+    "mtime": 1798090163.8134968,
+    "seen": 1798090171.908705,
     "ast_hash": "3cf8bd4999da913c03f8c00104726895",
     "semantic_hash": "3cf8bd4999da913c03f8c00104726895"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotCore.kt": {
-    "mtime": 1798085402.6198285,
-    "seen": 1798085413.7898724,
+    "mtime": 1798090163.8135293,
+    "seen": 1798090171.9087057,
     "ast_hash": "b2eefb0daf147e4a78acbb1daccc5df7",
     "semantic_hash": "b2eefb0daf147e4a78acbb1daccc5df7"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotJs.kt": {
-    "mtime": 1798085402.6198528,
-    "seen": 1798085413.7898734,
+    "mtime": 1798090163.8135507,
+    "seen": 1798090171.9087071,
     "ast_hash": "3774769a27535f494b429e9d5afb35d3",
     "semantic_hash": "3774769a27535f494b429e9d5afb35d3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotMiniApp.kt": {
-    "mtime": 1798085402.619873,
-    "seen": 1798085413.789875,
+    "mtime": 1798090163.8135662,
+    "seen": 1798090171.9087079,
     "ast_hash": "019e8d1ff66f900f387827c0d89891d4",
     "semantic_hash": "019e8d1ff66f900f387827c0d89891d4"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotPosts.kt": {
-    "mtime": 1798085402.619892,
-    "seen": 1798085413.7898762,
+    "mtime": 1798090163.813582,
+    "seen": 1798090171.9087088,
     "ast_hash": "b15a8032ce5709f7dd18a9a3e84500ac",
     "semantic_hash": "b15a8032ce5709f7dd18a9a3e84500ac"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotPostsCore.kt": {
-    "mtime": 1798085402.6199102,
-    "seen": 1798085413.7898781,
+    "mtime": 1798090163.813596,
+    "seen": 1798090171.90871,
     "ast_hash": "6bd664123caa047b4ec7cc058c1e684c",
     "semantic_hash": "6bd664123caa047b4ec7cc058c1e684c"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotPostsTab.kt": {
-    "mtime": 1798085402.6199322,
-    "seen": 1798085413.7898793,
+    "mtime": 1798090163.8136132,
+    "seen": 1798090171.908711,
     "ast_hash": "697f7f41f7e30cbb84cfd7de51416d16",
     "semantic_hash": "697f7f41f7e30cbb84cfd7de51416d16"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotService.kt": {
-    "mtime": 1798085402.6199558,
-    "seen": 1798085413.7898808,
+    "mtime": 1798090163.8136313,
+    "seen": 1798090171.908712,
     "ast_hash": "12d972febd5332f684deb85dc009ddbe",
     "semantic_hash": "12d972febd5332f684deb85dc009ddbe"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotStore.kt": {
-    "mtime": 1798085402.6199799,
-    "seen": 1798085413.7898822,
+    "mtime": 1798090163.8136513,
+    "seen": 1798090171.908713,
     "ast_hash": "d79cfa0ca9abeac76edeb37a9490c22d",
     "semantic_hash": "d79cfa0ca9abeac76edeb37a9490c22d"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotTelegram.kt": {
-    "mtime": 1798085402.6199977,
-    "seen": 1798085413.7898839,
+    "mtime": 1798090163.8136654,
+    "seen": 1798090171.9087145,
     "ast_hash": "55dec3b8507b2821349615208e80f53c",
     "semantic_hash": "55dec3b8507b2821349615208e80f53c"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/BotsActivity.kt": {
-    "mtime": 1798085402.6200168,
-    "seen": 1798085413.7898853,
+    "mtime": 1798090163.813679,
+    "seen": 1798090171.9087155,
     "ast_hash": "989c9d4e30a5b825dc5cf7d0cb0e6ca0",
     "semantic_hash": "989c9d4e30a5b825dc5cf7d0cb0e6ca0"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Browser.kt": {
-    "mtime": 1798085402.6200376,
-    "seen": 1798085413.7898896,
+    "mtime": 1798090163.8136942,
+    "seen": 1798090171.9087179,
     "ast_hash": "dedda609b287bd08b718bb4869793ca1",
     "semantic_hash": "dedda609b287bd08b718bb4869793ca1"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/CanvasHost.kt": {
-    "mtime": 1798085402.6200595,
-    "seen": 1798085413.7898908,
+    "mtime": 1798090163.8137124,
+    "seen": 1798090171.9087188,
     "ast_hash": "854c58c856643acc3dabfb72bd8b35de",
     "semantic_hash": "854c58c856643acc3dabfb72bd8b35de"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/CaptionPaint.kt": {
-    "mtime": 1798085402.620077,
-    "seen": 1798085413.7898922,
+    "mtime": 1798090163.8137255,
+    "seen": 1798090171.9087198,
     "ast_hash": "408cbb8ade99664a0fa4f758699f6bb9",
     "semantic_hash": "408cbb8ade99664a0fa4f758699f6bb9"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/ChannelActivity.kt": {
-    "mtime": 1798085402.6200972,
-    "seen": 1798085413.7898936,
+    "mtime": 1798090163.8137414,
+    "seen": 1798090171.9087212,
     "ast_hash": "c9c84206dc914402facd743212c50839",
     "semantic_hash": "c9c84206dc914402facd743212c50839"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Channels.kt": {
-    "mtime": 1798085402.6201158,
-    "seen": 1798085413.789895,
+    "mtime": 1798090163.8137555,
+    "seen": 1798090171.908722,
     "ast_hash": "2a29903c9d4ee7254929cf211c5838dd",
     "semantic_hash": "2a29903c9d4ee7254929cf211c5838dd"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Charts.kt": {
-    "mtime": 1798085402.620139,
-    "seen": 1798085413.7898965,
+    "mtime": 1798090163.8137736,
+    "seen": 1798090171.9087229,
     "ast_hash": "a8e02040817a942b26bf7e678eb21b16",
     "semantic_hash": "a8e02040817a942b26bf7e678eb21b16"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/CommentDigest.kt": {
-    "mtime": 1798085402.6201544,
-    "seen": 1798085413.7898977,
+    "mtime": 1798090163.8137846,
+    "seen": 1798090171.908724,
     "ast_hash": "fc63074d17bc59e491b612155effffd2",
     "semantic_hash": "fc63074d17bc59e491b612155effffd2"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Core.kt": {
-    "mtime": 1798085402.6201727,
-    "seen": 1798085413.7898993,
+    "mtime": 1798090163.8137975,
+    "seen": 1798090171.9087253,
     "ast_hash": "f2b4fea037c613cf0c2b41a5e112fbb6",
     "semantic_hash": "f2b4fea037c613cf0c2b41a5e112fbb6"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/CrashLog.kt": {
-    "mtime": 1798085402.6201935,
-    "seen": 1798085413.7899003,
+    "mtime": 1798090163.8138134,
+    "seen": 1798090171.908726,
     "ast_hash": "ecc32e616307c805b94c7830ece1c6f1",
     "semantic_hash": "ecc32e616307c805b94c7830ece1c6f1"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/CustomReport.kt": {
-    "mtime": 1798085402.6202147,
-    "seen": 1798085413.7899015,
+    "mtime": 1798090163.8138301,
+    "seen": 1798090171.9087274,
     "ast_hash": "ef5cf0aaba526b200c7ca6d04aadd313",
     "semantic_hash": "ef5cf0aaba526b200c7ca6d04aadd313"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Diagram.kt": {
-    "mtime": 1798085402.620239,
-    "seen": 1798085413.789903,
+    "mtime": 1798090163.8138473,
+    "seen": 1798090171.9087284,
     "ast_hash": "8ef93b6bbbe8892aaf246ecbd1437b1d",
     "semantic_hash": "8ef93b6bbbe8892aaf246ecbd1437b1d"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/DiagramActivity.kt": {
-    "mtime": 1798085402.620262,
-    "seen": 1798085413.7899044,
+    "mtime": 1798090163.8138657,
+    "seen": 1798090171.908729,
     "ast_hash": "a23f36c0c84677937d546f039554d4ad",
     "semantic_hash": "a23f36c0c84677937d546f039554d4ad"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/DiagramDraw.kt": {
-    "mtime": 1798085402.6202855,
-    "seen": 1798085413.789906,
+    "mtime": 1798090163.8138847,
+    "seen": 1798090171.90873,
     "ast_hash": "480af976095f935e1785e9aea6db0524",
     "semantic_hash": "480af976095f935e1785e9aea6db0524"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Dossier.kt": {
-    "mtime": 1798085402.6203063,
-    "seen": 1798085413.7899072,
+    "mtime": 1798090163.8139012,
+    "seen": 1798090171.9087312,
     "ast_hash": "08ebfad69522a922b486c55e0d541942",
     "semantic_hash": "08ebfad69522a922b486c55e0d541942"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/DossierReport.kt": {
-    "mtime": 1798085402.6203284,
-    "seen": 1798085413.7899086,
+    "mtime": 1798090163.8139164,
+    "seen": 1798090171.9087322,
     "ast_hash": "65972fd232f98c0a31a215db0344db0e",
     "semantic_hash": "65972fd232f98c0a31a215db0344db0e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EdgeGec.kt": {
-    "mtime": 1798085402.62035,
-    "seen": 1798085413.78991,
+    "mtime": 1798090163.8139317,
+    "seen": 1798090171.908733,
     "ast_hash": "3919997039fe97732a744a4afa7740c1",
     "semantic_hash": "3919997039fe97732a744a4afa7740c1"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditAnimV11.kt": {
-    "mtime": 1798085402.62037,
-    "seen": 1798085413.789911,
+    "mtime": 1798090163.8139455,
+    "seen": 1798090171.9087336,
     "ast_hash": "aad9755569470429f73450593cf18fc6",
     "semantic_hash": "aad9755569470429f73450593cf18fc6"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditAudio.kt": {
-    "mtime": 1798085402.6203914,
-    "seen": 1798085413.7899125,
+    "mtime": 1798090163.8139625,
+    "seen": 1798090171.9087348,
     "ast_hash": "1cc93619122813eb9e2467670c490e40",
     "semantic_hash": "1cc93619122813eb9e2467670c490e40"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditFx.kt": {
-    "mtime": 1798085402.62042,
-    "seen": 1798085413.7899137,
+    "mtime": 1798090163.8139815,
+    "seen": 1798090171.9087355,
     "ast_hash": "97d4951af95cd05d08e9f24270f41155",
     "semantic_hash": "97d4951af95cd05d08e9f24270f41155"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditInsert.kt": {
-    "mtime": 1798085402.6204405,
-    "seen": 1798085413.7899148,
+    "mtime": 1798090163.8139987,
+    "seen": 1798090171.9087365,
     "ast_hash": "f8f3053679d080c459119e152032edf9",
     "semantic_hash": "f8f3053679d080c459119e152032edf9"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditLook.kt": {
-    "mtime": 1798085402.6204834,
-    "seen": 1798085413.7899165,
+    "mtime": 1798090163.814035,
+    "seen": 1798090171.908738,
     "ast_hash": "16491546af5b416d2ae4e8a85f0ed5c6",
     "semantic_hash": "16491546af5b416d2ae4e8a85f0ed5c6"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditLottie.kt": {
-    "mtime": 1798085402.620509,
-    "seen": 1798085413.7899175,
+    "mtime": 1798090163.8140786,
+    "seen": 1798090171.9087389,
     "ast_hash": "344ce04d5d8df18b04e22169ac568195",
     "semantic_hash": "344ce04d5d8df18b04e22169ac568195"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditMotion.kt": {
-    "mtime": 1798085402.620526,
-    "seen": 1798085413.7899187,
+    "mtime": 1798090163.8140943,
+    "seen": 1798090171.9087398,
     "ast_hash": "58758b787f48eae769dfbe9eeaf8d7af",
     "semantic_hash": "58758b787f48eae769dfbe9eeaf8d7af"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditSound.kt": {
-    "mtime": 1798085402.620562,
-    "seen": 1798085413.78992,
+    "mtime": 1798090163.814114,
+    "seen": 1798090171.9087408,
     "ast_hash": "95f928b4d6bc27d164a57eb7a61918b2",
     "semantic_hash": "95f928b4d6bc27d164a57eb7a61918b2"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditSoundPreview.kt": {
-    "mtime": 1798085402.6205945,
-    "seen": 1798085413.789921,
+    "mtime": 1798090163.8141391,
+    "seen": 1798090171.908742,
     "ast_hash": "26a0aba6bb8f4ddaa662968e81cd9d2b",
     "semantic_hash": "26a0aba6bb8f4ddaa662968e81cd9d2b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditSuggest.kt": {
-    "mtime": 1798085402.6206136,
-    "seen": 1798085413.7899225,
+    "mtime": 1798090163.8141532,
+    "seen": 1798090171.9087431,
     "ast_hash": "f19af0c112d7596925c9e8a5c4d54ff5",
     "semantic_hash": "f19af0c112d7596925c9e8a5c4d54ff5"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditTheme.kt": {
-    "mtime": 1798085402.620636,
-    "seen": 1798085413.789924,
+    "mtime": 1798090163.81417,
+    "seen": 1798090171.908744,
     "ast_hash": "0b84f13bc31ac5fb7c24a2f55c8dd89a",
     "semantic_hash": "0b84f13bc31ac5fb7c24a2f55c8dd89a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditTrack.kt": {
-    "mtime": 1798085402.6206613,
-    "seen": 1798085413.789925,
+    "mtime": 1798090163.8141863,
+    "seen": 1798090171.908745,
     "ast_hash": "d9e25655c8da8b392545be77b9a889d3",
     "semantic_hash": "d9e25655c8da8b392545be77b9a889d3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditTracker.kt": {
-    "mtime": 1798085402.6206865,
-    "seen": 1798085413.7899268,
+    "mtime": 1798090163.814205,
+    "seen": 1798090171.908746,
     "ast_hash": "c61ad14cb7f9339e9ffd9804826ea8d5",
     "semantic_hash": "c61ad14cb7f9339e9ffd9804826ea8d5"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditTrans.kt": {
-    "mtime": 1798085402.6207054,
-    "seen": 1798085413.789928,
+    "mtime": 1798090163.8142192,
+    "seen": 1798090171.908747,
     "ast_hash": "51c0621ea81cde612b311fbc027cbf4b",
     "semantic_hash": "51c0621ea81cde612b311fbc027cbf4b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/EditVoiceBase.kt": {
-    "mtime": 1798085402.6207275,
-    "seen": 1798085413.7899292,
+    "mtime": 1798090163.8142357,
+    "seen": 1798090171.9087477,
     "ast_hash": "d74194e395728a673417d77ad218dd4c",
     "semantic_hash": "d74194e395728a673417d77ad218dd4c"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Export.kt": {
-    "mtime": 1798085402.6207435,
-    "seen": 1798085413.7899308,
+    "mtime": 1798090163.8142488,
+    "seen": 1798090171.9087489,
     "ast_hash": "32d93dadbfdce1c4f25d73c65d211460",
     "semantic_hash": "32d93dadbfdce1c4f25d73c65d211460"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Flavor.kt": {
-    "mtime": 1798085402.6207654,
-    "seen": 1798085413.7899318,
+    "mtime": 1798090163.8142653,
+    "seen": 1798090171.90875,
     "ast_hash": "48b127edb8d97139ea35a69c1f644ca8",
     "semantic_hash": "48b127edb8d97139ea35a69c1f644ca8"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/FreeAi.kt": {
-    "mtime": 1798085402.6207824,
-    "seen": 1798085413.789933,
+    "mtime": 1798090163.8142781,
+    "seen": 1798090171.908751,
     "ast_hash": "0e52e097398f5d3d4ccf35b5905fdf62",
     "semantic_hash": "0e52e097398f5d3d4ccf35b5905fdf62"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/FreeAiActivity.kt": {
-    "mtime": 1798085402.6208038,
-    "seen": 1798085413.7899342,
+    "mtime": 1798090163.8142939,
+    "seen": 1798090171.908752,
     "ast_hash": "1959e91c12d0e845748807898649879b",
     "semantic_hash": "1959e91c12d0e845748807898649879b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/FreeAiStore.kt": {
-    "mtime": 1798085402.6208253,
-    "seen": 1798085413.7899356,
+    "mtime": 1798090163.8143086,
+    "seen": 1798090171.908753,
     "ast_hash": "e67ad99e01053148205a3c3e8c37726f",
     "semantic_hash": "e67ad99e01053148205a3c3e8c37726f"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/GeminiVoice.kt": {
-    "mtime": 1798085402.620845,
-    "seen": 1798085413.7899368,
+    "mtime": 1798090163.8143227,
+    "seen": 1798090171.908754,
     "ast_hash": "a08504baf55380544a8e1687e223aae8",
     "semantic_hash": "a08504baf55380544a8e1687e223aae8"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Graph.kt": {
-    "mtime": 1798085402.6208677,
-    "seen": 1798085413.7899384,
+    "mtime": 1798090163.8143399,
+    "seen": 1798090171.9087555,
     "ast_hash": "9a039546d58dd4565f65712d327757c9",
     "semantic_hash": "9a039546d58dd4565f65712d327757c9"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/GraphAlgo.kt": {
-    "mtime": 1798085402.620893,
-    "seen": 1798085413.7899396,
+    "mtime": 1798090163.8143585,
+    "seen": 1798090171.9087565,
     "ast_hash": "98dfeb6107d7c8eb9ccd440ecb7d0e5a",
     "semantic_hash": "98dfeb6107d7c8eb9ccd440ecb7d0e5a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/GraphReport.kt": {
-    "mtime": 1798085402.620919,
-    "seen": 1798085413.7899408,
+    "mtime": 1798090163.8143747,
+    "seen": 1798090171.9087574,
     "ast_hash": "c118fc20bb292b5a2befdc5fbf1308ca",
     "semantic_hash": "c118fc20bb292b5a2befdc5fbf1308ca"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Harvest.kt": {
-    "mtime": 1798085402.620944,
-    "seen": 1798085413.789942,
+    "mtime": 1798090163.8143935,
+    "seen": 1798090171.9087586,
     "ast_hash": "b71ab88c266611341ab62cd44a0687b8",
     "semantic_hash": "b71ab88c266611341ab62cd44a0687b8"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/HarvestActivity.kt": {
-    "mtime": 1798085402.6209686,
-    "seen": 1798085413.7899435,
+    "mtime": 1798090163.8144128,
+    "seen": 1798090171.9087594,
     "ast_hash": "54f42f5d115ce7f0252115e687edfc88",
     "semantic_hash": "54f42f5d115ce7f0252115e687edfc88"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Help.kt": {
-    "mtime": 1798085402.6209936,
-    "seen": 1798085413.7899446,
-    "ast_hash": "3f4c4f61200cac9896c5cd73849dfa80",
-    "semantic_hash": "3f4c4f61200cac9896c5cd73849dfa80"
+    "mtime": 1798090163.8144336,
+    "seen": 1798090171.9087605,
+    "ast_hash": "0fec23f9d0c4de4bb4f6aa1b69dd6b03",
+    "semantic_hash": "0fec23f9d0c4de4bb4f6aa1b69dd6b03"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/HomeActivities.kt": {
-    "mtime": 1798085402.6210687,
-    "seen": 1798085413.7899466,
+    "mtime": 1798090163.8144844,
+    "seen": 1798090171.9087622,
     "ast_hash": "1dd1b187b56a731887284dcdafe97657",
     "semantic_hash": "1dd1b187b56a731887284dcdafe97657"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/I18n.kt": {
-    "mtime": 1798085402.621101,
-    "seen": 1798085413.789948,
+    "mtime": 1798090163.8145113,
+    "seen": 1798090171.9087632,
     "ast_hash": "b51f84eddc4e5523de479131f77688a9",
     "semantic_hash": "b51f84eddc4e5523de479131f77688a9"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Ideas.kt": {
-    "mtime": 1798085402.6211233,
-    "seen": 1798085413.7899492,
+    "mtime": 1798090163.8145282,
+    "seen": 1798090171.908764,
     "ast_hash": "e7e69dc45ab78d2f4386fd34f5815641",
     "semantic_hash": "e7e69dc45ab78d2f4386fd34f5815641"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/IdeasActivity.kt": {
-    "mtime": 1798085402.621149,
-    "seen": 1798085413.7899501,
+    "mtime": 1798090163.8145475,
+    "seen": 1798090171.9087648,
     "ast_hash": "5b5a162c2a19d6b483b287130d06875b",
     "semantic_hash": "5b5a162c2a19d6b483b287130d06875b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/InfoStyles.kt": {
-    "mtime": 1798085402.6211748,
-    "seen": 1798085413.7899516,
+    "mtime": 1798090163.8145678,
+    "seen": 1798090171.908766,
     "ast_hash": "d3d47b846dcb484bcab5af497e9acfb1",
     "semantic_hash": "d3d47b846dcb484bcab5af497e9acfb1"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/InfoUi.kt": {
-    "mtime": 1798085402.6212027,
-    "seen": 1798085413.7899525,
+    "mtime": 1798090163.814589,
+    "seen": 1798090171.9087667,
     "ast_hash": "907bb3083364a4ebc650af495e640d6b",
     "semantic_hash": "907bb3083364a4ebc650af495e640d6b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/KeyText.kt": {
-    "mtime": 1798085402.6212294,
-    "seen": 1798085413.7899537,
+    "mtime": 1798090163.8146102,
+    "seen": 1798090171.9087677,
     "ast_hash": "3163f67593224ab4939c0fff55127cf3",
     "semantic_hash": "3163f67593224ab4939c0fff55127cf3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/KeyVault.kt": {
-    "mtime": 1798085402.6212475,
-    "seen": 1798085413.789955,
+    "mtime": 1798090163.8146229,
+    "seen": 1798090171.9087687,
     "ast_hash": "1e5886335d4a01706800815c7e75d77f",
     "semantic_hash": "1e5886335d4a01706800815c7e75d77f"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/KnowledgeMap.kt": {
-    "mtime": 1798085402.621265,
-    "seen": 1798085413.7899563,
+    "mtime": 1798090163.8146374,
+    "seen": 1798090171.9087698,
     "ast_hash": "be67cd698916a5c05757d3d82cfeb95b",
     "semantic_hash": "be67cd698916a5c05757d3d82cfeb95b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/KnowledgeMapActivity.kt": {
-    "mtime": 1798085402.621292,
-    "seen": 1798085413.7899573,
+    "mtime": 1798090163.8146608,
+    "seen": 1798090171.9087708,
     "ast_hash": "62a5384cadc7253d25da2e4aab21834d",
     "semantic_hash": "62a5384cadc7253d25da2e4aab21834d"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/KnowledgeMapView.kt": {
-    "mtime": 1798085402.621317,
-    "seen": 1798085413.7899587,
+    "mtime": 1798090163.8146799,
+    "seen": 1798090171.9087715,
     "ast_hash": "da04e30d55ff89a0e569ac9c8d3eff0f",
     "semantic_hash": "da04e30d55ff89a0e569ac9c8d3eff0f"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/LangGame.kt": {
-    "mtime": 1798085402.6213381,
-    "seen": 1798085413.7899597,
+    "mtime": 1798090163.814695,
+    "seen": 1798090171.9087727,
     "ast_hash": "245ba43a17d1c544f46eb07665dacfd3",
     "semantic_hash": "245ba43a17d1c544f46eb07665dacfd3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/LangGameActivity.kt": {
-    "mtime": 1798085402.621368,
-    "seen": 1798085413.7899609,
+    "mtime": 1798090163.814716,
+    "seen": 1798090171.9087734,
     "ast_hash": "3eec79b50cf532abb89d32ca3056d367",
     "semantic_hash": "3eec79b50cf532abb89d32ca3056d367"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/LinkList.kt": {
-    "mtime": 1798085402.6213923,
-    "seen": 1798085413.7899623,
+    "mtime": 1798090163.8147418,
+    "seen": 1798090171.9087744,
     "ast_hash": "1225cbb22a009da1a05f6b099deaf937",
     "semantic_hash": "1225cbb22a009da1a05f6b099deaf937"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Llm.kt": {
-    "mtime": 1798085402.621412,
-    "seen": 1798085413.7899632,
-    "ast_hash": "0eeaca07624e96d9935aae5765885aca",
-    "semantic_hash": "0eeaca07624e96d9935aae5765885aca"
+    "mtime": 1798090163.8147564,
+    "seen": 1798090171.908775,
+    "ast_hash": "928fca744e062c5314903275e05c786a",
+    "semantic_hash": "928fca744e062c5314903275e05c786a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/LlmCore.kt": {
-    "mtime": 1798085402.6214445,
-    "seen": 1798085413.7899644,
-    "ast_hash": "a69c1686629312cfa8c24b91c5470be8",
-    "semantic_hash": "a69c1686629312cfa8c24b91c5470be8"
+    "mtime": 1798090163.8147829,
+    "seen": 1798090171.9087763,
+    "ast_hash": "c19d38101ff064dbdffc1e625c8a9248",
+    "semantic_hash": "c19d38101ff064dbdffc1e625c8a9248"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/LlmJson.kt": {
-    "mtime": 1798085402.6214716,
-    "seen": 1798085413.7899656,
+    "mtime": 1798090163.8148065,
+    "seen": 1798090171.9087772,
     "ast_hash": "7a24dafcfe43047c917a85b3f0a50ee3",
     "semantic_hash": "7a24dafcfe43047c917a85b3f0a50ee3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/LlmMedia.kt": {
-    "mtime": 1798085402.6214905,
-    "seen": 1798085413.7899668,
+    "mtime": 1798090163.8148205,
+    "seen": 1798090171.908778,
     "ast_hash": "1e9b2bd13ee2764a16602b49a65ea5f3",
     "semantic_hash": "1e9b2bd13ee2764a16602b49a65ea5f3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/LlmParse.kt": {
-    "mtime": 1798085402.621511,
-    "seen": 1798085413.7899678,
+    "mtime": 1798090163.8148334,
+    "seen": 1798090171.908779,
     "ast_hash": "c0d7c3f58efb40b7cf188d7ddf902f70",
     "semantic_hash": "c0d7c3f58efb40b7cf188d7ddf902f70"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Log.kt": {
-    "mtime": 1798085402.6215353,
-    "seen": 1798085413.7899692,
+    "mtime": 1798090163.814848,
+    "seen": 1798090171.9087799,
     "ast_hash": "e1925bf1793f9658c6881f58bbb236fe",
     "semantic_hash": "e1925bf1793f9658c6881f58bbb236fe"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/LumenFonts.kt": {
-    "mtime": 1798085402.6215687,
-    "seen": 1798085413.7899704,
+    "mtime": 1798090163.8148656,
+    "seen": 1798090171.9087808,
     "ast_hash": "4d5981e7a90341e61a1758c7c0023b2c",
     "semantic_hash": "4d5981e7a90341e61a1758c7c0023b2c"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Media.kt": {
-    "mtime": 1798085402.6215906,
-    "seen": 1798085413.7899714,
+    "mtime": 1798090163.8148804,
+    "seen": 1798090171.9087815,
     "ast_hash": "9f315e70e4a0ababe7b32571bd62dc23",
     "semantic_hash": "9f315e70e4a0ababe7b32571bd62dc23"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Models.kt": {
-    "mtime": 1798085402.6216123,
-    "seen": 1798085413.789973,
+    "mtime": 1798090163.8148987,
+    "seen": 1798090171.9087825,
     "ast_hash": "0bf981a5127416074386fb9cdf799cb1",
     "semantic_hash": "0bf981a5127416074386fb9cdf799cb1"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Nav.kt": {
-    "mtime": 1798085402.621638,
-    "seen": 1798085413.7899742,
+    "mtime": 1798090163.814916,
+    "seen": 1798090171.9087834,
     "ast_hash": "d9dd23157b33ffd1151e073fc52270b3",
     "semantic_hash": "d9dd23157b33ffd1151e073fc52270b3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Outbox.kt": {
-    "mtime": 1798085402.6216624,
-    "seen": 1798085413.7899754,
+    "mtime": 1798090163.8149316,
+    "seen": 1798090171.9087844,
     "ast_hash": "19c0cdb3ab53ae46c86276239faff08a",
     "semantic_hash": "19c0cdb3ab53ae46c86276239faff08a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/OverviewTabs.kt": {
-    "mtime": 1798085402.6216831,
-    "seen": 1798085413.7899766,
+    "mtime": 1798090163.814948,
+    "seen": 1798090171.908785,
     "ast_hash": "6d20fe7f58b4df79bbb8a4b40c0fb56d",
     "semantic_hash": "6d20fe7f58b4df79bbb8a4b40c0fb56d"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Pains.kt": {
-    "mtime": 1798085402.6217077,
-    "seen": 1798085413.7899778,
+    "mtime": 1798090163.8149686,
+    "seen": 1798090171.908786,
     "ast_hash": "d374458b95d301e99a724c9f191ec71e",
     "semantic_hash": "d374458b95d301e99a724c9f191ec71e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/PlayerActivity.kt": {
-    "mtime": 1798085402.6217337,
-    "seen": 1798085413.7899792,
+    "mtime": 1798090163.8149953,
+    "seen": 1798090171.908787,
     "ast_hash": "281f439fc24bf234ed8e54ce813e73e0",
     "semantic_hash": "281f439fc24bf234ed8e54ce813e73e0"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/PlayerCore.kt": {
-    "mtime": 1798085402.621777,
-    "seen": 1798085413.7899804,
+    "mtime": 1798090163.8150308,
+    "seen": 1798090171.908788,
     "ast_hash": "2a71c9b263bfbd21158266b45957e8a8",
     "semantic_hash": "2a71c9b263bfbd21158266b45957e8a8"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/PlayerData.kt": {
-    "mtime": 1798085402.6218019,
-    "seen": 1798085413.7899816,
+    "mtime": 1798090163.8150496,
+    "seen": 1798090171.908789,
     "ast_hash": "2227d139723696ae2ca95ad674805f76",
     "semantic_hash": "2227d139723696ae2ca95ad674805f76"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/PlaylistLinksActivity.kt": {
-    "mtime": 1798085402.6218336,
-    "seen": 1798085413.789983,
+    "mtime": 1798090163.8150911,
+    "seen": 1798090171.90879,
     "ast_hash": "5b071a3c8576c133540be21acad95773",
     "semantic_hash": "5b071a3c8576c133540be21acad95773"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/PlaylistText.kt": {
-    "mtime": 1798085402.6218557,
-    "seen": 1798085413.7899845,
+    "mtime": 1798090163.8151088,
+    "seen": 1798090171.9087908,
     "ast_hash": "0f6b17829c1c3024639d9e347e0aa578",
     "semantic_hash": "0f6b17829c1c3024639d9e347e0aa578"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Predict.kt": {
-    "mtime": 1798085402.6218765,
-    "seen": 1798085413.789986,
+    "mtime": 1798090163.8151248,
+    "seen": 1798090171.9087918,
     "ast_hash": "c8482f3f949c42e92a88c970fa09319b",
     "semantic_hash": "c8482f3f949c42e92a88c970fa09319b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/PredictTab.kt": {
-    "mtime": 1798085402.6219125,
-    "seen": 1798085413.7899868,
+    "mtime": 1798090163.8151531,
+    "seen": 1798090171.9087925,
     "ast_hash": "5a473bae12658825a831eba776ffdfe0",
     "semantic_hash": "5a473bae12658825a831eba776ffdfe0"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/ProjectActivity.kt": {
-    "mtime": 1798085402.621952,
-    "seen": 1798085413.789988,
+    "mtime": 1798090163.815191,
+    "seen": 1798090171.9087934,
     "ast_hash": "297b9927c1193f5b7b5428964fbd75df",
     "semantic_hash": "297b9927c1193f5b7b5428964fbd75df"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Quick.kt": {
-    "mtime": 1798085402.6219993,
-    "seen": 1798085413.7899895,
+    "mtime": 1798090163.8152258,
+    "seen": 1798090171.9087944,
     "ast_hash": "40b8e443ffbbc64091ec867c6679cf06",
     "semantic_hash": "40b8e443ffbbc64091ec867c6679cf06"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Recs.kt": {
-    "mtime": 1798085402.622029,
-    "seen": 1798085413.7899907,
+    "mtime": 1798090163.815248,
+    "seen": 1798090171.9087954,
     "ast_hash": "3d5c1d8859459714660350748d2fac5b",
     "semantic_hash": "3d5c1d8859459714660350748d2fac5b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/RecsTab.kt": {
-    "mtime": 1798085402.62206,
-    "seen": 1798085413.7899919,
+    "mtime": 1798090163.8152707,
+    "seen": 1798090171.908796,
     "ast_hash": "3df206356e69459d1d4e5b804f35ea10",
     "semantic_hash": "3df206356e69459d1d4e5b804f35ea10"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Relay.kt": {
-    "mtime": 1798085402.6220837,
-    "seen": 1798085413.7899933,
+    "mtime": 1798090163.815291,
+    "seen": 1798090171.908797,
     "ast_hash": "cff5271301d8c5336c92e737afa7213b",
     "semantic_hash": "cff5271301d8c5336c92e737afa7213b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/RelayActivity.kt": {
-    "mtime": 1798085402.622106,
-    "seen": 1798085413.7899945,
+    "mtime": 1798090163.8153074,
+    "seen": 1798090171.9087977,
     "ast_hash": "6e8f5fc6bdc694e9faed632f8159276a",
     "semantic_hash": "6e8f5fc6bdc694e9faed632f8159276a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Remake.kt": {
-    "mtime": 1798085402.6221294,
-    "seen": 1798085413.7899961,
-    "ast_hash": "e0ae197c52afadfd68bcb31973453591",
-    "semantic_hash": "e0ae197c52afadfd68bcb31973453591"
+    "mtime": 1798090163.8153348,
+    "seen": 1798090171.9087987,
+    "ast_hash": "9184526884b6ad540c317a860dfb0cd8",
+    "semantic_hash": "9184526884b6ad540c317a860dfb0cd8"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/RemakeActivity.kt": {
-    "mtime": 1798085402.6221707,
-    "seen": 1798085413.7899976,
-    "ast_hash": "f288192784ce5456e2bc5e2efee4e0e7",
-    "semantic_hash": "f288192784ce5456e2bc5e2efee4e0e7"
+    "mtime": 1798090163.8153696,
+    "seen": 1798090171.9087994,
+    "ast_hash": "47bf5c4e3322aa322d596d35e44ef09e",
+    "semantic_hash": "47bf5c4e3322aa322d596d35e44ef09e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/RemakeBatch.kt": {
-    "mtime": 1798085402.6222312,
-    "seen": 1798085413.7899988,
-    "ast_hash": "726dfb11b39fc1d1568c723abaf2b7f8",
-    "semantic_hash": "726dfb11b39fc1d1568c723abaf2b7f8"
+    "mtime": 1798090163.8154087,
+    "seen": 1798090171.9088006,
+    "ast_hash": "6960cc51b0bef992b40bd856695363a1",
+    "semantic_hash": "6960cc51b0bef992b40bd856695363a1"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/RemakeJob.kt": {
-    "mtime": 1798085402.6222568,
-    "seen": 1798085413.79,
+    "mtime": 1798090163.815428,
+    "seen": 1798090171.9088013,
     "ast_hash": "e57569b28aa83ccff608e5713d7c83cc",
     "semantic_hash": "e57569b28aa83ccff608e5713d7c83cc"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/RemakeLog.kt": {
-    "mtime": 1798085402.6222916,
-    "seen": 1798085413.7900012,
+    "mtime": 1798090163.815459,
+    "seen": 1798090171.908802,
     "ast_hash": "9e72a0d69a677e3e2007a4e4ecaee8bc",
     "semantic_hash": "9e72a0d69a677e3e2007a4e4ecaee8bc"
   },
+  "app/src/main/java/org/schabi/newpipe/lumen/RemakeNews.kt": {
+    "mtime": 1798090163.8154747,
+    "seen": 1798090171.9088027,
+    "ast_hash": "b02cd1717a1a85acc5b8b01585fa0109",
+    "semantic_hash": "b02cd1717a1a85acc5b8b01585fa0109"
+  },
+  "app/src/main/java/org/schabi/newpipe/lumen/RemakeNewsCore.kt": {
+    "mtime": 1798090163.8154948,
+    "seen": 1798090171.908804,
+    "ast_hash": "9c093b7f32aac2b66634cd25a8161378",
+    "semantic_hash": "9c093b7f32aac2b66634cd25a8161378"
+  },
+  "app/src/main/java/org/schabi/newpipe/lumen/RemakeNewsUi.kt": {
+    "mtime": 1798090163.815516,
+    "seen": 1798090171.9088047,
+    "ast_hash": "2fa02d42abbb1b8e0080cf255a39fd23",
+    "semantic_hash": "2fa02d42abbb1b8e0080cf255a39fd23"
+  },
   "app/src/main/java/org/schabi/newpipe/lumen/RemakeSift.kt": {
-    "mtime": 1798085402.622314,
-    "seen": 1798085413.7900023,
+    "mtime": 1798090163.8155353,
+    "seen": 1798090171.9088056,
     "ast_hash": "113a22d4faa61eec5b57ebf845189bc8",
     "semantic_hash": "113a22d4faa61eec5b57ebf845189bc8"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/RemakeTemplates.kt": {
-    "mtime": 1798085402.6223345,
-    "seen": 1798085413.7900035,
+    "mtime": 1798090163.8155508,
+    "seen": 1798090171.9088063,
     "ast_hash": "7402b7d0f758d9b848def3c7ebb4bc6e",
     "semantic_hash": "7402b7d0f758d9b848def3c7ebb4bc6e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/RemakeTopics.kt": {
-    "mtime": 1798085402.622367,
-    "seen": 1798085413.7900047,
-    "ast_hash": "ae2940a2c32edc445596e857faa43950",
-    "semantic_hash": "ae2940a2c32edc445596e857faa43950"
+    "mtime": 1798090163.8155766,
+    "seen": 1798090171.9088075,
+    "ast_hash": "cca8471970c1099a3a6357760d980b34",
+    "semantic_hash": "cca8471970c1099a3a6357760d980b34"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/RemakeTopicsUi.kt": {
-    "mtime": 1798085402.6224036,
-    "seen": 1798085413.790006,
+    "mtime": 1798090163.8156035,
+    "seen": 1798090171.9088082,
     "ast_hash": "16517426eda93aa5a41031d3fc1547f9",
     "semantic_hash": "16517426eda93aa5a41031d3fc1547f9"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/ReportKit.kt": {
-    "mtime": 1798085402.6224325,
-    "seen": 1798085413.7900076,
+    "mtime": 1798090163.8156312,
+    "seen": 1798090171.908809,
     "ast_hash": "2d1e63b305ab078b13bc8a8d4c58c7e6",
     "semantic_hash": "2d1e63b305ab078b13bc8a8d4c58c7e6"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/SchemeTemplates.kt": {
-    "mtime": 1798085402.6224582,
-    "seen": 1798085413.7900085,
+    "mtime": 1798090163.8156507,
+    "seen": 1798090171.90881,
     "ast_hash": "d5220325adb96033a0282c4606180da2",
     "semantic_hash": "d5220325adb96033a0282c4606180da2"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/SearchActivity.kt": {
-    "mtime": 1798085402.6224904,
-    "seen": 1798085413.7900097,
+    "mtime": 1798090163.8156781,
+    "seen": 1798090171.908811,
     "ast_hash": "b2ffeda0b8beb296b71cd136f488f1a1",
     "semantic_hash": "b2ffeda0b8beb296b71cd136f488f1a1"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/SearchTranscriptsActivity.kt": {
-    "mtime": 1798085402.6225173,
-    "seen": 1798085413.790011,
+    "mtime": 1798090163.8156972,
+    "seen": 1798090171.9088118,
     "ast_hash": "ae2d2dc77e7e8edafbe03949db970c65",
     "semantic_hash": "ae2d2dc77e7e8edafbe03949db970c65"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/SendReviewActivity.kt": {
-    "mtime": 1798085402.6225412,
-    "seen": 1798085413.7900124,
+    "mtime": 1798090163.8157148,
+    "seen": 1798090171.9088128,
     "ast_hash": "ddeb8726fd4e1db8990100953850dbcc",
     "semantic_hash": "ddeb8726fd4e1db8990100953850dbcc"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Seo.kt": {
-    "mtime": 1798085402.622578,
-    "seen": 1798085413.7900138,
+    "mtime": 1798090163.8157325,
+    "seen": 1798090171.9088135,
     "ast_hash": "fea72633bf8a6a059332fbd0ae28211e",
     "semantic_hash": "fea72633bf8a6a059332fbd0ae28211e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/SeoTab.kt": {
-    "mtime": 1798085402.6226118,
-    "seen": 1798085413.790015,
+    "mtime": 1798090163.8157592,
+    "seen": 1798090171.9088147,
     "ast_hash": "40f7153ebf753aa5a3a449d2ca104434",
     "semantic_hash": "40f7153ebf753aa5a3a449d2ca104434"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Services.kt": {
-    "mtime": 1798085402.622634,
-    "seen": 1798085413.790016,
+    "mtime": 1798090163.8157759,
+    "seen": 1798090171.9088154,
     "ast_hash": "3f6aa884451f66a9f1ff69684888e762",
     "semantic_hash": "3f6aa884451f66a9f1ff69684888e762"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/SettingsActivity.kt": {
-    "mtime": 1798085402.6226668,
-    "seen": 1798085413.7900174,
+    "mtime": 1798090163.8157969,
+    "seen": 1798090171.9088163,
     "ast_hash": "5270715af7c91426900759bea2a40447",
     "semantic_hash": "5270715af7c91426900759bea2a40447"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/ShortsSearch.kt": {
-    "mtime": 1798085402.6226983,
-    "seen": 1798085413.7900186,
+    "mtime": 1798090163.815828,
+    "seen": 1798090171.908817,
     "ast_hash": "b206603987cc7a8851adc3bfe3647532",
     "semantic_hash": "b206603987cc7a8851adc3bfe3647532"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Store.kt": {
-    "mtime": 1798085402.6227193,
-    "seen": 1798085413.7900198,
+    "mtime": 1798090163.8158438,
+    "seen": 1798090171.9088182,
     "ast_hash": "e949ae2b5f042b8d2269654f2da71606",
     "semantic_hash": "e949ae2b5f042b8d2269654f2da71606"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioActivity.kt": {
-    "mtime": 1798085402.6227434,
-    "seen": 1798085413.7900212,
+    "mtime": 1798090163.8158634,
+    "seen": 1798090171.908819,
     "ast_hash": "d0a135eea433eaecf9fb76d12d22a8a3",
     "semantic_hash": "d0a135eea433eaecf9fb76d12d22a8a3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioAssist.kt": {
-    "mtime": 1798085402.62284,
-    "seen": 1798085413.7900224,
+    "mtime": 1798090163.8159802,
+    "seen": 1798090171.90882,
     "ast_hash": "31b6b2a6ce12c599d0ff3188b398e428",
     "semantic_hash": "31b6b2a6ce12c599d0ff3188b398e428"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioAuto.kt": {
-    "mtime": 1798085402.6228614,
-    "seen": 1798085413.7900233,
+    "mtime": 1798090163.8159971,
+    "seen": 1798090171.9088206,
     "ast_hash": "7ee5e5e17bc8ad1aea676ad19db4b23e",
     "semantic_hash": "7ee5e5e17bc8ad1aea676ad19db4b23e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioBones.kt": {
-    "mtime": 1798085402.6228878,
-    "seen": 1798085413.7900248,
+    "mtime": 1798090163.8160253,
+    "seen": 1798090171.9088218,
     "ast_hash": "0c77f74b865c62fcb91c70663c6b1530",
     "semantic_hash": "0c77f74b865c62fcb91c70663c6b1530"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioBonesActivity.kt": {
-    "mtime": 1798085402.62291,
-    "seen": 1798085413.790026,
+    "mtime": 1798090163.8160424,
+    "seen": 1798090171.9088225,
     "ast_hash": "04fca4b194c973c66d9e07a1bf6b31d0",
     "semantic_hash": "04fca4b194c973c66d9e07a1bf6b31d0"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioBonesPack.kt": {
-    "mtime": 1798085402.622942,
-    "seen": 1798085413.7900274,
+    "mtime": 1798090163.816096,
+    "seen": 1798090171.9088235,
     "ast_hash": "c0fbf6610e53c2d0cbf6784c9d7a7718",
     "semantic_hash": "c0fbf6610e53c2d0cbf6784c9d7a7718"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioBonesPaint.kt": {
-    "mtime": 1798085402.6229665,
-    "seen": 1798085413.7900283,
+    "mtime": 1798090163.8161151,
+    "seen": 1798090171.9088242,
     "ast_hash": "8f4f79bd80e28fa030ca682461ffc24d",
     "semantic_hash": "8f4f79bd80e28fa030ca682461ffc24d"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioBonesRig.kt": {
-    "mtime": 1798085402.6229913,
-    "seen": 1798085413.7900295,
+    "mtime": 1798090163.8161342,
+    "seen": 1798090171.9088252,
     "ast_hash": "74671058478119fd6dbeda86251768df",
     "semantic_hash": "74671058478119fd6dbeda86251768df"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioCartoon.kt": {
-    "mtime": 1798085402.6230204,
-    "seen": 1798085413.790031,
+    "mtime": 1798090163.8161573,
+    "seen": 1798090171.908826,
     "ast_hash": "4d0127e82057ab28adcff2655e64b1ac",
     "semantic_hash": "4d0127e82057ab28adcff2655e64b1ac"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioChar.kt": {
-    "mtime": 1798085402.6230576,
-    "seen": 1798085413.7900321,
+    "mtime": 1798090163.8161905,
+    "seen": 1798090171.908827,
     "ast_hash": "ccfd38804d556632f15228c7b992ce4e",
     "semantic_hash": "ccfd38804d556632f15228c7b992ce4e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioCharEditor.kt": {
-    "mtime": 1798085402.6230881,
-    "seen": 1798085413.7900333,
+    "mtime": 1798090163.8162143,
+    "seen": 1798090171.9088283,
     "ast_hash": "4946864f08f79176e04ac110264b8b3e",
     "semantic_hash": "4946864f08f79176e04ac110264b8b3e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioCore.kt": {
-    "mtime": 1798085402.6231186,
-    "seen": 1798085413.7900348,
+    "mtime": 1798090163.8162408,
+    "seen": 1798090171.9088292,
     "ast_hash": "193ad090d238ee2210a720d73df7e425",
     "semantic_hash": "193ad090d238ee2210a720d73df7e425"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioCuts.kt": {
-    "mtime": 1798085402.6231728,
-    "seen": 1798085413.790036,
+    "mtime": 1798090163.8162854,
+    "seen": 1798090171.9088302,
     "ast_hash": "6bd9d22b9fc460d2d11ffd503d6a7432",
     "semantic_hash": "6bd9d22b9fc460d2d11ffd503d6a7432"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioCutsLoad.kt": {
-    "mtime": 1798085402.6232052,
-    "seen": 1798085413.7900372,
+    "mtime": 1798090163.816307,
+    "seen": 1798090171.908831,
     "ast_hash": "9189b0bc4d974a03fb09f52464cca7d6",
     "semantic_hash": "9189b0bc4d974a03fb09f52464cca7d6"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioDirect.kt": {
-    "mtime": 1798085402.623229,
-    "seen": 1798085413.7900386,
+    "mtime": 1798090163.8163261,
+    "seen": 1798090171.908832,
     "ast_hash": "be4fc01e0b5588810fef22355cc48053",
     "semantic_hash": "be4fc01e0b5588810fef22355cc48053"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioDrafts.kt": {
-    "mtime": 1798085402.6232576,
-    "seen": 1798085413.7900398,
+    "mtime": 1798090163.8163555,
+    "seen": 1798090171.908833,
     "ast_hash": "310a4e1845821b4265f8ed275fe0b6e2",
     "semantic_hash": "310a4e1845821b4265f8ed275fe0b6e2"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioEdit.kt": {
-    "mtime": 1798085402.623281,
-    "seen": 1798085413.7900414,
+    "mtime": 1798090163.8163748,
+    "seen": 1798090171.908834,
     "ast_hash": "a0efecba93c5ef1a66a790cdae35cfad",
     "semantic_hash": "a0efecba93c5ef1a66a790cdae35cfad"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioEditAnim.kt": {
-    "mtime": 1798085402.6233132,
-    "seen": 1798085413.7900426,
+    "mtime": 1798090163.8164,
+    "seen": 1798090171.9088352,
     "ast_hash": "43d789f68620bf13428006d1aed1ed1b",
     "semantic_hash": "43d789f68620bf13428006d1aed1ed1b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioEditInsert.kt": {
-    "mtime": 1798085402.6233437,
-    "seen": 1798085413.790044,
+    "mtime": 1798090163.8164191,
+    "seen": 1798090171.9088361,
     "ast_hash": "7261c8051baf0b2aff0e2e58ea52768a",
     "semantic_hash": "7261c8051baf0b2aff0e2e58ea52768a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioEditRender.kt": {
-    "mtime": 1798085402.623404,
-    "seen": 1798085413.7900455,
+    "mtime": 1798090163.816467,
+    "seen": 1798090171.908837,
     "ast_hash": "7c4c2960d9175cf2b6c20acda2778ce3",
     "semantic_hash": "7c4c2960d9175cf2b6c20acda2778ce3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioEditViews.kt": {
-    "mtime": 1798085402.623453,
-    "seen": 1798085413.7900467,
+    "mtime": 1798090163.8165176,
+    "seen": 1798090171.9088378,
     "ast_hash": "ee20cc4c412327afc6f6be60c2bc2218",
     "semantic_hash": "ee20cc4c412327afc6f6be60c2bc2218"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioEditorActivity.kt": {
-    "mtime": 1798085402.6234872,
-    "seen": 1798085413.7900484,
+    "mtime": 1798090163.8165455,
+    "seen": 1798090171.908839,
     "ast_hash": "d9f21621051df9bb1bc61d231ec8ff1c",
     "semantic_hash": "d9f21621051df9bb1bc61d231ec8ff1c"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioExplain.kt": {
-    "mtime": 1798085402.6236112,
-    "seen": 1798085413.7900496,
+    "mtime": 1798090163.8166482,
+    "seen": 1798090171.908841,
     "ast_hash": "e21b4eaac2ff9c45a480ac5a8cdfa5be",
     "semantic_hash": "e21b4eaac2ff9c45a480ac5a8cdfa5be"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioLayers.kt": {
-    "mtime": 1798085402.623633,
-    "seen": 1798085413.7900507,
+    "mtime": 1798090163.8166645,
+    "seen": 1798090171.908842,
     "ast_hash": "a39afbe3268d3aea270c2f72f6a7ef34",
     "semantic_hash": "a39afbe3268d3aea270c2f72f6a7ef34"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioMiniLook.kt": {
-    "mtime": 1798085402.623653,
-    "seen": 1798085413.790052,
+    "mtime": 1798090163.8166795,
+    "seen": 1798090171.9088428,
     "ast_hash": "6c25833f8895055a55988f450b2d049c",
     "semantic_hash": "6c25833f8895055a55988f450b2d049c"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioMix.kt": {
-    "mtime": 1798085402.6236763,
-    "seen": 1798085413.7900558,
+    "mtime": 1798090163.8166986,
+    "seen": 1798090171.9088435,
     "ast_hash": "215b6f7737a284c7625c1e2fab3f8003",
     "semantic_hash": "215b6f7737a284c7625c1e2fab3f8003"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioMixActivity.kt": {
-    "mtime": 1798085402.623716,
-    "seen": 1798085413.7900572,
+    "mtime": 1798090163.8167307,
+    "seen": 1798090171.9088445,
     "ast_hash": "4bb128922b17ba3487b200329230b713",
     "semantic_hash": "4bb128922b17ba3487b200329230b713"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioMixAssist.kt": {
-    "mtime": 1798085402.6237862,
-    "seen": 1798085413.7900586,
+    "mtime": 1798090163.8167925,
+    "seen": 1798090171.9088457,
     "ast_hash": "e344da7095fed328d1397ed1b5972d2c",
     "semantic_hash": "e344da7095fed328d1397ed1b5972d2c"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioMusic.kt": {
-    "mtime": 1798085402.6238134,
-    "seen": 1798085413.7900598,
+    "mtime": 1798090163.8168132,
+    "seen": 1798090171.9088464,
     "ast_hash": "b0fb818313e24a0db75c27712309fe7d",
     "semantic_hash": "b0fb818313e24a0db75c27712309fe7d"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioOverlay.kt": {
-    "mtime": 1798085402.623847,
-    "seen": 1798085413.7900612,
+    "mtime": 1798090163.816869,
+    "seen": 1798090171.9088473,
     "ast_hash": "da94e00c789c024c85168270f84bc000",
     "semantic_hash": "da94e00c789c024c85168270f84bc000"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioOverlayUi.kt": {
-    "mtime": 1798085402.6238713,
-    "seen": 1798085413.7900627,
+    "mtime": 1798090163.816889,
+    "seen": 1798090171.9088483,
     "ast_hash": "1ca52efbffbe307d80cf2f8da290f271",
     "semantic_hash": "1ca52efbffbe307d80cf2f8da290f271"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioPrompter.kt": {
-    "mtime": 1798085402.6238961,
-    "seen": 1798085413.7900639,
+    "mtime": 1798090163.8169162,
+    "seen": 1798090171.9088492,
     "ast_hash": "a89a30e9887c99879ab245f3b74802db",
     "semantic_hash": "a89a30e9887c99879ab245f3b74802db"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioRender.kt": {
-    "mtime": 1798085402.6239705,
-    "seen": 1798085413.790065,
+    "mtime": 1798090163.8169348,
+    "seen": 1798090171.9088502,
     "ast_hash": "20661caebe7571ebae61755658ebb50e",
     "semantic_hash": "20661caebe7571ebae61755658ebb50e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioScheme.kt": {
-    "mtime": 1798085402.6240363,
-    "seen": 1798085413.7900665,
+    "mtime": 1798090163.8169892,
+    "seen": 1798090171.9088511,
     "ast_hash": "6af88072b4d91f879f397b3cd862b69f",
     "semantic_hash": "6af88072b4d91f879f397b3cd862b69f"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioSchemeStyle.kt": {
-    "mtime": 1798085402.624066,
-    "seen": 1798085413.7900677,
+    "mtime": 1798090163.8170066,
+    "seen": 1798090171.9088523,
     "ast_hash": "a44fd92e827ce40481af272f142655f8",
     "semantic_hash": "a44fd92e827ce40481af272f142655f8"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioService.kt": {
-    "mtime": 1798085402.624092,
-    "seen": 1798085413.790069,
+    "mtime": 1798090163.817026,
+    "seen": 1798090171.908853,
     "ast_hash": "508b012e27f7aa3df8e467392edae195",
     "semantic_hash": "508b012e27f7aa3df8e467392edae195"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioStock.kt": {
-    "mtime": 1798085402.6241143,
-    "seen": 1798085413.7900703,
+    "mtime": 1798090163.8170493,
+    "seen": 1798090171.908854,
     "ast_hash": "0e61bbde17244c4a55f0309e62980e75",
     "semantic_hash": "0e61bbde17244c4a55f0309e62980e75"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioTemplates.kt": {
-    "mtime": 1798085402.6241348,
-    "seen": 1798085413.7900712,
+    "mtime": 1798090163.8170962,
+    "seen": 1798090171.9088547,
     "ast_hash": "ce250c4ec93967193e7aeadfb57b0a3a",
     "semantic_hash": "ce250c4ec93967193e7aeadfb57b0a3a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioTemplatesActivity.kt": {
-    "mtime": 1798085402.6241622,
-    "seen": 1798085413.790073,
+    "mtime": 1798090163.817119,
+    "seen": 1798090171.908856,
     "ast_hash": "6129a74bc13c839996636cf97796554c",
     "semantic_hash": "6129a74bc13c839996636cf97796554c"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/StudioTplPicker.kt": {
-    "mtime": 1798085402.624187,
-    "seen": 1798085413.7900739,
+    "mtime": 1798090163.817139,
+    "seen": 1798090171.9088569,
     "ast_hash": "444a3ae4dcf15114949f2c0396b88f2e",
     "semantic_hash": "444a3ae4dcf15114949f2c0396b88f2e"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Style.kt": {
-    "mtime": 1798085402.6242073,
-    "seen": 1798085413.7900753,
+    "mtime": 1798090163.8171546,
+    "seen": 1798090171.9088578,
     "ast_hash": "f6abf60667c23b7619fc1c8350ddeff2",
     "semantic_hash": "f6abf60667c23b7619fc1c8350ddeff2"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/TaskHub.kt": {
-    "mtime": 1798085402.6242342,
-    "seen": 1798085413.790077,
+    "mtime": 1798090163.817176,
+    "seen": 1798090171.9088588,
     "ast_hash": "9974985e93a45fe17d12bfafe95cea89",
     "semantic_hash": "9974985e93a45fe17d12bfafe95cea89"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Tasks.kt": {
-    "mtime": 1798085402.6242611,
-    "seen": 1798085413.7900782,
+    "mtime": 1798090163.8171933,
+    "seen": 1798090171.9088597,
     "ast_hash": "3b9c3a13207392346a1f0cd0eabdc284",
     "semantic_hash": "3b9c3a13207392346a1f0cd0eabdc284"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/TatarSay.kt": {
-    "mtime": 1798085402.6242857,
-    "seen": 1798085413.7900796,
+    "mtime": 1798090163.8172112,
+    "seen": 1798090171.9088607,
     "ast_hash": "bbf058d2a1c92227ce748e71ddbeb7fe",
     "semantic_hash": "bbf058d2a1c92227ce748e71ddbeb7fe"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Text.kt": {
-    "mtime": 1798085402.6243076,
-    "seen": 1798085413.7900808,
+    "mtime": 1798090163.8172255,
+    "seen": 1798090171.9088614,
     "ast_hash": "8f8e5d6ddcceb5d686b76bfe744d6b74",
     "semantic_hash": "8f8e5d6ddcceb5d686b76bfe744d6b74"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/TextScan.kt": {
-    "mtime": 1798085402.6243286,
-    "seen": 1798085413.7900817,
+    "mtime": 1798090163.8172414,
+    "seen": 1798090171.9088624,
     "ast_hash": "f5794d880037408bd7626b0a1f8e4f94",
     "semantic_hash": "f5794d880037408bd7626b0a1f8e4f94"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/TextStyles.kt": {
-    "mtime": 1798085402.624349,
-    "seen": 1798085413.790083,
+    "mtime": 1798090163.817256,
+    "seen": 1798090171.9088633,
     "ast_hash": "0e97162d439cb716ebe8524aa0222b18",
     "semantic_hash": "0e97162d439cb716ebe8524aa0222b18"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Topic.kt": {
-    "mtime": 1798085402.6243896,
-    "seen": 1798085413.7900841,
+    "mtime": 1798090163.817291,
+    "seen": 1798090171.908864,
     "ast_hash": "bfb4d35c07e4e9cf6cd9b29f5b08e545",
     "semantic_hash": "bfb4d35c07e4e9cf6cd9b29f5b08e545"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/TopicActivity.kt": {
-    "mtime": 1798085402.6244123,
-    "seen": 1798085413.790085,
+    "mtime": 1798090163.8173084,
+    "seen": 1798090171.908865,
     "ast_hash": "dfecc7e029a80d935283484e605529f0",
     "semantic_hash": "dfecc7e029a80d935283484e605529f0"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Tts.kt": {
-    "mtime": 1798085402.624436,
-    "seen": 1798085413.7900865,
+    "mtime": 1798090163.8173285,
+    "seen": 1798090171.9088657,
     "ast_hash": "da150a0afca7c80913a01b370769d21b",
     "semantic_hash": "da150a0afca7c80913a01b370769d21b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/TtsActivity.kt": {
-    "mtime": 1798085402.6244667,
-    "seen": 1798085413.7900877,
+    "mtime": 1798090163.8173523,
+    "seen": 1798090171.908867,
     "ast_hash": "66da27d535d08f49d3a41869f01e7bfc",
     "semantic_hash": "66da27d535d08f49d3a41869f01e7bfc"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/TtsService.kt": {
-    "mtime": 1798085402.6244936,
-    "seen": 1798085413.790089,
+    "mtime": 1798090163.8173752,
+    "seen": 1798090171.9088678,
     "ast_hash": "fdcba5ae517780a46f95ec4f5be89624",
     "semantic_hash": "fdcba5ae517780a46f95ec4f5be89624"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/TtsShare.kt": {
-    "mtime": 1798085402.62452,
-    "seen": 1798085413.7900903,
+    "mtime": 1798090163.817394,
+    "seen": 1798090171.9088686,
     "ast_hash": "8263f076226018187f255ffeb4ec8854",
     "semantic_hash": "8263f076226018187f255ffeb4ec8854"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Ui.kt": {
-    "mtime": 1798085402.6245375,
-    "seen": 1798085413.7900915,
+    "mtime": 1798090163.817407,
+    "seen": 1798090171.9088697,
     "ast_hash": "9e5e897531e7de9720353b7bc9b08a5f",
     "semantic_hash": "9e5e897531e7de9720353b7bc9b08a5f"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/UpdateService.kt": {
-    "mtime": 1798085402.6245935,
-    "seen": 1798085413.7900927,
+    "mtime": 1798090163.817446,
+    "seen": 1798090171.9088705,
     "ast_hash": "3d01008ff2ce55b9c6d0f26f1502a2b7",
     "semantic_hash": "3d01008ff2ce55b9c6d0f26f1502a2b7"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Updates.kt": {
-    "mtime": 1798085402.624617,
-    "seen": 1798085413.7900941,
+    "mtime": 1798090163.8174593,
+    "seen": 1798090171.9088712,
     "ast_hash": "4a3afe5c45f7de749e2abbd79bca8953",
     "semantic_hash": "4a3afe5c45f7de749e2abbd79bca8953"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/UxLogic.kt": {
-    "mtime": 1798085402.6246397,
-    "seen": 1798085413.790095,
+    "mtime": 1798090163.8174784,
+    "seen": 1798090171.908872,
     "ast_hash": "8a7a7eba6091472e7b9420f133dac4dd",
     "semantic_hash": "8a7a7eba6091472e7b9420f133dac4dd"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/VideoActivity.kt": {
-    "mtime": 1798085402.624662,
-    "seen": 1798085413.7900963,
+    "mtime": 1798090163.8174963,
+    "seen": 1798090171.9088726,
     "ast_hash": "ab41c74ee8872a1b589a70c10ec7e3e2",
     "semantic_hash": "ab41c74ee8872a1b589a70c10ec7e3e2"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/VideoListActivity.kt": {
-    "mtime": 1798085402.624688,
-    "seen": 1798085413.7900975,
+    "mtime": 1798090163.8175142,
+    "seen": 1798090171.9088738,
     "ast_hash": "499791e6b194c14b51166c08e553928a",
     "semantic_hash": "499791e6b194c14b51166c08e553928a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/VideoTranscriptActivity.kt": {
-    "mtime": 1798085402.6247149,
-    "seen": 1798085413.7900987,
+    "mtime": 1798090163.8175333,
+    "seen": 1798090171.9088745,
     "ast_hash": "287a40f54e635d00735c5030ab8892ed",
     "semantic_hash": "287a40f54e635d00735c5030ab8892ed"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Voc.kt": {
-    "mtime": 1798085402.6247349,
-    "seen": 1798085413.7900999,
+    "mtime": 1798090163.8175478,
+    "seen": 1798090171.9088755,
     "ast_hash": "1f8dbb3f7bdf7732b63c58274e351c9b",
     "semantic_hash": "1f8dbb3f7bdf7732b63c58274e351c9b"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/VocAi.kt": {
-    "mtime": 1798085402.6247542,
-    "seen": 1798085413.790101,
+    "mtime": 1798090163.817571,
+    "seen": 1798090171.9088767,
     "ast_hash": "9c426523626f1e306b32c7722328b6f6",
     "semantic_hash": "9c426523626f1e306b32c7722328b6f6"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/VoiceTone.kt": {
-    "mtime": 1798085402.6247768,
-    "seen": 1798085413.7901022,
+    "mtime": 1798090163.8175852,
+    "seen": 1798090171.9088774,
     "ast_hash": "1ab258a570a9c3f5d9fac8c6b595f5b3",
     "semantic_hash": "1ab258a570a9c3f5d9fac8c6b595f5b3"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/Watch.kt": {
-    "mtime": 1798085402.6247976,
-    "seen": 1798085413.7901032,
+    "mtime": 1798090163.8176033,
+    "seen": 1798090171.9088783,
     "ast_hash": "a587ae4c1f8642a07c5bb4aed457657a",
     "semantic_hash": "a587ae4c1f8642a07c5bb4aed457657a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/WatchNext.kt": {
-    "mtime": 1798085402.624822,
-    "seen": 1798085413.7901044,
+    "mtime": 1798090163.8176222,
+    "seen": 1798090171.9088793,
     "ast_hash": "acbcc3e4b7db6ba22c86178cfc60fa0a",
     "semantic_hash": "acbcc3e4b7db6ba22c86178cfc60fa0a"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/WeakAi.kt": {
-    "mtime": 1798085402.6248436,
-    "seen": 1798085413.7901058,
-    "ast_hash": "b5dd22bd10824dcc5e46cdce0951f686",
-    "semantic_hash": "b5dd22bd10824dcc5e46cdce0951f686"
+    "mtime": 1798090163.8176422,
+    "seen": 1798090171.9088805,
+    "ast_hash": "3cc74b88b30c0d27856f3a1d8ff88eac",
+    "semantic_hash": "3cc74b88b30c0d27856f3a1d8ff88eac"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/WebLayer.kt": {
-    "mtime": 1798085402.624864,
-    "seen": 1798085413.7901068,
+    "mtime": 1798090163.8176565,
+    "seen": 1798090171.9088812,
     "ast_hash": "ebcbb31dc82a6ccefb292476253de259",
     "semantic_hash": "ebcbb31dc82a6ccefb292476253de259"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/WebLayerActivity.kt": {
-    "mtime": 1798085402.6248903,
-    "seen": 1798085413.7901082,
+    "mtime": 1798090163.8176785,
+    "seen": 1798090171.908882,
     "ast_hash": "3c42404036ead2d7081eae77a09ae8e1",
     "semantic_hash": "3c42404036ead2d7081eae77a09ae8e1"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/YouTube.kt": {
-    "mtime": 1798085402.6249237,
-    "seen": 1798085413.7901092,
+    "mtime": 1798090163.8177006,
+    "seen": 1798090171.9088826,
     "ast_hash": "9a09df6e7fb832ad8d06b8ec4e7cf4c2",
     "semantic_hash": "9a09df6e7fb832ad8d06b8ec4e7cf4c2"
   },
   "app/src/main/java/org/schabi/newpipe/lumen/YtFallback.kt": {
-    "mtime": 1798085402.6249459,
-    "seen": 1798085413.7901108,
+    "mtime": 1798090163.8177226,
+    "seen": 1798090171.9088838,
     "ast_hash": "9ec1519523a02219e0742030631e71e9",
     "semantic_hash": "9ec1519523a02219e0742030631e71e9"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/AgentCoreTest.kt": {
-    "mtime": 1798085402.6251054,
-    "seen": 1798085413.790112,
+    "mtime": 1798090163.817855,
+    "seen": 1798090171.9088848,
     "ast_hash": "4f52706402be046ce7c134a94b0f7ca9",
     "semantic_hash": "4f52706402be046ce7c134a94b0f7ca9"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/AiStatsTest.kt": {
-    "mtime": 1798085402.6251192,
-    "seen": 1798085413.7901132,
+    "mtime": 1798090163.8178644,
+    "seen": 1798090171.9088857,
     "ast_hash": "698cbd99f223ad2cbc19fa6c837cd2a3",
     "semantic_hash": "698cbd99f223ad2cbc19fa6c837cd2a3"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/AlgoCoreTest.kt": {
-    "mtime": 1798085402.6251395,
-    "seen": 1798085413.7901146,
+    "mtime": 1798090163.8178747,
+    "seen": 1798090171.9088864,
     "ast_hash": "5e88ef90d1e8dd9faea3580efc080d42",
     "semantic_hash": "5e88ef90d1e8dd9faea3580efc080d42"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/AlgoParseTest.kt": {
-    "mtime": 1798085402.625156,
-    "seen": 1798085413.7901158,
+    "mtime": 1798090163.8178892,
+    "seen": 1798090171.9088874,
     "ast_hash": "0b2d05f3201eff4af004cde6fdf6d788",
     "semantic_hash": "0b2d05f3201eff4af004cde6fdf6d788"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/ArchitectureRulesTest.kt": {
-    "mtime": 1798085402.6251712,
-    "seen": 1798085413.790117,
+    "mtime": 1798090163.8179,
+    "seen": 1798090171.9088883,
     "ast_hash": "8a2e41526085f85472c4aaee69468873",
     "semantic_hash": "8a2e41526085f85472c4aaee69468873"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/ArtifactsTest.kt": {
-    "mtime": 1798085402.625187,
-    "seen": 1798085413.7901182,
+    "mtime": 1798090163.8179114,
+    "seen": 1798090171.908889,
     "ast_hash": "061506809c99e9bceec7157164e7b705",
     "semantic_hash": "061506809c99e9bceec7157164e7b705"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/AskAiTest.kt": {
-    "mtime": 1798085402.625205,
-    "seen": 1798085413.7901194,
+    "mtime": 1798090163.8179228,
+    "seen": 1798090171.9088898,
     "ast_hash": "b33965fb775e06f79d46d378435fee15",
     "semantic_hash": "b33965fb775e06f79d46d378435fee15"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/AssetsContractTest.kt": {
-    "mtime": 1798085402.625218,
-    "seen": 1798085413.7901206,
+    "mtime": 1798090163.8179326,
+    "seen": 1798090171.908891,
     "ast_hash": "55772c2ac30ad019246f6316ab57aca9",
     "semantic_hash": "55772c2ac30ad019246f6316ab57aca9"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/AudioEditPropertyTest.kt": {
-    "mtime": 1798085402.625233,
-    "seen": 1798085413.790122,
+    "mtime": 1798090163.8179438,
+    "seen": 1798090171.9088922,
     "ast_hash": "d5a97fda5328ef6d53dd93c0e8e19bc4",
     "semantic_hash": "d5a97fda5328ef6d53dd93c0e8e19bc4"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/AudioEditTest.kt": {
-    "mtime": 1798085402.6252482,
-    "seen": 1798085413.7901232,
+    "mtime": 1798090163.817955,
+    "seen": 1798090171.9088929,
     "ast_hash": "28eef5f48fcbd37bbdd1bb033d31d5a7",
     "semantic_hash": "28eef5f48fcbd37bbdd1bb033d31d5a7"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/AuditTest.kt": {
-    "mtime": 1798085402.6252677,
-    "seen": 1798085413.7901242,
+    "mtime": 1798090163.8179684,
+    "seen": 1798090171.908894,
     "ast_hash": "00e433214112a65c0d882d68b146de9d",
     "semantic_hash": "00e433214112a65c0d882d68b146de9d"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/AzureSpeechTest.kt": {
-    "mtime": 1798085402.6252837,
-    "seen": 1798085413.7901256,
+    "mtime": 1798090163.8179796,
+    "seen": 1798090171.9088948,
     "ast_hash": "2bd43298747c00f7512c2bedb038e090",
     "semantic_hash": "2bd43298747c00f7512c2bedb038e090"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/BackupTest.kt": {
-    "mtime": 1798085402.625297,
-    "seen": 1798085413.7901266,
+    "mtime": 1798090163.817989,
+    "seen": 1798090171.9088957,
     "ast_hash": "8a2cc23bf1cbe2c4ac7273dd03c67c15",
     "semantic_hash": "8a2cc23bf1cbe2c4ac7273dd03c67c15"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/BiteTest.kt": {
-    "mtime": 1798085402.6253138,
-    "seen": 1798085413.7901278,
+    "mtime": 1798090163.8179982,
+    "seen": 1798090171.9088964,
     "ast_hash": "041d2b8611d69e6446013e0c90ad874d",
     "semantic_hash": "041d2b8611d69e6446013e0c90ad874d"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/BoardPropertyTest.kt": {
-    "mtime": 1798085402.6253273,
-    "seen": 1798085413.7901292,
+    "mtime": 1798090163.8180077,
+    "seen": 1798090171.9088972,
     "ast_hash": "a2ef596f472574207f37ffca34ed97ac",
     "semantic_hash": "a2ef596f472574207f37ffca34ed97ac"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/BoardTest.kt": {
-    "mtime": 1798085402.6253405,
-    "seen": 1798085413.7901301,
+    "mtime": 1798090163.818018,
+    "seen": 1798090171.9088984,
     "ast_hash": "a08e8402ff0c680f4ad1d417006e6990",
     "semantic_hash": "a08e8402ff0c680f4ad1d417006e6990"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/BotCoreTest.kt": {
-    "mtime": 1798085402.6253564,
-    "seen": 1798085413.7901316,
+    "mtime": 1798090163.8180294,
+    "seen": 1798090171.908899,
     "ast_hash": "924a599daff267cb12a1ddc90ac8baa9",
     "semantic_hash": "924a599daff267cb12a1ddc90ac8baa9"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/BotPostsTest.kt": {
-    "mtime": 1798085402.6253753,
-    "seen": 1798085413.7901328,
+    "mtime": 1798090163.8180437,
+    "seen": 1798090171.9089,
     "ast_hash": "ebc9f5171b6edd01d6cd11f6f1fc7b56",
     "semantic_hash": "ebc9f5171b6edd01d6cd11f6f1fc7b56"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/BrowserUiTest.kt": {
-    "mtime": 1798085402.6253903,
-    "seen": 1798085413.7901342,
+    "mtime": 1798090163.8180742,
+    "seen": 1798090171.908901,
     "ast_hash": "592cb2bc3af89411a14f7dcf3b6a1071",
     "semantic_hash": "592cb2bc3af89411a14f7dcf3b6a1071"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/CommentDigestTest.kt": {
-    "mtime": 1798085402.625403,
-    "seen": 1798085413.7901356,
+    "mtime": 1798090163.8180854,
+    "seen": 1798090171.908902,
     "ast_hash": "aeaf2a7bd2ece0a83d61a3b6a359b39b",
     "semantic_hash": "aeaf2a7bd2ece0a83d61a3b6a359b39b"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/CrashTextTest.kt": {
-    "mtime": 1798085402.6254175,
-    "seen": 1798085413.7901368,
+    "mtime": 1798090163.8180993,
+    "seen": 1798090171.9089026,
     "ast_hash": "9dd06cb54d0d1a01dd7ef540a052bee9",
     "semantic_hash": "9dd06cb54d0d1a01dd7ef540a052bee9"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/CustomReportTest.kt": {
-    "mtime": 1798085402.62543,
-    "seen": 1798085413.790138,
+    "mtime": 1798090163.8181143,
+    "seen": 1798090171.9089034,
     "ast_hash": "c4035f0914ccc39ed73f21948d15970f",
     "semantic_hash": "c4035f0914ccc39ed73f21948d15970f"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/DiagramTest.kt": {
-    "mtime": 1798085402.6254435,
-    "seen": 1798085413.7901394,
+    "mtime": 1798090163.8181243,
+    "seen": 1798090171.908904,
     "ast_hash": "0f789c1ea0e02b1e7c3031d8822b203c",
     "semantic_hash": "0f789c1ea0e02b1e7c3031d8822b203c"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EdgeTtsTest.kt": {
-    "mtime": 1798085402.6254635,
-    "seen": 1798085413.7901406,
+    "mtime": 1798090163.8181365,
+    "seen": 1798090171.9089053,
     "ast_hash": "786825c369bd793d1185781ae2841148",
     "semantic_hash": "786825c369bd793d1185781ae2841148"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditCaptionMotionTest.kt": {
-    "mtime": 1798085402.62548,
-    "seen": 1798085413.790142,
+    "mtime": 1798090163.8181486,
+    "seen": 1798090171.908906,
     "ast_hash": "3d98e6f99c534057431843655f1e97a9",
     "semantic_hash": "3d98e6f99c534057431843655f1e97a9"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditClipsTest.kt": {
-    "mtime": 1798085402.625494,
-    "seen": 1798085413.7901433,
+    "mtime": 1798090163.8181584,
+    "seen": 1798090171.908907,
     "ast_hash": "b98eb674d427fa8182d15be2b1e59087",
     "semantic_hash": "b98eb674d427fa8182d15be2b1e59087"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditEntranceTest.kt": {
-    "mtime": 1798085402.625516,
-    "seen": 1798085413.7901444,
+    "mtime": 1798090163.81817,
+    "seen": 1798090171.908908,
     "ast_hash": "6a1e51e0a18d69eb4507ed69408e62f1",
     "semantic_hash": "6a1e51e0a18d69eb4507ed69408e62f1"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditFxTest.kt": {
-    "mtime": 1798085402.625529,
-    "seen": 1798085413.7901459,
+    "mtime": 1798090163.818186,
+    "seen": 1798090171.9089088,
     "ast_hash": "e9a5aa60d357f125d7d9e7f0bc325446",
     "semantic_hash": "e9a5aa60d357f125d7d9e7f0bc325446"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditInsertBlurTest.kt": {
-    "mtime": 1798085402.6255841,
-    "seen": 1798085413.7901468,
+    "mtime": 1798090163.8181982,
+    "seen": 1798090171.9089098,
     "ast_hash": "36e89ac8d8fb42a42e237035e86ece18",
     "semantic_hash": "36e89ac8d8fb42a42e237035e86ece18"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditInsertTest.kt": {
-    "mtime": 1798085402.6255999,
-    "seen": 1798085413.790148,
+    "mtime": 1798090163.818209,
+    "seen": 1798090171.9089105,
     "ast_hash": "408cd9afc2f87d218be4b409509bd370",
     "semantic_hash": "408cd9afc2f87d218be4b409509bd370"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditInsertV2Test.kt": {
-    "mtime": 1798085402.6256213,
-    "seen": 1798085413.7901492,
+    "mtime": 1798090163.818225,
+    "seen": 1798090171.9089115,
     "ast_hash": "05809eb196e6ba105eca3ee048cb57ec",
     "semantic_hash": "05809eb196e6ba105eca3ee048cb57ec"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditLookTest.kt": {
-    "mtime": 1798085402.6256423,
-    "seen": 1798085413.7901506,
+    "mtime": 1798090163.8182406,
+    "seen": 1798090171.9089122,
     "ast_hash": "f771c7474aaddd2c3ad8d2da29704d6c",
     "semantic_hash": "f771c7474aaddd2c3ad8d2da29704d6c"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditSoundTest.kt": {
-    "mtime": 1798085402.6256597,
-    "seen": 1798085413.7901516,
+    "mtime": 1798090163.818254,
+    "seen": 1798090171.9089131,
     "ast_hash": "a0ae4cf9fd511b20f85f82306d659f57",
     "semantic_hash": "a0ae4cf9fd511b20f85f82306d659f57"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditTrackTest.kt": {
-    "mtime": 1798085402.6256754,
-    "seen": 1798085413.7901533,
+    "mtime": 1798090163.818266,
+    "seen": 1798090171.908914,
     "ast_hash": "2c2347df3ecd905aad532726537c40e3",
     "semantic_hash": "2c2347df3ecd905aad532726537c40e3"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditTransTest.kt": {
-    "mtime": 1798085402.6256938,
-    "seen": 1798085413.7901545,
+    "mtime": 1798090163.8182783,
+    "seen": 1798090171.9089153,
     "ast_hash": "88e961e3c9ec6df6319b27d5a3b8c9a9",
     "semantic_hash": "88e961e3c9ec6df6319b27d5a3b8c9a9"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/EditVoiceBaseTest.kt": {
-    "mtime": 1798085402.625707,
-    "seen": 1798085413.7901554,
+    "mtime": 1798090163.8182883,
+    "seen": 1798090171.908916,
     "ast_hash": "bb20d0aac1e6420c678f61ab06334bf5",
     "semantic_hash": "bb20d0aac1e6420c678f61ab06334bf5"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/FreeAiTest.kt": {
-    "mtime": 1798085402.6257231,
-    "seen": 1798085413.7901566,
+    "mtime": 1798090163.8183,
+    "seen": 1798090171.908917,
     "ast_hash": "66531d80ad164f64b67b9fc27f9aaaa3",
     "semantic_hash": "66531d80ad164f64b67b9fc27f9aaaa3"
   },
+  "app/src/test/java/org/schabi/newpipe/lumen/GeminiKeysStoreTest.kt": {
+    "mtime": 1798090163.8183146,
+    "seen": 1798090171.9089177,
+    "ast_hash": "223b34de4fbb6c7de5335fa1ad457ae3",
+    "semantic_hash": "223b34de4fbb6c7de5335fa1ad457ae3"
+  },
   "app/src/test/java/org/schabi/newpipe/lumen/GeminiVoiceTest.kt": {
-    "mtime": 1798085402.625739,
-    "seen": 1798085413.7901578,
+    "mtime": 1798090163.8183246,
+    "seen": 1798090171.9089186,
     "ast_hash": "0c8b0bd7a5011e1d072a4ae1c88a773f",
     "semantic_hash": "0c8b0bd7a5011e1d072a4ae1c88a773f"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/GradientThemesTest.kt": {
-    "mtime": 1798085402.6257586,
-    "seen": 1798085413.790159,
+    "mtime": 1798090163.818336,
+    "seen": 1798090171.9089193,
     "ast_hash": "e5aaae54a9c23726fe7bc0371394420e",
     "semantic_hash": "e5aaae54a9c23726fe7bc0371394420e"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/HarvestTest.kt": {
-    "mtime": 1798085402.6257725,
-    "seen": 1798085413.7901604,
+    "mtime": 1798090163.8183465,
+    "seen": 1798090171.9089203,
     "ast_hash": "45cec6f43c4909b89e921b1a80a66606",
     "semantic_hash": "45cec6f43c4909b89e921b1a80a66606"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/HelpMapTest.kt": {
-    "mtime": 1798085402.6257887,
-    "seen": 1798085413.7901616,
+    "mtime": 1798090163.8183606,
+    "seen": 1798090171.908921,
     "ast_hash": "6538c77ded9d8bcced2c067de7f12379",
     "semantic_hash": "6538c77ded9d8bcced2c067de7f12379"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/I18nTest.kt": {
-    "mtime": 1798085402.6258028,
-    "seen": 1798085413.790163,
+    "mtime": 1798090163.818372,
+    "seen": 1798090171.9089222,
     "ast_hash": "5d2df58000169e64224928c29c350144",
     "semantic_hash": "5d2df58000169e64224928c29c350144"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/IdeasTest.kt": {
-    "mtime": 1798085402.625817,
-    "seen": 1798085413.7901642,
+    "mtime": 1798090163.8183827,
+    "seen": 1798090171.908923,
     "ast_hash": "790517dac977318546a84f62c48a05c0",
     "semantic_hash": "790517dac977318546a84f62c48a05c0"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/InfoStylesTest.kt": {
-    "mtime": 1798085402.6258328,
-    "seen": 1798085413.7901652,
+    "mtime": 1798090163.8183951,
+    "seen": 1798090171.9089239,
     "ast_hash": "ebfea6bfa0dbdf0cfa74b3bc97f0e82b",
     "semantic_hash": "ebfea6bfa0dbdf0cfa74b3bc97f0e82b"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/KeyTextTest.kt": {
-    "mtime": 1798085402.6258485,
-    "seen": 1798085413.7901666,
+    "mtime": 1798090163.8184116,
+    "seen": 1798090171.9089246,
     "ast_hash": "ac48ffe7b52e07b2fb0f23a969b7f5ff",
     "semantic_hash": "ac48ffe7b52e07b2fb0f23a969b7f5ff"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/KnowledgeMapExtrasTest.kt": {
-    "mtime": 1798085402.6258633,
-    "seen": 1798085413.7901678,
+    "mtime": 1798090163.818422,
+    "seen": 1798090171.9089255,
     "ast_hash": "a2a4ac90cd83aad523d59429dfa74581",
     "semantic_hash": "a2a4ac90cd83aad523d59429dfa74581"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/KnowledgeMapTest.kt": {
-    "mtime": 1798085402.6258793,
-    "seen": 1798085413.790169,
+    "mtime": 1798090163.8184376,
+    "seen": 1798090171.9089265,
     "ast_hash": "d9bd8285550e9a2165afb2751a4a4f1d",
     "semantic_hash": "d9bd8285550e9a2165afb2751a4a4f1d"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/LangGameTest.kt": {
-    "mtime": 1798085402.625896,
-    "seen": 1798085413.7901704,
+    "mtime": 1798090163.8184497,
+    "seen": 1798090171.9089274,
     "ast_hash": "70032f23cee71b12364b2f2177c55939",
     "semantic_hash": "70032f23cee71b12364b2f2177c55939"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/LinkListTest.kt": {
-    "mtime": 1798085402.625912,
-    "seen": 1798085413.7901716,
+    "mtime": 1798090163.8184612,
+    "seen": 1798090171.9089284,
     "ast_hash": "4b669dfaf34ae5557481937d0c93307c",
     "semantic_hash": "4b669dfaf34ae5557481937d0c93307c"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/LiveYouTubeTest.kt": {
-    "mtime": 1798085402.6259282,
-    "seen": 1798085413.7901726,
+    "mtime": 1798090163.8184733,
+    "seen": 1798090171.9089293,
     "ast_hash": "82516bbdb9d85edb1858a8cb36d09dac",
     "semantic_hash": "82516bbdb9d85edb1858a8cb36d09dac"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/LlmCoreTest.kt": {
-    "mtime": 1798085402.6259465,
-    "seen": 1798085413.790174,
+    "mtime": 1798090163.818484,
+    "seen": 1798090171.9089303,
     "ast_hash": "7091583b9d07e62b9da283507b50c459",
     "semantic_hash": "7091583b9d07e62b9da283507b50c459"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/LumenCoreTest.kt": {
-    "mtime": 1798085402.625973,
-    "seen": 1798085413.7901752,
+    "mtime": 1798090163.8185,
+    "seen": 1798090171.908931,
     "ast_hash": "d3388f35c3cf3afbf50a600f2625e8cd",
     "semantic_hash": "d3388f35c3cf3afbf50a600f2625e8cd"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/ManifestContractTest.kt": {
-    "mtime": 1798085402.6259964,
-    "seen": 1798085413.7901762,
+    "mtime": 1798090163.8185217,
+    "seen": 1798090171.9089322,
     "ast_hash": "5a52186a6939376b0fa35715dd4d8988",
     "semantic_hash": "5a52186a6939376b0fa35715dd4d8988"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/MediaTest.kt": {
-    "mtime": 1798085402.626014,
-    "seen": 1798085413.7901778,
+    "mtime": 1798090163.8185349,
+    "seen": 1798090171.908933,
     "ast_hash": "1530778b4d7e12e0195c95d755ce2ef7",
     "semantic_hash": "1530778b4d7e12e0195c95d755ce2ef7"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/NavTest.kt": {
-    "mtime": 1798085402.626028,
-    "seen": 1798085413.7901788,
+    "mtime": 1798090163.8185468,
+    "seen": 1798090171.9089339,
     "ast_hash": "dd4c20709fbdcf9fb0823262ad48388f",
     "semantic_hash": "dd4c20709fbdcf9fb0823262ad48388f"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/OutgoingTest.kt": {
-    "mtime": 1798085402.6260421,
-    "seen": 1798085413.7901802,
+    "mtime": 1798090163.8185573,
+    "seen": 1798090171.9089346,
     "ast_hash": "920fbd4baa78117c3993a61acc63d0bf",
     "semantic_hash": "920fbd4baa78117c3993a61acc63d0bf"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/PainsTest.kt": {
-    "mtime": 1798085402.6260567,
-    "seen": 1798085413.7901816,
+    "mtime": 1798090163.8185694,
+    "seen": 1798090171.9089353,
     "ast_hash": "69ee1bf458fd8b40bf913bd81191fe7f",
     "semantic_hash": "69ee1bf458fd8b40bf913bd81191fe7f"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/ParTest.kt": {
-    "mtime": 1798085402.626073,
-    "seen": 1798085413.7901826,
+    "mtime": 1798090163.8185813,
+    "seen": 1798090171.9089365,
     "ast_hash": "70968ec0750b856ac3a110fe49bcd72e",
     "semantic_hash": "70968ec0750b856ac3a110fe49bcd72e"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/ParserFuzzTest.kt": {
-    "mtime": 1798085402.6260872,
-    "seen": 1798085413.7901843,
+    "mtime": 1798090163.818592,
+    "seen": 1798090171.9089372,
     "ast_hash": "035e4b536fb4b791358bf691260fb283",
     "semantic_hash": "035e4b536fb4b791358bf691260fb283"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/PlayerCoreTest.kt": {
-    "mtime": 1798085402.6261039,
-    "seen": 1798085413.7901852,
+    "mtime": 1798090163.8186054,
+    "seen": 1798090171.9089382,
     "ast_hash": "d95c3b46daa576d796ebe82af0f693f2",
     "semantic_hash": "d95c3b46daa576d796ebe82af0f693f2"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/PlaylistTextTest.kt": {
-    "mtime": 1798085402.626122,
-    "seen": 1798085413.7901864,
+    "mtime": 1798090163.8186188,
+    "seen": 1798090171.9089391,
     "ast_hash": "e513061743e25cca5962f9a3c572c79e",
     "semantic_hash": "e513061743e25cca5962f9a3c572c79e"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/PredictTest.kt": {
-    "mtime": 1798085402.6261382,
-    "seen": 1798085413.7901876,
+    "mtime": 1798090163.81863,
+    "seen": 1798090171.9089398,
     "ast_hash": "62faafa67b7be774b91ac8f02ea157ab",
     "semantic_hash": "62faafa67b7be774b91ac8f02ea157ab"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/ProgressTextTest.kt": {
-    "mtime": 1798085402.6261642,
-    "seen": 1798085413.790189,
+    "mtime": 1798090163.8186474,
+    "seen": 1798090171.9089406,
     "ast_hash": "6424c17b3443999f113a7b3611d08fc6",
     "semantic_hash": "6424c17b3443999f113a7b3611d08fc6"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/RecogGiveUpTest.kt": {
-    "mtime": 1798085402.6261787,
-    "seen": 1798085413.7901902,
+    "mtime": 1798090163.818658,
+    "seen": 1798090171.9089415,
     "ast_hash": "e48f9290e5d9498730294a1911a8a465",
     "semantic_hash": "e48f9290e5d9498730294a1911a8a465"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/RelayTextTest.kt": {
-    "mtime": 1798085402.6261938,
-    "seen": 1798085413.7901914,
+    "mtime": 1798090163.8186686,
+    "seen": 1798090171.9089427,
     "ast_hash": "62cfdad9e48ab088c3ff2a528490a32d",
     "semantic_hash": "62cfdad9e48ab088c3ff2a528490a32d"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/RemakeBatchTest.kt": {
-    "mtime": 1798085402.6262085,
-    "seen": 1798085413.7901926,
+    "mtime": 1798090163.8186798,
+    "seen": 1798090171.9089434,
     "ast_hash": "c6f2bdebb5c84baab14a5f024b3f2c3a",
     "semantic_hash": "c6f2bdebb5c84baab14a5f024b3f2c3a"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/RemakeLiveTest.kt": {
-    "mtime": 1798085402.626227,
-    "seen": 1798085413.7901936,
+    "mtime": 1798090163.8186917,
+    "seen": 1798090171.9089441,
     "ast_hash": "8be14c2e5eab8f1cf4408d139c472e30",
     "semantic_hash": "8be14c2e5eab8f1cf4408d139c472e30"
   },
+  "app/src/test/java/org/schabi/newpipe/lumen/RemakeNewsTest.kt": {
+    "mtime": 1798090163.8187058,
+    "seen": 1798090171.9089448,
+    "ast_hash": "0f6c1af56164514a426f21acf4ce3479",
+    "semantic_hash": "0f6c1af56164514a426f21acf4ce3479"
+  },
   "app/src/test/java/org/schabi/newpipe/lumen/RemakeSiftTest.kt": {
-    "mtime": 1798085402.6262443,
-    "seen": 1798085413.790195,
+    "mtime": 1798090163.8187256,
+    "seen": 1798090171.908946,
     "ast_hash": "5850ef8f1996cade1fbc1c8f59a8f3a2",
     "semantic_hash": "5850ef8f1996cade1fbc1c8f59a8f3a2"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/RemakeSyncTest.kt": {
-    "mtime": 1798085402.6262634,
-    "seen": 1798085413.7901964,
+    "mtime": 1798090163.8187382,
+    "seen": 1798090171.9089468,
     "ast_hash": "7b44708de5bba03a5fd062220fb2c250",
     "semantic_hash": "7b44708de5bba03a5fd062220fb2c250"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/RemakeTest.kt": {
-    "mtime": 1798085402.6262813,
-    "seen": 1798085413.7901978,
+    "mtime": 1798090163.8187506,
+    "seen": 1798090171.9089477,
     "ast_hash": "a56dba61bc454245fa5acf4cb12c702c",
     "semantic_hash": "a56dba61bc454245fa5acf4cb12c702c"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/RemakeTopicsTest.kt": {
-    "mtime": 1798085402.6263034,
-    "seen": 1798085413.790199,
+    "mtime": 1798090163.818769,
+    "seen": 1798090171.9089487,
     "ast_hash": "0493a128a768958bdf132bd32f2e5067",
     "semantic_hash": "0493a128a768958bdf132bd32f2e5067"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/RemakeVoiceTest.kt": {
-    "mtime": 1798085402.6263216,
-    "seen": 1798085413.7902002,
+    "mtime": 1798090163.8187823,
+    "seen": 1798090171.9089496,
     "ast_hash": "5f5d2750ddddeace618c28587ae4cd03",
     "semantic_hash": "5f5d2750ddddeace618c28587ae4cd03"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/ReportsTest.kt": {
-    "mtime": 1798085402.6263368,
-    "seen": 1798085413.7902017,
+    "mtime": 1798090163.8187938,
+    "seen": 1798090171.9089506,
     "ast_hash": "937ba3315467cc3ef5c470f0784905ff",
     "semantic_hash": "937ba3315467cc3ef5c470f0784905ff"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/SchemeStylesTest.kt": {
-    "mtime": 1798085402.6263578,
-    "seen": 1798085413.7902029,
+    "mtime": 1798090163.8188066,
+    "seen": 1798090171.9089515,
     "ast_hash": "6f8a202807b8608b39a9d8ad5f13c71f",
     "semantic_hash": "6f8a202807b8608b39a9d8ad5f13c71f"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/SeoGraphTest.kt": {
-    "mtime": 1798085402.6263747,
-    "seen": 1798085413.7902038,
+    "mtime": 1798090163.81882,
+    "seen": 1798090171.9089522,
     "ast_hash": "07dbf02ece6d00a45eccc029118f0b01",
     "semantic_hash": "07dbf02ece6d00a45eccc029118f0b01"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/ShortsSearchTest.kt": {
-    "mtime": 1798085402.6263921,
-    "seen": 1798085413.7902052,
+    "mtime": 1798090163.8188326,
+    "seen": 1798090171.9089534,
     "ast_hash": "ab8667c3fd23305fee32be1553177650",
     "semantic_hash": "ab8667c3fd23305fee32be1553177650"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioAlignTest.kt": {
-    "mtime": 1798085402.6264076,
-    "seen": 1798085413.7902064,
+    "mtime": 1798090163.8188438,
+    "seen": 1798090171.9089544,
     "ast_hash": "0e8a19d979bb8c9d2a079a04d79c5fa4",
     "semantic_hash": "0e8a19d979bb8c9d2a079a04d79c5fa4"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioAssistTest.kt": {
-    "mtime": 1798085402.6264234,
-    "seen": 1798085413.7902079,
+    "mtime": 1798090163.8188555,
+    "seen": 1798090171.908955,
     "ast_hash": "c10be12f1ffc29981b4744be64575660",
     "semantic_hash": "c10be12f1ffc29981b4744be64575660"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioAudioTest.kt": {
-    "mtime": 1798085402.6264396,
-    "seen": 1798085413.7902088,
+    "mtime": 1798090163.8188667,
+    "seen": 1798090171.9089558,
     "ast_hash": "c095ef5997b52abc9eeebaa01b4f4641",
     "semantic_hash": "c095ef5997b52abc9eeebaa01b4f4641"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioAutoTest.kt": {
-    "mtime": 1798085402.6264653,
-    "seen": 1798085413.79021,
+    "mtime": 1798090163.8188822,
+    "seen": 1798090171.908957,
     "ast_hash": "e4e2d27affefa553fe5022ec84b8c9c9",
     "semantic_hash": "e4e2d27affefa553fe5022ec84b8c9c9"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioBeatsTest.kt": {
-    "mtime": 1798085402.6264825,
-    "seen": 1798085413.7902117,
+    "mtime": 1798090163.8189006,
+    "seen": 1798090171.9089577,
     "ast_hash": "526b90c25f175ff0330c081714847adc",
     "semantic_hash": "526b90c25f175ff0330c081714847adc"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioBonesTest.kt": {
-    "mtime": 1798085402.6264985,
-    "seen": 1798085413.7902129,
+    "mtime": 1798090163.8189123,
+    "seen": 1798090171.9089584,
     "ast_hash": "f9b2cbfe754d7b708382cebd2a27d308",
     "semantic_hash": "f9b2cbfe754d7b708382cebd2a27d308"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioCartoonTest.kt": {
-    "mtime": 1798085402.6265173,
-    "seen": 1798085413.790214,
+    "mtime": 1798090163.8189297,
+    "seen": 1798090171.9089592,
     "ast_hash": "ddb6f29a889ce501c7509516b18e00d7",
     "semantic_hash": "ddb6f29a889ce501c7509516b18e00d7"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioCharTest.kt": {
-    "mtime": 1798085402.6265347,
-    "seen": 1798085413.7902155,
+    "mtime": 1798090163.8189428,
+    "seen": 1798090171.9089603,
     "ast_hash": "d4a5d605fc91016380d736adfd04e0eb",
     "semantic_hash": "d4a5d605fc91016380d736adfd04e0eb"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioCutsTest.kt": {
-    "mtime": 1798085402.6265674,
-    "seen": 1798085413.7902167,
+    "mtime": 1798090163.8189566,
+    "seen": 1798090171.908961,
     "ast_hash": "f91d438ef1f44a779233f8bb8fda924c",
     "semantic_hash": "f91d438ef1f44a779233f8bb8fda924c"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioDirectTest.kt": {
-    "mtime": 1798085402.6265893,
-    "seen": 1798085413.7902179,
+    "mtime": 1798090163.8189733,
+    "seen": 1798090171.9089618,
     "ast_hash": "9bf1def1ba2e7856f8b3f7c56844d62a",
     "semantic_hash": "9bf1def1ba2e7856f8b3f7c56844d62a"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioDraftsTest.kt": {
-    "mtime": 1798085402.6266165,
-    "seen": 1798085413.7902193,
+    "mtime": 1798090163.8189893,
+    "seen": 1798090171.9089627,
     "ast_hash": "194265b5299f2d67074714b7235ec8bc",
     "semantic_hash": "194265b5299f2d67074714b7235ec8bc"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioEditTest.kt": {
-    "mtime": 1798085402.6266327,
-    "seen": 1798085413.7902207,
+    "mtime": 1798090163.8190014,
+    "seen": 1798090171.9089637,
     "ast_hash": "8d3d8a9d527c0be317ba5ef04067543e",
     "semantic_hash": "8d3d8a9d527c0be317ba5ef04067543e"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioExplainTest.kt": {
-    "mtime": 1798085402.626654,
-    "seen": 1798085413.7902222,
+    "mtime": 1798090163.8190184,
+    "seen": 1798090171.9089644,
     "ast_hash": "a6deb615f3b7ba9eb675b947669eae8f",
     "semantic_hash": "a6deb615f3b7ba9eb675b947669eae8f"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioLangTest.kt": {
-    "mtime": 1798085402.62667,
-    "seen": 1798085413.7902234,
+    "mtime": 1798090163.81903,
+    "seen": 1798090171.9089653,
     "ast_hash": "39dc85f6c512065c95d75c37e665edba",
     "semantic_hash": "39dc85f6c512065c95d75c37e665edba"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioLayersTest.kt": {
-    "mtime": 1798085402.6266856,
-    "seen": 1798085413.7902246,
+    "mtime": 1798090163.8190424,
+    "seen": 1798090171.908966,
     "ast_hash": "d2393a557f98594d717351011bd3e84b",
     "semantic_hash": "d2393a557f98594d717351011bd3e84b"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioMixAssistTest.kt": {
-    "mtime": 1798085402.626701,
-    "seen": 1798085413.7902262,
+    "mtime": 1798090163.8190546,
+    "seen": 1798090171.9089673,
     "ast_hash": "d0b52de2623ad1c8129db764b2adeee6",
     "semantic_hash": "d0b52de2623ad1c8129db764b2adeee6"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioMixTest.kt": {
-    "mtime": 1798085402.6267207,
-    "seen": 1798085413.7902274,
+    "mtime": 1798090163.8190916,
+    "seen": 1798090171.908968,
     "ast_hash": "65dbdd98e5df80be58f3508afc61920e",
     "semantic_hash": "65dbdd98e5df80be58f3508afc61920e"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioMusicRetryTest.kt": {
-    "mtime": 1798085402.6267445,
-    "seen": 1798085413.790229,
+    "mtime": 1798090163.8191109,
+    "seen": 1798090171.908969,
     "ast_hash": "c37b3dcdab90731aa2c460496aadb33d",
     "semantic_hash": "c37b3dcdab90731aa2c460496aadb33d"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioOverlayTest.kt": {
-    "mtime": 1798085402.6267624,
-    "seen": 1798085413.7902303,
+    "mtime": 1798090163.8191233,
+    "seen": 1798090171.9089696,
     "ast_hash": "661f6b6e6c1c219189e11a6d004ebc7e",
     "semantic_hash": "661f6b6e6c1c219189e11a6d004ebc7e"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioParTest.kt": {
-    "mtime": 1798085402.626781,
-    "seen": 1798085413.7902315,
+    "mtime": 1798090163.819138,
+    "seen": 1798090171.9089706,
     "ast_hash": "f88481d8c5391c998e898478ddec20bb",
     "semantic_hash": "f88481d8c5391c998e898478ddec20bb"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioPrompterTest.kt": {
-    "mtime": 1798085402.6267974,
-    "seen": 1798085413.790233,
+    "mtime": 1798090163.8191507,
+    "seen": 1798090171.9089715,
     "ast_hash": "b692d6aec094d4e766b02b88fb8a05ab",
     "semantic_hash": "b692d6aec094d4e766b02b88fb8a05ab"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioSchemeTest.kt": {
-    "mtime": 1798085402.6268163,
-    "seen": 1798085413.7902339,
+    "mtime": 1798090163.8191652,
+    "seen": 1798090171.9089723,
     "ast_hash": "05a766c0b7160e61ea42949a61ee0ae2",
     "semantic_hash": "05a766c0b7160e61ea42949a61ee0ae2"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioSharedFilesTest.kt": {
-    "mtime": 1798085402.6268342,
-    "seen": 1798085413.790235,
+    "mtime": 1798090163.81918,
+    "seen": 1798090171.9089732,
     "ast_hash": "34618b99d3e3b645a752d011cda4ed9f",
     "semantic_hash": "34618b99d3e3b645a752d011cda4ed9f"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioStockTest.kt": {
-    "mtime": 1798085402.6268506,
-    "seen": 1798085413.7902365,
+    "mtime": 1798090163.8191924,
+    "seen": 1798090171.9089742,
     "ast_hash": "95e757741469f5d3400fadbf3bfed433",
     "semantic_hash": "95e757741469f5d3400fadbf3bfed433"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioTemplatesTest.kt": {
-    "mtime": 1798085402.6268706,
-    "seen": 1798085413.7902377,
+    "mtime": 1798090163.8192065,
+    "seen": 1798090171.908975,
     "ast_hash": "286fc7b3ea0498f8de74dcf9da476e0e",
     "semantic_hash": "286fc7b3ea0498f8de74dcf9da476e0e"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StudioTest.kt": {
-    "mtime": 1798085402.6268928,
-    "seen": 1798085413.7902393,
+    "mtime": 1798090163.8192234,
+    "seen": 1798090171.9089758,
     "ast_hash": "9d7ac9b51fed0788a17a9e8c4c5b7e89",
     "semantic_hash": "9d7ac9b51fed0788a17a9e8c4c5b7e89"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/StyleTest.kt": {
-    "mtime": 1798085402.6269207,
-    "seen": 1798085413.7902405,
+    "mtime": 1798090163.819247,
+    "seen": 1798090171.9089768,
     "ast_hash": "4daf1e55eb95c02b55c806878f7f57f0",
     "semantic_hash": "4daf1e55eb95c02b55c806878f7f57f0"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/TaskHealthTest.kt": {
-    "mtime": 1798085402.6269398,
-    "seen": 1798085413.7902415,
+    "mtime": 1798090163.819266,
+    "seen": 1798090171.9089777,
     "ast_hash": "bcec760f5eb4ed39d4d8abed5686056a",
     "semantic_hash": "bcec760f5eb4ed39d4d8abed5686056a"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/TasksTest.kt": {
-    "mtime": 1798085402.6269567,
-    "seen": 1798085413.7902431,
+    "mtime": 1798090163.8192787,
+    "seen": 1798090171.9089787,
     "ast_hash": "78d376364a631dfd91d899d37f6ef990",
     "semantic_hash": "78d376364a631dfd91d899d37f6ef990"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/TemplatesCatalogTest.kt": {
-    "mtime": 1798085402.6269732,
-    "seen": 1798085413.790244,
+    "mtime": 1798090163.8192933,
+    "seen": 1798090171.9089794,
     "ast_hash": "b63056d05de19df4a8a54b72d21f0aef",
     "semantic_hash": "b63056d05de19df4a8a54b72d21f0aef"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/TextScanTest.kt": {
-    "mtime": 1798085402.6269913,
-    "seen": 1798085413.7902453,
+    "mtime": 1798090163.8193076,
+    "seen": 1798090171.9089801,
     "ast_hash": "2b9f8b4f4990ca13b846e7d3b0180e0f",
     "semantic_hash": "2b9f8b4f4990ca13b846e7d3b0180e0f"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/TextTest.kt": {
-    "mtime": 1798085402.6270082,
-    "seen": 1798085413.7902467,
+    "mtime": 1798090163.8193197,
+    "seen": 1798090171.9089813,
     "ast_hash": "13f563957e20f49d428347b944074001",
     "semantic_hash": "13f563957e20f49d428347b944074001"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/TopicFilterTest.kt": {
-    "mtime": 1798085402.6270251,
-    "seen": 1798085413.790248,
+    "mtime": 1798090163.8193326,
+    "seen": 1798090171.908982,
     "ast_hash": "30bc885ad6b697b9fd9fa99545cc1e9e",
     "semantic_hash": "30bc885ad6b697b9fd9fa99545cc1e9e"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/TtsPoolTest.kt": {
-    "mtime": 1798085402.6270423,
-    "seen": 1798085413.7902489,
+    "mtime": 1798090163.8193452,
+    "seen": 1798090171.9089828,
     "ast_hash": "3c5f2c9c2228201e470e5a112b8f7a8b",
     "semantic_hash": "3c5f2c9c2228201e470e5a112b8f7a8b"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/TtsRetryTest.kt": {
-    "mtime": 1798085402.6270669,
-    "seen": 1798085413.7902503,
+    "mtime": 1798090163.8193583,
+    "seen": 1798090171.9089835,
     "ast_hash": "31b99ce2be54ced33cdadf89ec5a7225",
     "semantic_hash": "31b99ce2be54ced33cdadf89ec5a7225"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/UpdateCheckTest.kt": {
-    "mtime": 1798085402.6270878,
-    "seen": 1798085413.7902513,
+    "mtime": 1798090163.8193707,
+    "seen": 1798090171.9089847,
     "ast_hash": "0b7ae6fd297268be1795582a063002e7",
     "semantic_hash": "0b7ae6fd297268be1795582a063002e7"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/UpdatesTest.kt": {
-    "mtime": 1798085402.6271045,
-    "seen": 1798085413.7902524,
+    "mtime": 1798090163.8193836,
+    "seen": 1798090171.9089854,
     "ast_hash": "506121417eb765c48a3c6c07637747b5",
     "semantic_hash": "506121417eb765c48a3c6c07637747b5"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/UxLogicTest.kt": {
-    "mtime": 1798085402.6271234,
-    "seen": 1798085413.7902536,
+    "mtime": 1798090163.8193984,
+    "seen": 1798090171.908986,
     "ast_hash": "6f5c14fa1cc125fc20e994d6aa12c7bc",
     "semantic_hash": "6f5c14fa1cc125fc20e994d6aa12c7bc"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/VoiceToneTest.kt": {
-    "mtime": 1798085402.6271417,
-    "seen": 1798085413.7902548,
+    "mtime": 1798090163.819414,
+    "seen": 1798090171.908987,
     "ast_hash": "d4db92c1a2a8461fcee9502d187559bb",
     "semantic_hash": "d4db92c1a2a8461fcee9502d187559bb"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/WatchDigestTest.kt": {
-    "mtime": 1798085402.6271586,
-    "seen": 1798085413.7902558,
+    "mtime": 1798090163.819427,
+    "seen": 1798090171.908988,
     "ast_hash": "ea49fbaaea605df4e3a48e9c01ad139b",
     "semantic_hash": "ea49fbaaea605df4e3a48e9c01ad139b"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/WatchTest.kt": {
-    "mtime": 1798085402.6271794,
-    "seen": 1798085413.7902572,
+    "mtime": 1798090163.8194418,
+    "seen": 1798090171.908989,
     "ast_hash": "dfb0e8c730a5b7d9e51ac26646411bf2",
     "semantic_hash": "dfb0e8c730a5b7d9e51ac26646411bf2"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/WebLayerTest.kt": {
-    "mtime": 1798085402.6271985,
-    "seen": 1798085413.7902584,
+    "mtime": 1798090163.8194556,
+    "seen": 1798090171.9089897,
     "ast_hash": "b10c3578844b1f86a15b5a004ffb299c",
     "semantic_hash": "b10c3578844b1f86a15b5a004ffb299c"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/WizardStepsTest.kt": {
-    "mtime": 1798085402.6272182,
-    "seen": 1798085413.7902596,
+    "mtime": 1798090163.819471,
+    "seen": 1798090171.9089904,
     "ast_hash": "afbad8d413184480709f677b12411d7c",
     "semantic_hash": "afbad8d413184480709f677b12411d7c"
   },
   "app/src/test/java/org/schabi/newpipe/lumen/YtFallbackTest.kt": {
-    "mtime": 1798085402.6272352,
-    "seen": 1798085413.790261,
+    "mtime": 1798090163.8194833,
+    "seen": 1798090171.9089916,
     "ast_hash": "fa3946a6ab6604fd54e26af8ddfcec2d",
     "semantic_hash": "fa3946a6ab6604fd54e26af8ddfcec2d"
   }

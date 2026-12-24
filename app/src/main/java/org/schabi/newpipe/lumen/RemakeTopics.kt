@@ -350,7 +350,7 @@ object RemakeTopics {
         val now = System.currentTimeMillis()
         val today = next(now)
         // the morning that is being got ready was searched already: the one after it
-        val done = list().filter { it.on }.let { l -> l.isNotEmpty() && l.all { it.lastDay == TopicLogic.dayOf(today, ZoneId.systemDefault()) } }
+        val done = (list().filter { it.on }.map { it.lastDay } + RemakeNews.list().filter { it.on }.map { it.lastDay }).let { l -> l.isNotEmpty() && l.all { it == TopicLogic.dayOf(today, ZoneId.systemDefault()) } }
         val at = if (done) next(today + 1000) else today
         set(ctx, at)
     }
@@ -369,24 +369,29 @@ object RemakeTopics {
 
     /** The morning search for the time [at]; [onEnd] (main thread) — true when it has to be tried again. */
     fun runMorning(ctx: Context, at: Long, onEnd: (Boolean) -> Unit) {
-        if (task() != null) return onEnd(true)
+        if (task() != null || RemakeNews.task() != null) return onEnd(true)
         val day = TopicLogic.dayOf(at, ZoneId.systemDefault())
         val todo = list().filter { it.on && it.lastDay != day }
-        RemakeLog.i("", "morning search for $day: ${todo.size} themes")
+        val news = RemakeNews.list().filter { it.on && it.lastDay != day }
+        RemakeLog.i("", "morning search for $day: ${todo.size} themes, ${news.size} of news")
         fun finish() {
             val now = System.currentTimeMillis()
-            if (todo.isNotEmpty()) job(ctx, JOB_NOTE, "note", at, maxOf(1000L, at - now), maxOf(60_000L, at - now + 5 * 60_000L), false)
+            if (todo.isNotEmpty() || news.isNotEmpty()) job(ctx, JOB_NOTE, "note", at, maxOf(1000L, at - now), maxOf(60_000L, at - now + 5 * 60_000L), false)
             // the morning after this one, even when a theme failed: no endless repeats
             if (morning) set(ctx, next(maxOf(now, at) + 1000))
         }
-        if (todo.isEmpty()) { finish(); return onEnd(false) }
-        run(ctx, todo, day) { e ->
-            if (e != null && e !is CancellationException && System.currentTimeMillis() < at + 6 * 3_600_000L) onEnd(true) else { finish(); onEnd(false) }
+        fun end(vararg l: Throwable?) {
+            if (l.any { it != null && it !is CancellationException } && System.currentTimeMillis() < at + 6 * 3_600_000L) onEnd(true) else { finish(); onEnd(false) }
         }
+        // the news first: they take a minute, the videos much longer
+        fun videos(e: Throwable?) = if (todo.isEmpty()) end(e) else run(ctx, todo, day) { end(e, it) }
+        if (news.isEmpty()) videos(null) else RemakeNews.run(ctx, news, day) { videos(it) }
     }
 
     /** "Cars: 100 new · Animals: 80 new". */
     fun note(ctx: Context) {
+        RemakeNews.note(ctx)
+        if (list().none { it.on }) return
         val l = list().filter { it.on }.mapNotNull { t -> found(t.id).let { s -> if (s.viewedAt < s.at && s.found.isNotEmpty()) t.name to s.found.size else null } }
         val title = if (l.isEmpty()) t("🌅 Новых видео не нашлось", "🌅 No new videos were found") else t("🌅 Новые видео: ", "🌅 New videos: ") + l.sumOf { it.second }
         val body = if (l.isEmpty()) t("Откройте «Темы»: там видно, что случилось.", "Open Themes to see what happened.") else l.joinToString(" · ") { "${it.first}: ${it.second}" }
@@ -567,6 +572,15 @@ object RemakeTopics {
         }.getOrElse { e -> if (e is CancellationException) throw e; RemakeLog.w("", "graph pick: ${e.message}"); emptyList() }
         RemakeLog.i("", "graph: ${got.size} fit, ${pick.size} of ${part.size} on the theme")
         return if (pick.isEmpty()) part else pick.map { part[it] }
+    }
+
+    /** [l] with the shape and, for [text], the texts on the picture of every video. */
+    internal fun look(l: List<RFound>, text: Boolean): List<RFound> {
+        val f = frames(l)
+        val s = shapes(l, f)
+        if (!text) return s
+        val scan = try { TextScan(Lumen.app) } catch (e: Throwable) { RemakeLog.w("", "text detector: ${e.message}"); return s }
+        return scan.use { texts(it, s, f) }.let { lv -> s.mapIndexed { k, x -> x.copy(text = lv[k] ?: -1) } }
     }
 
     /** Three frames of every video by its id. */

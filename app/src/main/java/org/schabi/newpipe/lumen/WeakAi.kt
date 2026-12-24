@@ -98,6 +98,7 @@ object WeakAi {
         task.startsWith("remake_proof") -> t("Вычитка текста ролика", "Proofreading of a video")
         task == "remake_find" || task == "remake_pick" -> t("Поиск видео для пачки", "Finding videos for a batch")
         task == "remake_topic" -> t("Запросы для тем", "Queries of the themes")
+        task == "remake_news" -> t("Новости для роликов", "News for videos")
         task.startsWith("remake") -> t("Ролики", "Clips")
         task.startsWith("studio_tts") -> t("Озвучка в Студии", "Voice in the Studio")
         task.startsWith("studio") -> t("Студия", "Studio")

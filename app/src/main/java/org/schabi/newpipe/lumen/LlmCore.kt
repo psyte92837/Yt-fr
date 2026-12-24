@@ -520,9 +520,17 @@ object GeminiKeys {
     const val RATE_MS = 60_000L
     const val KEY_MS = 6 * 3_600_000L
 
+    /** Where the next key begins right after another one: earlier builds stored several keys glued together. */
+    private val GLUED = Regex("(?<=[A-Za-z0-9_.-]{35})(?=AIza[A-Za-z0-9_-]{35}|AQ\\.[A-Za-z0-9_-]{20})")
+    /** Marks without a picture that come along with a copied text. */
+    private val HIDDEN = Regex("[\\u200B-\\u200F\\u2060\\uFEFF\\u00AD]")
+
     /** Keys pasted one per line (or separated by spaces, commas), cleaned like a key field, without repeats. */
     fun parse(text: String): List<String> =
-        text.split(Regex("[\\s,;]+")).map { KeyText.clean(it) }.filter { it.length >= 20 }.distinct().take(MAX)
+        text.replace(HIDDEN, "").split(Regex("[\\s\\u00A0,;]+")).map { KeyText.clean(it) }.flatMap { it.split(GLUED) }.filter { it.length >= 20 }.distinct().take(MAX)
+
+    /** Several keys as one text for [KeyVault], which drops every space and line break. */
+    fun pack(keys: List<String>): String = keys.distinct().take(MAX).joinToString(",")
 
     /** Why another key may help; null = the same for every key (region, bad request, server) — no switching. */
     fun why(code: Int, raw: String): Why? {

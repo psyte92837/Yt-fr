@@ -32,6 +32,8 @@ class StockTurboTest {
         assertNull(StockTurbo.failure(200, json, "{}"))
         assertEquals(StockFail.BAD_KEY, StockTurbo.failure(401, json, ""))
         assertEquals(StockFail.BAD_KEY, StockTurbo.failure(400, "text/html", "[ERROR 400] Invalid or missing API key"))
+        // the real answer of Pixabay
+        assertEquals(StockFail.BAD_KEY, StockTurbo.failure(400, "text/plain", "[ERROR 400] Invalid or missing API key (https://pixabay.com/api/docs/)."))
         assertEquals(StockFail.LIMIT, StockTurbo.failure(429, json, ""))
         assertEquals(StockFail.BLOCKED, StockTurbo.failure(403, "text/html", "<title>Just a moment...</title>"))
         assertEquals(StockFail.FAILED, StockTurbo.failure(200, "text/html", "<html>"))
@@ -90,6 +92,9 @@ class StockTurboTest {
         assertEquals(listOf("pexels" to false, "pixabay" to false, "commons" to false), StockTurbo.plan(StockTurbo.VIDEO, all))
         assertEquals(listOf("openverse" to true), StockTurbo.plan(StockTurbo.PHOTO, setOf(StockTurbo.COMMONS_FREE)))
         assertEquals(6, StockTurbo.plan(StockTurbo.ANY, all).size)
+        // the catalogs without a key are the last to be asked
+        assertEquals(listOf(4, 2), StockTurbo.rounds(StockTurbo.plan(StockTurbo.ANY, all)).map { it.size })
+        assertEquals(1, StockTurbo.rounds(StockTurbo.plan(StockTurbo.VIDEO, setOf(StockTurbo.COMMONS_FREE))).size)
     }
 
     @Test

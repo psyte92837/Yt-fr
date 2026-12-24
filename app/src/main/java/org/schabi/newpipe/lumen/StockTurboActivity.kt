@@ -310,7 +310,7 @@ class StockTurboActivity : LumenBase() {
     /** Everything found for [query] in the chosen catalogs; [why] collects the services that failed. */
     private fun search(query: String, plan: List<Pair<String, Boolean>>, asp: StudioAspect, page: Int, why: MutableMap<String, StockFail>): List<StockClip> {
         val lang = if (query.all { it.code < 128 }) "" else EdgeTts.detectLang(query).orEmpty()
-        fun once(q: String, a: StudioAspect?) = Par.mapAll(plan, 4) { _, (source, photo) ->
+        fun ask(part: List<Pair<String, Boolean>>, q: String, a: StudioAspect?) = Par.mapAll(part, 4) { _, (source, photo) ->
             try {
                 StudioBroll.stock(StockQuery(source, photo, q, a, lang, page))
             } catch (e: StockException) {
@@ -318,6 +318,7 @@ class StockTurboActivity : LumenBase() {
                 emptyList()
             }
         }.flatten()
+        fun once(q: String, a: StudioAspect?) = StockTurbo.rounds(plan).firstNotNullOfOrNull { part -> ask(part, q, a).ifEmpty { null } }.orEmpty()
         // the exact words first, then any shape of the frame, then fewer words
         once(query, asp).let { if (it.isNotEmpty() || page > 1) return it }
         for (q in StudioStock.ladder(query)) once(q, null).let { if (it.isNotEmpty()) return it }
@@ -328,7 +329,8 @@ class StockTurboActivity : LumenBase() {
         sourceName(s) + ": " + when (w) {
             StockFail.NO_KEY -> t("нет ключа", "no key")
             StockFail.BAD_KEY -> t("ключ не подошёл, проверьте его", "the key was refused, check it")
-            StockFail.LIMIT -> t("лимит запросов исчерпан, попробуйте позже или добавьте ещё ключ", "the request limit is reached, try later or add another key")
+            StockFail.LIMIT -> if (StockTurbo.keyless(s)) t("поиск без ключа ограничен, лимит исчерпан. С ключами Pexels или Pixabay запросов намного больше", "searching without a key is limited and the limit is reached. Pexels or Pixabay keys allow far more")
+            else t("лимит запросов исчерпан, попробуйте позже или добавьте ещё ключ", "the request limit is reached, try later or add another key")
             StockFail.BLOCKED -> t("сервис не пускает из этой сети", "the service blocks this network")
             StockFail.FAILED -> t("сервис не ответил", "the service did not answer")
         }
@@ -495,9 +497,9 @@ class StockTurboActivity : LumenBase() {
 /** Free keys of Pexels and Pixabay (the catalogs of Wikimedia need none): several per service, checked before they are saved; they stay on the phone. */
 fun LumenBase.stockKeySheet(onChange: () -> Unit) {
     bottomSheet(t("🔑 Ключи Pexels и Pixabay", "🔑 Pexels and Pixabay keys"), {}) { dismiss ->
-        muted(t("Без ключей ищем только в Wikimedia и Openverse. Бесплатные ключи Pexels и Pixabay дают намного больше выбора. " +
+        muted(t("Без ключей ищем только в Wikimedia и Openverse, а там всего несколько поисков в день. Бесплатные ключи Pexels и Pixabay дают намного больше выбора. " +
             "Можно вставить несколько ключей через запятую: они чередуются. Ключи хранятся только на телефоне, зашифрованными.",
-            "Without keys only Wikimedia and Openverse are searched. Free Pexels and Pixabay keys give far more choice. " +
+            "Without keys only Wikimedia and Openverse are searched, just a few searches a day. Free Pexels and Pixabay keys give far more choice. " +
                 "Several keys can be pasted, separated by commas: they take turns. The keys stay on the phone, encrypted."))
         listOf(Triple("Pexels", StudioStock.PEXELS_KEY, StudioStock.PEXELS_KEY_URL), Triple("Pixabay", StudioStock.PIXABAY_KEY, StudioStock.PIXABAY_KEY_URL)).forEach { (name, id, url) ->
             val n = StockTurbo.keys(KeyVault.get(id)).size

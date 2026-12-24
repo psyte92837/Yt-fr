@@ -123,6 +123,15 @@ object StockTurbo {
 
     const val COMMONS_FREE = "free"
 
+    fun keyless(source: String) = source == StudioStock.COMMONS || source == StudioStock.OPENVERSE
+
+    /**
+     * [plan] in the order of asking: the catalogs without a key allow few searches (Openverse: 10 a day), so they
+     * are asked only when the ones with a key found nothing.
+     */
+    fun rounds(plan: List<Pair<String, Boolean>>): List<List<Pair<String, Boolean>>> =
+        plan.partition { !keyless(it.first) }.toList().filter { it.isNotEmpty() }
+
     /**
      * The script edited as text has no stock files: they come back from the [saved] one by the words of the scene.
      * [exists] = the file is still on the phone.

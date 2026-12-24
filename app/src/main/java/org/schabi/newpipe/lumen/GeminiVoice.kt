@@ -85,6 +85,16 @@ object GeminiVoice {
         if (model(id) == AUTO) listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview") else listOf(model(id))
 
     /**
+     * The same by the author's own [order]: nothing but it, as it stands. Without one, a reading with an instruction
+     * ([toned]) starts from the models that follow it.
+     */
+    fun chain(id: String, order: List<String>, toned: Boolean): List<String> =
+        order.distinct().ifEmpty { chain(id).let { l -> if (toned) l.sortedBy { !obeys(it) } else l } }
+
+    /** Voice models among [all] the models of a key. */
+    fun voiceModels(all: List<String>): List<String> = all.filter { it.startsWith("gemini") && "tts" in it }
+
+    /**
      * Should "Auto" try the next model after HTTP [code] with [raw] body? Yes for a missing model, a limit
      * or an overload of this model; no for a bad key or a blocked region (another model would fail the same way).
      */

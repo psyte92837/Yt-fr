@@ -811,6 +811,8 @@ class RemakeActivity : LumenBase() {
     /** Quick look at a found video: a big picture, its data, to watch it in the player, to tick it. */
     private fun textLabel(f: RFound): String? = when {
         f.why == "shape" -> when (f.shape) { Shape.TALL -> t("вертикальное", "vertical"); Shape.WIDE -> t("горизонтальное", "horizontal"); else -> t("ориентация не определена", "orientation unknown") }
+        f.why == "length" -> t("не та длина", "another length")
+        f.why == "old" -> t("старше выбранного срока", "older than chosen")
         f.why.isNotEmpty() -> t("язык речи: ", "speech: ") + (VideoLang.all.firstOrNull { it.first == f.why }?.second ?: f.why)
         else -> textFound(f)
     }

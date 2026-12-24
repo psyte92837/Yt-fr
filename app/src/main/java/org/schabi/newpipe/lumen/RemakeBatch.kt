@@ -239,16 +239,26 @@ object RemakeBatch {
                 queries = RemakeFind.searchQueries(a, request, maxSec)
                 if (queries.isNotEmpty()) {
                     val need = count - good.size
-                    val videos = YouTube.search(queries, SearchFilters(limit = maxOf(need * 2, 40)), stop) { n, q ->
+                    val sf = SearchFilters(limit = maxOf(need * 2, 40))
+                    val short = if (maxSec > TopicLogic.SHORTS_SEC) emptyList() else ShortsSearch.search(queries, sf, stop, { true }) { n, q ->
+                        if (task.cancelled) stop.set(true)
+                        say(t("Ищу шортсы: найдено $n · $q", "Searching Shorts: $n found · $q"))
+                    }.let { l ->
+                        // the cards have no length
+                        val pages = Par.map(l) { _, v -> WatchNext.get(v.id) }
+                        l.mapIndexed { k, v -> pages[k]?.let { p -> v.copy(duration = p.duration, channel = p.channel) } ?: v }
+                    }
+                    BgTasks.checkpoint()
+                    val videos = if (short.size >= need) short else short + YouTube.search(queries, sf, stop) { n, q ->
                         if (task.cancelled) stop.set(true)
                         say(t("Ищу на YouTube: найдено $n · $q", "Searching YouTube: $n found · $q"))
                     }
                     BgTasks.checkpoint()
                     val have = good.map { it.id }.toSet()
-                    val fit = videos.filter { RemakeFind.fitsVideo(it.duration, it.isShort, maxSec) && it.id != srcId && it.id !in have }.map {
+                    val fit = videos.distinctBy { it.id }.filter { RemakeFind.fitsVideo(it.duration, it.isShort, maxSec) && it.id != srcId && it.id !in have }.map {
                         RFound(it.id, it.url, it.title, it.channel, maxOf(0L, it.duration) * 1000, it.views, it.thumb.ifBlank { "https://i.ytimg.com/vi/${it.id}/mqdefault.jpg" }, it.isShort, it.uploadText)
                     }
-                    RemakeLog.i("", "search ${queries.size} queries: found ${videos.size}, fit ${fit.size}")
+                    RemakeLog.i("", "search ${queries.size} queries: found ${videos.size} (shorts ${short.size}), fit ${fit.size}")
                     val more = if (fit.size <= need) fit else {
                         say(t("Gemini выбирает лучшие из ${fit.size}…", "Gemini picks the best of ${fit.size}…"))
                         val pick = runCatching {

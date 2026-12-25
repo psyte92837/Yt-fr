@@ -17,3 +17,9 @@ GitHub:
   departuremono.otf — https://github.com/rektdeckard/departure-mono (subset), MIT, licenses/departuremono-LICENSE.txt.
 Own fonts of Lumen (SIL OFL 1.1, drawn by tools/fonts/lumen_pixel.py from 5x7 bitmaps, rebuilt byte for byte by it):
   lumenpixel (square pixels), lumenled (round LED dots), lumenscan (CRT scanlines). Capitals only; lower case maps to them.
+
+Added 25.12.2026 (caption styles: Tatar fairy tale, oriental neon). All have the Tatar letters Ә Ө Ү Җ Ң Һ and the Kazakh and Bashkir ones.
+Own fonts of Lumen (SIL OFL 1.1, drawn by tools/fonts/lumen_orient.py, rebuilt by it): lumenshamail (reed pen after Tatar shamail
+  calligraphy; the first and the last letters of a word get curls, OpenType "calt"), lumenkufi (square Kufic). Capitals only; lower case maps to them.
+Google Fonts (from fonts.gstatic.com, SIL OFL 1.1, no Reserved Font Name), subset to Latin, Latin-1 and Cyrillic: rubikgemstones, oi, alice;
+  elmessiri (Bold) — has no Tatar letters, they were added from its own shapes by tools/fonts/elmessiri_tatar.py.

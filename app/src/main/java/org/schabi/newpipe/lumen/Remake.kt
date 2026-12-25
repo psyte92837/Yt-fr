@@ -873,7 +873,7 @@ object Remake {
     /** Letters of Tatar, Kazakh, Bashkir… that most caption fonts of the app do not have. */
     private const val RARE = "ӘәӨөҮүҖҗҢңҺһҚқҒғҰұІіҠҡҘҙҪҫҲҳҶҷӢӣӮӯ"
     /** Fonts of the app that have them (checked by RemakeTest on the files). */
-    val WIDE_FONTS = setOf("comfortaa", "yesevaone", "pressstart2p")
+    val WIDE_FONTS = setOf("comfortaa", "yesevaone", "pressstart2p", "lumenshamail", "lumenkufi", "elmessiri", "rubikgemstones", "oi", "alice")
 
     /** Font to put over caption style [style] so that every letter of [text] comes from one font; "" = the style's own. */
     fun fontFor(text: String, style: String): String {

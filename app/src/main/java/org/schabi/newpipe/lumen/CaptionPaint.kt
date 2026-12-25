@@ -6,8 +6,11 @@ package org.schabi.newpipe.lumen
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import kotlin.math.max
 import kotlin.math.min
@@ -66,12 +69,14 @@ class CaptionPaint(private val face: (String) -> Typeface) {
     class CapInk(
         val ink: Int, val hot: Int, val boxColor: Int, val stroke: Float = 0f, val strokeColor: Int = 0xE6000000.toInt(),
         val shadow: String = "none", val shadowColor: Int = 0, val dimPending: Boolean = false,
-        /** Bottom colour of a top-to-bottom gradient fill (null = flat [ink]). */
+        /** Last colour of a gradient fill (null = flat [ink]). */
         val ink2: Int? = null,
         /** A second, outer outline around the first one (width as a fraction of the letter size). */
         val stroke2: Float = 0f, val stroke2Color: Int = 0xFF000000.toInt(),
         /** Only the outline is drawn; the said word is filled with the accent. */
-        val hollow: Boolean = false
+        val hollow: Boolean = false,
+        /** Middle colour of the gradient and where it runs ([TextStyles.GRADS]). */
+        val inkMid: Int? = null, val grad: String = "down"
     )
 
     private val blackFace: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
@@ -87,10 +92,18 @@ class CaptionPaint(private val face: (String) -> Typeface) {
         try {
             val text = (if (upper0 ?: st.upper) text0.uppercase() else text0).trim()
             val m = min(box.width(), box.height())
-            val bare = st.plate == "none" || st.plate == "under"
+            val ornate = st.plate == "ornament" || st.plate == "tulip"
+            val bare = ornate || st.plate == "none" || st.plate == "under"
             val padX = if (bare) box.width() * 0.04f else min(m * 0.3f, box.width() * 0.09f)
             val padY = if (bare) box.height() * 0.06f else min(m * 0.2f, box.height() * 0.14f)
-            val (size, lines) = fit(text, box.width() - padX * 2, box.height() - padY * 2)
+            val (fitted, lines) = fit(text, box.width() - padX * 2, box.height() - padY * 2)
+            var size = fitted
+            if (ornate) {
+                // room for the tulips on the sides and the points of the frame
+                textP.textSize = size
+                val tw = lines.maxOf { textP.measureText(it) }
+                size *= min(1f, min(box.width() / (tw + size * ORN_X * 2), box.height() / (size * (1.18f * lines.size + ORN_Y * 2))))
+            }
             if (st.tilt != 0f) {
                 c.save()
                 c.rotate(st.tilt, box.centerX(), box.centerY())
@@ -98,7 +111,7 @@ class CaptionPaint(private val face: (String) -> Typeface) {
             plate(c, st, box, lines, size)
             val motion = if (wordMs.isNotEmpty() && at >= 0) motion0 else ""
             words(c, box, lines, size, CapInk(st.ink, hot, hot, st.stroke, st.strokeColor, st.shadow, st.shadowColor,
-                ink2 = st.ink2, stroke2 = st.stroke2, stroke2Color = st.stroke2Color, hollow = st.hollow), motion, wordMs, at, reveal)
+                ink2 = st.ink2, stroke2 = st.stroke2, stroke2Color = st.stroke2Color, hollow = st.hollow, inkMid = st.inkMid, grad = st.grad), motion, wordMs, at, reveal)
             if (st.tilt != 0f) c.restore()
         } finally {
             textP.typeface = oldFace
@@ -122,6 +135,7 @@ class CaptionPaint(private val face: (String) -> Typeface) {
         val top = cy - th / 2
         fill.color = st.plateColor
         when (st.plate) {
+            "ornament", "tulip" -> ornament(c, st, cx, cy, tw, th, size)
             "box", "tag" -> c.drawRoundRect(cx - tw / 2 - px, top - py, cx + tw / 2 + px, top + th + py, size * 0.22f, size * 0.22f, fill)
             "pill" -> {
                 val r = min(th / 2 + py, size * 0.9f)
@@ -145,6 +159,108 @@ class CaptionPaint(private val face: (String) -> Typeface) {
     }
 
     /**
+     * Tatar ornament around a text of [tw]×[th]: a cartouche with pointed ends, a border and an inner line ("ornament"),
+     * or only curled flourishes above and below ("tulip"); both with a tulip on each side. Neon and glowing styles light it up.
+     */
+    private fun ornament(c: Canvas, st: TextStyle, cx: Float, cy: Float, tw: Float, th: Float, size: Float) {
+        val hw = tw / 2 + size * 0.3f
+        val hh = th / 2 + size * (if (st.plate == "tulip") 0.24f else 0.14f)
+        val lit = st.shadow == "neon" || st.shadow == "glow"
+        line.color = st.trim
+        if (lit) {
+            line.setShadowLayer(size * 0.3f, 0f, 0f, st.shadowColor)
+            fill.setShadowLayer(size * 0.3f, 0f, 0f, st.shadowColor)
+        }
+        // the point of the frame: where the tulip grows from
+        val tip = hw + size * (if (st.plate == "tulip") 0.1f else 0.42f)
+        if (st.plate == "ornament") {
+            fun frame(d: Float) = Path().apply {
+                val x = hw - d * 0.4f
+                val y = hh - d
+                val t = tip - d * 1.3f
+                moveTo(cx - x, cy - y)
+                lineTo(cx + x, cy - y)
+                cubicTo(cx + x, cy - y * 0.45f, cx + t - size * 0.12f, cy - y * 0.3f, cx + t, cy)
+                cubicTo(cx + t - size * 0.12f, cy + y * 0.3f, cx + x, cy + y * 0.45f, cx + x, cy + y)
+                lineTo(cx - x, cy + y)
+                cubicTo(cx - x, cy + y * 0.45f, cx - t + size * 0.12f, cy + y * 0.3f, cx - t, cy)
+                cubicTo(cx - t + size * 0.12f, cy - y * 0.3f, cx - x, cy - y * 0.45f, cx - x, cy - y)
+                close()
+            }
+            c.drawPath(frame(0f), fill)
+            line.strokeWidth = size * 0.05f
+            c.drawPath(frame(0f), line)
+            line.clearShadowLayer()
+            line.strokeWidth = size * 0.02f
+            c.drawPath(frame(size * 0.09f), line)
+            // curls at the four corners
+            line.strokeWidth = size * 0.045f
+            for (s in floatArrayOf(-1f, 1f)) for (d in floatArrayOf(-1f, 1f)) curl(c, cx + d * hw, cy + s * hh, d, -s, size * 0.8f)
+        } else {
+            line.strokeWidth = size * 0.045f
+            for (s in floatArrayOf(-1f, 1f)) for (d in floatArrayOf(-1f, 1f)) {
+                val y = cy + s * hh
+                val w = min(hw * 0.86f, size * 2.6f)
+                c.drawPath(Path().apply {
+                    moveTo(cx + d * size * 0.16f, y)
+                    quadTo(cx + d * w * 0.5f, y + s * size * 0.24f, cx + d * w, y)
+                }, line)
+                curl(c, cx + d * w, y, d, s, size * 0.8f)
+            }
+        }
+        fill.color = st.trim
+        for (s in floatArrayOf(-1f, 1f)) {
+            val y = cy + s * hh
+            val r = size * 0.1f
+            c.drawPath(Path().apply {
+                moveTo(cx - r, y)
+                lineTo(cx, y - r)
+                lineTo(cx + r, y)
+                lineTo(cx, y + r)
+                close()
+            }, fill)
+            c.save()
+            c.translate(cx + s * (tip - size * 0.04f), cy)
+            c.scale(s * size * 0.52f, size * 0.52f)
+            c.drawPath(TULIP, fill)
+            c.restore()
+        }
+        fill.clearShadowLayer()
+        line.clearShadowLayer()
+    }
+
+    /** A scroll that leaves ([x], [y]) sideways ([d] = -1 left, 1 right) and rolls up ([s] = -1) or down (1). */
+    private fun curl(c: Canvas, x: Float, y: Float, d: Float, s: Float, u: Float) {
+        c.drawPath(Path().apply {
+            moveTo(x, y)
+            cubicTo(x + d * u * 0.3f, y - s * u * 0.18f, x + d * u * 0.62f, y - s * u * 0.02f, x + d * u * 0.55f, y + s * u * 0.2f)
+            cubicTo(x + d * u * 0.48f, y + s * u * 0.38f, x + d * u * 0.24f, y + s * u * 0.32f, x + d * u * 0.28f, y + s * u * 0.16f)
+            cubicTo(x + d * u * 0.31f, y + s * u * 0.06f, x + d * u * 0.43f, y + s * u * 0.1f, x + d * u * 0.4f, y + s * u * 0.18f)
+        }, line)
+    }
+
+    private companion object {
+        /** Room an ornament takes on each side of the text and above and below it, in letter sizes. */
+        const val ORN_X = 1.3f
+        const val ORN_Y = 0.5f
+
+        /** A tulip of Tatar ornament growing to the right from (0, 0), one unit long: two bent petals and a bud. */
+        val TULIP: Path = Path().apply {
+            for (s in floatArrayOf(-1f, 1f)) {
+                moveTo(0f, 0f)
+                cubicTo(0.05f, s * 0.4f, 0.4f, s * 0.52f, 0.95f, s * 0.6f)
+                cubicTo(0.72f, s * 0.42f, 0.68f, s * 0.26f, 0.42f, s * 0.2f)
+                cubicTo(0.26f, s * 0.16f, 0.2f, s * 0.08f, 0.18f, 0f)
+                close()
+            }
+            moveTo(0.3f, 0f)
+            cubicTo(0.5f, -0.24f, 0.75f, -0.16f, 1f, 0f)
+            cubicTo(0.75f, 0.16f, 0.5f, 0.24f, 0.3f, 0f)
+            close()
+        }
+    }
+
+    /**
      * A caption drawn word by word ([EBlock.motion], [EditCaptions.fx]) — "" draws every word as it is. The words stand
      * where the whole caption would stand; [reveal] < 1 types the letters of the whole caption.
      */
@@ -159,6 +275,9 @@ class CaptionPaint(private val face: (String) -> Typeface) {
         val n = wordMs.size
         val cur = if (motion.isEmpty()) -1 else wordMs.indexOfLast { it <= at }
         val space = textP.measureText(" ")
+        // the widest line: a gradient across the caption runs over it
+        val wide = if (ci.ink2 != null && ci.grad != "down") lines.maxOf { textP.measureText(it) } else 0f
+        val high = step * lines.size
         var left = if (reveal >= 0.999f) Int.MAX_VALUE else kotlin.math.ceil(lines.sumOf { it.length } * reveal).toInt()
         textP.textAlign = Paint.Align.LEFT
         var k = 0
@@ -295,10 +414,21 @@ class CaptionPaint(private val face: (String) -> Typeface) {
                         textP.alpha = (Color.alpha(color) * alpha).roundToInt()
                         val grad = ci.ink2
                         if (grad != null && !fx.hot && !plain) {
+                            // the shadow first, in its own colour: under a gradient it would take the colours of the gradient
+                            if (soft != null && ci.stroke <= 0f) {
+                                c.drawText(w, x, y, textP)
+                                textP.clearShadowLayer()
+                            }
                             textP.color = Color.WHITE
                             textP.alpha = (255 * alpha).roundToInt()
-                            textP.shader = android.graphics.LinearGradient(0f, y + fm.ascent * 0.8f, 0f, y + fm.descent * 0.6f, ci.ink, grad,
-                                android.graphics.Shader.TileMode.CLAMP)
+                            val colors = ci.inkMid?.let { intArrayOf(ci.ink, it, grad) } ?: intArrayOf(ci.ink, grad)
+                            val l = box.centerX() - wide / 2
+                            val t = box.centerY() - high / 2
+                            textP.shader = when (ci.grad) {
+                                "across" -> LinearGradient(l, 0f, l + wide, 0f, colors, null, Shader.TileMode.CLAMP)
+                                "diag" -> LinearGradient(l, t, l + wide, t + high, colors, null, Shader.TileMode.CLAMP)
+                                else -> LinearGradient(0f, y + fm.ascent * 0.8f, 0f, y + fm.descent * 0.6f, colors, null, Shader.TileMode.CLAMP)
+                            }
                         }
                         c.drawText(w, x, y, textP)
                         textP.shader = null

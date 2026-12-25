@@ -14,9 +14,9 @@ import org.junit.Test
 class TemplatesCatalogTest {
     @Test
     fun captionStylesAllClean() {
-        assertEquals(210, TextStyles.ALL.size)
-        assertEquals(210, TextStyles.ALL.map { it.id }.toSet().size)
-        assertEquals(21, TextStyles.AREAS.size)
+        assertEquals(230, TextStyles.ALL.size)
+        assertEquals(230, TextStyles.ALL.map { it.id }.toSet().size)
+        assertEquals(23, TextStyles.AREAS.size)
         for (a in TextStyles.AREAS) assertEquals(a.id, 10, TextStyles.inArea(a.id).size)
         for (s in TextStyles.ALL) assertTrue("${s.id}: ${TextStyles.problems(s)}", TextStyles.problems(s).isEmpty())
         // every motion is used by some style
@@ -33,12 +33,20 @@ class TemplatesCatalogTest {
         assertTrue(TextStyles.ALL.count { it.ink2 != null } >= 10)
         assertTrue(TextStyles.ALL.count { it.stroke2 > 0f } >= 5)
         assertTrue(TextStyles.ALL.count { it.hollow } >= 3)
+        // every plate and way of a gradient too; the Tatar and oriental styles have their own Tatar letters
+        for (p in TextStyles.PLATES) assertTrue(p, TextStyles.ALL.any { it.plate == p })
+        for (g in TextStyles.GRADS) assertTrue(g, TextStyles.ALL.any { it.ink2 != null && it.grad == g })
+        for (s in TextStyles.inArea("tatar") + TextStyles.inArea("orient")) assertEquals(s.id, "", Remake.fontFor("Сүзләр җыр", s.id))
+        assertTrue(TextStyles.search("татар").size == 10)
         // the checks catch broken combinations
         val base = TextStyles.of("viral_yellow")!!
         assertFalse(TextStyles.problems(base.copy(stroke = 0f, shadow = "none", hollow = true)).isEmpty())
         assertFalse(TextStyles.problems(base.copy(stroke = 0f, shadow = "drop", stroke2 = 0.1f)).isEmpty())
         assertFalse(TextStyles.problems(base.copy(stroke = 0.3f, stroke2 = 0.2f)).isEmpty())
         assertFalse(TextStyles.problems(base.copy(shadow = "sparkle")).isEmpty())
+        assertFalse(TextStyles.problems(base.copy(plate = "tulip")).isEmpty())
+        assertFalse(TextStyles.problems(base.copy(grad = "round")).isEmpty())
+        assertFalse(TextStyles.problems(base.copy(inkMid = 0xFFFF0000.toInt())).isEmpty())
     }
 
     @Test

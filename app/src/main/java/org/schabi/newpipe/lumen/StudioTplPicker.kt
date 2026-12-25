@@ -76,6 +76,7 @@ object TplPicker {
         val text = sample.ifBlank {
             when (st.words) {
                 1 -> t("Вау", "Wow")
+                in 2..6 if st.area == "tatar" -> t("Татарская сказка", "Tatar fairy tale")
                 2 -> t("Смотри сюда", "Look here")
                 else -> t("Это просто работает", "This just works")
             }
@@ -125,7 +126,7 @@ object TplPicker {
     private fun motionName(m: String): String = LumenFonts.motions().firstOrNull { it.first == m }?.second ?: m
 
     /**
-     * «🎨 Готовые стили»: 100 animated caption styles by area with a search; a tap picks one ([onPick]) and closes the
+     * «🎨 Готовые стили»: animated caption styles by area with a search; a tap picks one ([onPick]) and closes the
      * sheet. [selected] — the id of the style now in use.
      */
     fun texts(host: LumenBase, dir: File, styleDir: File, selected: String, title: String = t("🎨 Готовые стили надписей", "🎨 Ready caption styles"),
@@ -135,8 +136,8 @@ object TplPicker {
         var area = TextStyles.of(selected)?.area ?: prefs.getString("tpl_text_area", null)?.takeIf { a -> TextStyles.AREAS.any { it.id == a } }
             ?: TextStyles.AREAS.first().id
         host.bottomSheet(title) { dismiss ->
-            muted(t("100 стилей: шрифт, цвета, плашка и движение по словам. Превью — как будет в ролике; шрифт и акцент потом можно поменять.",
-                "100 styles: font, colours, plate and motion by the words. The preview is how it looks in the video; font and accent can be changed later."))
+            muted(t("${TextStyles.ALL.size} стилей: шрифт, цвета, плашка и движение по словам. Превью — как будет в ролике; шрифт и акцент потом можно поменять.",
+                "${TextStyles.ALL.size} styles: font, colours, plate and motion by the words. The preview is how it looks in the video; font and accent can be changed later."))
             val q = edit(t("🔍 Поиск: неон, маркер, новости…", "🔍 Search: neon, marker, news…"))
             val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             fun fill() {

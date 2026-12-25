@@ -366,7 +366,7 @@ class SettingsActivity : LumenBase() {
                         })
                 }
             }
-            REQ_LOG_FILE -> Lumen.async({ contentResolver.openOutputStream(uri)?.use { it.write(L.report(this, maxLines = 2000).toByteArray()) } }, ::err) {
+            REQ_LOG_FILE -> Lumen.async({ contentResolver.openOutputStream(uri)?.use { it.write(L.report(this, maxLines = 30_000).toByteArray()) } }, ::err) {
                 toast(t("Сохранено", "Saved"))
             }
             REQ_TREE -> {
@@ -417,7 +417,7 @@ class SettingsActivity : LumenBase() {
     private var errorsOnly = false
 
     private fun logs(c: Col) {
-        c.button(t("🧯 Лог сбоя и зависаний", "🧯 Crash and freeze log"), style = BtnStyle.OUTLINED) { CrashLogActivity.open(this) }
+        c.button(t("🧯 Полный лог: сбои, зависания и все шаги", "🧯 Full log: crashes, freezes and every step"), style = BtnStyle.OUTLINED) { CrashLogActivity.open(this) }
         c.card {
             p(t("Отчёт для разработчика: версия, устройство, настройки без ключей, текущая задача и последние строки лога. Отправьте его в чат — по нему можно найти и исправить ошибку.",
                 "Developer report: version, device, settings without keys, current task and recent log lines. Send it to the chat to get a bug fixed."))

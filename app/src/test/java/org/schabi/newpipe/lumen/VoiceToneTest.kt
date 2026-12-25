@@ -34,18 +34,18 @@ class VoiceToneTest {
     }
 
     @Test
-    fun geminiPromptFillsEveryVariable() {
-        val d = VoiceTone.direction(VoiceTone.PROMPT, "documentary", -10, "", VoiceTone.MIX_ONE, "русский")
-        assertTrue(d, !d.contains('{') && d.endsWith("ТЕКСТ:") && d.contains("язык: русский") && d.contains("120 слов"))
-        assertTrue(d, d.contains("документального фильма") && d.contains("один тон") && !d.contains("Пожелание") && !d.contains("\n\n\n"))
-        assertTrue(VoiceTone.direction(VoiceTone.PROMPT, "classic", 0, "тише", VoiceTone.MIX_AUTO, "en").contains("Пожелание автора: тише"))
+    fun geminiNoteIsOneShortSentence() {
+        assertEquals("Прочитай по-русски, как диктор документального фильма: весомо, неторопливо, с паузами, медленно, с паузами",
+            VoiceTone.direction(VoiceTone.PROMPT, "documentary", -10, "", VoiceTone.MIX_ONE, "Русский"))
+        val d = VoiceTone.direction(VoiceTone.PROMPT, "classic", 0, "тише\nв конце", VoiceTone.MIX_AUTO, "Татар")
+        assertEquals("Прочитай на языке: татар, ровно и уверенно, как ведущий ролика, меняя интонацию по смыслу, тише в конце", d)
+        // an own template of any length: only its beginning goes out
+        assertEquals(VoiceTone.MOST, VoiceTone.direction("слово ".repeat(200), "classic", 0, "", VoiceTone.MIX_ONE, "en").length)
     }
 
     @Test
     fun ownEmotionMix() {
-        val e = VoiceTone.emotions("humor,sad,nope,humor,classic", "classic")
-        assertTrue(e, e.contains("с юмором") && e.contains("грустно") && !e.contains("nope") && !e.contains("классика"))
-        assertTrue(VoiceTone.emotions("nope", "classic").contains("один тон"))
-        assertTrue(VoiceTone.emotions(VoiceTone.MIX_AUTO, "classic").contains("по смыслу"))
+        assertEquals("а местами: с юмором, грустно", VoiceTone.emotions("humor,sad,nope,humor,classic", "classic"))
+        assertEquals("", VoiceTone.emotions("nope", "classic"))
     }
 }

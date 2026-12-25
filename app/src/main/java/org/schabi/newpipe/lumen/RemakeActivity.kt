@@ -537,6 +537,8 @@ class RemakeActivity : LumenBase() {
             "\"Never\" — the voice keeps its normal speed: a line that does not fit pushes the next one later. Also in \"⬛ Quick editor\" of a made video — no new request to Gemini."))
         muted(t("Gemini называет кадр каждой реплики, а Lumen ставит её на начало этого кадра — вместо секунд, которые модель часто ставит наугад. Выключите, чтобы брать время из ответа Gemini как есть.",
             "Gemini names the shot of every line and Lumen puts it on the start of that shot — instead of the seconds a model often guesses. Turn off to take Gemini's times as they are."))
+        check(t("🎯 Субтитры точно по голосу: телефон находит в озвучке каждое слово (без интернета)",
+            "🎯 Subtitles exactly by the voice: the phone finds every word in it (offline)"), RemakePrefs.voiceSync) { RemakePrefs.voiceSync = it }
         h2(t("✍ Вычитка", "✍ Proofreading"))
         val proofCol = Col(ctx, 0)
         val proofBox = proofCol.root

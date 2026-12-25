@@ -540,7 +540,7 @@ object Remake {
     }
 
     /** [text] as the voice has to say it in [lang]: Tatar gets its figures in words. */
-    fun spoken(text: String, lang: String): String = if (lang == "tt") TatarSay.say(text) else text
+    fun spoken(text: String, lang: String): String = VoiceSync.said(text, lang)
 
     /** Languages whose figures a voice tends to read in Russian (Tatar is done by [spoken]). */
     private val SPELL = setOf("ba", "kk", "ky", "uz", "az", "tg", "cv")
@@ -722,7 +722,33 @@ object Remake {
         return out.toList()
     }
 
-    /** Cuts the sound of a chunk into its lines; every piece is trimmed to its speech. */
+    /** The same by the words found in the sound ([VoiceSync]): a line is cut in the quietest place between its neighbours' words. */
+    fun cut(s: VoiceSync.Synced, rate: Int): List<Piece> {
+        val total = Studio.durationMs(s.pcm.size, rate)
+        fun quietest(a: Long, b: Long): Long {
+            if (b - a < 20) return (a + b) / 2
+            val part = s.pcm.copyOfRange((a * rate / 1000).toInt().coerceIn(0, s.pcm.size), (b * rate / 1000).toInt().coerceIn(0, s.pcm.size))
+            val rms = Studio.frameRms(part, rate, 10)
+            val low = (rms.minOrNull() ?: 0f) * 1.5f + 0.001f
+            // the middle of the silence, not its first quiet frame
+            val still = rms.indices.filter { rms[it] <= low }
+            return a + still[still.size / 2] * 10L + 5
+        }
+        val own = s.scenes.withIndex().filter { it.value.isNotEmpty() }
+        val edge = LongArray(own.size + 1)
+        edge[own.size] = total
+        for (k in 1 until own.size) edge[k] = quietest(own[k - 1].value.last().endMs, own[k].value.first().startMs)
+        val out = MutableList(s.scenes.size) { Piece(ShortArray(0), emptyList()) }
+        own.forEachIndexed { k, (i, ws) ->
+            val x = max(edge[k], ws.first().startMs - 60)
+            val y = min(edge[k + 1], ws.last().endMs + 140)
+            out[i] = Piece(s.pcm.copyOfRange((x * rate / 1000).toInt().coerceIn(0, s.pcm.size), (y * rate / 1000).toInt().coerceIn(0, s.pcm.size)),
+                ws.map { it.copy(startMs = max(0L, it.startMs - x), endMs = it.endMs - x) })
+        }
+        return out
+    }
+
+    /** Cuts the sound of a chunk into its lines by the pauses; every piece is trimmed to its speech. */
     fun cut(texts: List<String>, c: GeminiVoice.Chunk, pcm: ShortArray, rate: Int, spoken: List<String> = texts): List<Piece> {
         val says = c.scenes.map { texts[it] }
         val b = borders(pcm, rate, c.scenes.map { spoken[it] }.map { s -> Studio.tokens(s).sumOf { Studio.spokenWeight(it) }.coerceAtLeast(1.0) })

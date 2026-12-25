@@ -67,4 +67,10 @@ Cmd line: org.schabi.newpipe.debug
         assertTrue(CrashText.isFailure(6))
         assertFalse(CrashText.isFailure(10))
     }
+
+    @Test
+    fun settingsKeepSecretsOut() {
+        val s = CrashText.settings(mapOf("studio_rate" to 10, "gemini_key" to "AIzaSecret", "bot_token" to "1:x", "wish" to "a".repeat(100), "lang" to "ru"))
+        assertEquals("bot_token = (set)\ngemini_key = (set)\nlang = ru\nstudio_rate = 10\nwish = (100 letters)", s)
+    }
 }

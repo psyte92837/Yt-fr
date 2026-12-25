@@ -1001,6 +1001,7 @@ class StudioActivity : LumenBase() {
             }, collapseAfter = 16)
         }
         c.button(t("▶ Послушать «${cur.name}»", "▶ Listen to \"${cur.name}\"")) { tryGemini(cur.name) }
+        c.muted(t("Каждое новое прослушивание — один запрос из дневного лимита модели; повторное — бесплатно.", "Each new sample is one request of the model's daily limit; playing it again is free."))
         c.spinner(t("Модель", "Model"), GeminiVoice.MODELS.map { it.first to t(it.second, it.third) }, StudioPrefs.geminiModel) {
             StudioPrefs.geminiModel = it
             resetAnalysis()
@@ -1262,7 +1263,30 @@ class StudioActivity : LumenBase() {
         Lumen.async({
             val (pcm, rate) = GeminiVoice.audio(Llm.speech(sample, name, model, geminiDirection(), "studio_tts_gemini_try", careful = true))
             writeWav(f, pcm, rate)
-        }, ::err) { play() }
+        }, { e -> if (!voiceSpent(e) { tryGemini(name) }) err(e) }) { play() }
+    }
+
+    /** The daily limit of the voice model: which keys are out and until when, and a way on with the spare models ([again]). */
+    private fun voiceSpent(e: Throwable, again: () -> Unit): Boolean {
+        val model = StudioPrefs.geminiModel
+        if (e !is LlmException || e.code != 429 || isFinishing || isDestroyed) return false
+        L.w("studio", "voice: the limit of $model is reached on every key: ${e.message?.take(200)}")
+        val auto = model == GeminiVoice.AUTO
+        val all = if (auto) GeminiVoice.chain(model) else listOf(model)
+        val keys = all.joinToString("\n\n") { m -> GeminiVoice.shortName(m) + ":\n" + GeminiPool.spentKeys(m).ifEmpty { listOf("—") }.joinToString("\n") }
+        val d = android.app.AlertDialog.Builder(this).setTitle(t("Лимит озвучки закончился", "The voice limit is used up"))
+        if (auto) d.setMessage(t("Все голосовые модели на лимите. Готовые части сохранены, продолжите позже.", "Every voice model is at its limit. The finished parts are kept, go on later.") + "\n\n" + keys)
+            .setPositiveButton("OK", null)
+        else d.setMessage(t("В «Модель» выбрана только эта модель, поэтому другие Lumen не спрашивал.", "Only this model is chosen in \"Model\", so Lumen did not ask the others.") + "\n\n" + keys + "\n\n" +
+            t("«Авто» возьмёт запасную модель, у неё свой лимит, а когда лимит обновится, сам вернётся к сильной.", "\"Auto\" takes a spare model with a limit of its own and returns to the best one when it can."))
+            .setPositiveButton(t("Включить «Авто» и озвучить", "Set \"Auto\" and voice")) { _, _ ->
+                StudioPrefs.geminiModel = GeminiVoice.AUTO
+                render()
+                again()
+            }
+            .setNegativeButton(t("Подождать", "Wait"), null)
+        d.show()
+        return true
     }
 
     private fun micVoice(c: Col) {
@@ -3418,7 +3442,7 @@ class StudioActivity : LumenBase() {
             busy = ""
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             render()
-            if (e !is java.util.concurrent.CancellationException) err(e)
+            if (e !is java.util.concurrent.CancellationException && !(mode == "gemini" && voiceSpent(e) { analyse() })) err(e)
         }
         when {
             mode == "edge" -> job("analyse", { analyseEdge(sc) }, fail, done)

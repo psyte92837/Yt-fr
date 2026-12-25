@@ -28,4 +28,31 @@ object StudioCutsLoad {
     fun durationMs(url: String): Long = none()
 
     fun fetch(c: SClip, dir: File, maxHeight: Int, cancelled: () -> Boolean, progress: (String) -> Unit): SClip = none()
+
+    fun sound(c: SClip, dir: File, cancelled: () -> Boolean): Pair<ShortArray, Int>? = none()
+}
+
+/** The search of shots needs YouTube: see app/…/lumen/StudioFootageLoad.kt. */
+class FootageAsk(
+    val says: List<String>, val lang: String, val wish: String, val clips: List<SClip>, val search: Boolean,
+    val count: Int, val maxSec: Int, val minFit: Int, val noText: Boolean, val portrait: Boolean
+)
+
+class FootageFound(val clips: List<SClip>, val aims: List<SAim>, val by: String, val watched: Int, val errors: List<String>)
+
+object StudioFootageLoad {
+    fun find(a: FootageAsk, cancel: java.util.concurrent.atomic.AtomicBoolean, say: (String) -> Unit): FootageFound =
+        throw UnsupportedOperationException(t("В Lumen Studio нет поиска YouTube", "Lumen Studio has no YouTube search"))
+}
+
+/** The Cuts are not in Lumen Studio: nothing of "🎬 Clips" is needed (app/…/lumen/ClipsKit.kt). */
+object ClipsKit {
+    val voiceOrder: List<String> get() = emptyList()
+    val endingName: String get() = ""
+    fun templates(a: LumenBase, typed: () -> String, onPick: (String) -> Unit) {}
+    fun voiceManner(a: LumenBase, c: Col, redo: () -> Unit) {}
+    fun <T : Any> limited(sec: Int, call: () -> T): T? = null
+    fun setClip(ctx: android.content.Context, uri: android.net.Uri, name: String) {}
+    fun ending(ctx: android.content.Context): ((File, (String) -> Unit) -> Pair<Long, Long>)? = null
+    fun settings(a: LumenBase, pick: () -> Unit, back: () -> Unit) {}
 }

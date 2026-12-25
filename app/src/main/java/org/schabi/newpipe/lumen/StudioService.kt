@@ -36,7 +36,11 @@ object StudioJob {
         val musicVolume: Float,
         val musicDuck: Boolean,
         /** Sound effects of the AI director (whoosh, pop…). */
-        val sfx: Boolean = true
+        val sfx: Boolean = true,
+        /** Adds the sound of the clips to the voice (samples, their rate). */
+        val bed: ((ShortArray, Int, (String) -> Unit) -> ShortArray)? = null,
+        /** Changes the built file (the author's ending); tells what was put in: at what ms and how long. */
+        val after: ((File, (String) -> Unit) -> Pair<Long, Long>)? = null
     )
 
     @Volatile var request: Request? = null
@@ -58,6 +62,7 @@ object StudioJob {
         val voice = r.voice
         val samples = (r.plan.totalMs * voice.rate / 1000).toInt()
         var base = Studio.fit(voice.data, samples)
+        r.bed?.let { base = it(base, voice.rate, progress) }
         if (r.sfx) {
             val own = StudioSfx.events(r.plan.script, r.plan.times, r.plan.words)
             val events = if (r.plan.style == StudioStyle.EXPLAIN) StudioExplain.merge(own, StudioExplain.sfx(r.plan.times, r.plan.chapters)) else own
@@ -79,7 +84,21 @@ object StudioJob {
         val audio = finalAudio(r, progress)
         StudioVideo.render(r.plan, audio, r.out, r.w, r.h, 30, { cancel }, r.background) { progress(it) }
         // the voice with times next to the video: the editor uses it to know what is said at every moment
-        if (r.plan.words.isNotEmpty()) runCatching { StudioEditorActivity.sidecar(r.out).writeText(StudioMix.wordsJson(r.plan.words)) }
+        var words = r.plan.words
+        r.after?.let { glue ->
+            try {
+                val (at, len) = glue(r.out, progress)
+                words = words.map { w -> if (w.startMs >= at) w.copy(startMs = w.startMs + len, endMs = w.endMs + len) else w }
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (cancel) throw java.util.concurrent.CancellationException()
+                // the video itself is ready: it is kept without the ending
+                L.e("studio", "the ending was not glued in", e)
+                Lumen.ui { android.widget.Toast.makeText(ctx.applicationContext, t("Концовка не вклеилась, ролик сохранён без неё", "The ending was not glued in, the video is saved without it"), android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
+        if (words.isNotEmpty()) runCatching { StudioEditorActivity.sidecar(r.out).writeText(StudioMix.wordsJson(words)) }
         progress(t("Сохранение…", "Saving…"))
         savedAs = saveToMovies(ctx, r.out, r.name)
         result = r.out

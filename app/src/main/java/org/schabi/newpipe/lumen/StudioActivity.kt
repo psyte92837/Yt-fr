@@ -272,6 +272,9 @@ class StudioActivity : LumenBase() {
         private const val REQ_MUSIC = 7405
         private const val REQ_BG = 7406
         private const val REQ_CHAR_IMG = 7407
+        private const val REQ_ENDING = 7408
+        /** Splits the author's topic from the manner of a ready prompt. */
+        private const val MANNER = "Как подать:"
 
         /** Index of the Mix in [tabs]: the Mix is its own screen, the other items are the tasks of this one. */
         const val MIX_TAB = 5
@@ -358,6 +361,11 @@ class StudioActivity : LumenBase() {
     private var cutParts: List<SClip> = emptyList()
     private val partsDir get() = File(cutsDir, "parts").apply { mkdirs() }
     private val partsFile get() = File(cutsDir, "parts.json")
+    /** Shots Gemini found by the meaning of the phrases ([StudioFootage]). */
+    private var cutAims: List<SAim> = emptyList()
+    private val aimsFile get() = File(cutsDir, "aims.json")
+    /** What made the video: step → model and key. */
+    private val byFile get() = File(cutsDir, "by.json")
     private var previewBusy = false
     private var previewAgain = false
 
@@ -664,7 +672,20 @@ class StudioActivity : LumenBase() {
 
     /** Lumen Studio: this screen is the home, settings are reached from its top bar. */
     private fun appActions(): List<Pair<String, () -> Unit>> =
-        if (Flavor.STUDIO) listOf("⚙" to { startActivity(Intent(this, SettingsActivity::class.java)) }) else emptyList()
+        if (Flavor.STUDIO) listOf("⚙" to { startActivity(Intent(this, SettingsActivity::class.java)) })
+        else if (task == StudioTask.CUTS) listOf("🐞" to { CrashLogActivity.open(this) }, "⚙" to { cutsSettings() }) else emptyList()
+
+    private fun cutsSettings() = ClipsKit.settings(this, { pickEnding() }) { if (!isDestroyed && busy.isEmpty()) render() }
+
+    private fun pickEnding() {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/*", "image/*")), REQ_ENDING)
+        } catch (e: Exception) {
+            err(e)
+        }
+    }
 
     private fun lang(): String = Studio.voiceLang(StudioPrefs.voiceLang, EdgeTts.detectLang(scriptEdit.text.toString()), Settings.lang)
 
@@ -696,8 +717,8 @@ class StudioActivity : LumenBase() {
                 "Готовая озвучка → анимированный ролик. Загрузите аудио или запишите голос: ИИ-режиссёр сам разметит сцены, графику, зумы, плашки и звуки и вырежет оговорки. Кадр 9:16, 16:9 или 1:1.",
                 "A ready voice-over → an animated video. Upload audio or record your voice: the AI director lays out scenes, graphics, zooms, stickers and sounds and cuts slips. Frame 9:16, 16:9 or 1:1.")
             StudioTask.CUTS -> t(
-                "Клипы под ваш текст: отметьте куски видео с YouTube (ссылка и время), Lumen скачает только эти секунды, ИИ-режиссёр поставит клипы на нужные слова, между ними — графика. Кадр 16:9, 9:16 или 1:1. Ритмичная нарезка без текста — «🔀 Микс» в панели сверху.",
-                "Clips for your text: mark pieces of YouTube videos (link and time), Lumen downloads only those seconds, the AI director puts the clips on the right words with graphics in between. Frame 16:9, 9:16 or 1:1. A rhythmic cut without a text is the «🔀 Mix» in the panel above.")
+                "Ролик из кадров YouTube под ваш текст: Gemini смотрит видео и находит секунды, подходящие к каждой фразе, Lumen скачивает только их, озвучивает текст и ставит субтитры. Ритмичная нарезка без текста — «🔀 Микс» в панели сверху.",
+                "A video of YouTube shots for your text: Gemini watches the videos and finds the seconds that fit every phrase, Lumen downloads only them, voices the text and adds the subtitles. A rhythmic cut without a text is the «🔀 Mix» in the panel above.")
             StudioTask.CARTOON -> t(
                 "Познавательная анимация: персонажи (лиса, робот, сова…) разговаривают разными голосами и объясняют тему, рядом появляются схемы и цифры. Рот двигается под слоги, герои моргают, жестикулируют и показывают эмоции. Кадр 16:9, 9:16 или 1:1.",
                 "An informational animation: characters (fox, robot, owl…) talk in different voices and explain the topic while schemes and numbers appear next to them. Mouths follow the syllables, characters blink, gesture and show emotions. Frame 16:9, 9:16 or 1:1.")
@@ -753,18 +774,20 @@ class StudioActivity : LumenBase() {
     /** Long work of the screen: runs through [BgTasks] with a notification, so it survives minimising or closing. */
     private fun <T> job(key: String, work: () -> T, fail: (Throwable) -> Unit, done: (T) -> Unit) {
         BgTasks.run(this, "studio:$key", "Lumen Studio: " + jobTitle(key), BgTasks.reopen(this), { work() }, { e ->
-            if (e !is java.util.concurrent.CancellationException) {
+            // a cancelled chain of the Cuts is over: the next step by hand must not build the video
+            if (e !is java.util.concurrent.CancellationException || task == StudioTask.CUTS) {
                 autoAll = false
                 podcastAuto = false
             }
             runCatching { fail(e) }.onFailure { L.w("studio", "$key: ${it.message}") }
-        }, { cancel = true }) { r ->
+        }, { cancel = true; footageStop?.set(true) }) { r ->
             runCatching { done(r) }.onFailure { L.w("studio", "$key: ${it.message}") }
         }
     }
 
     private fun jobTitle(key: String) = when (key) {
         "ai_script" -> t("ИИ пишет сценарий", "AI writes the script")
+        "footage" -> t("Gemini подбирает видеоряд", "Gemini is finding the footage")
         "ai_edit" -> t("ИИ правит сценарий", "AI edits the script")
         "analyse" -> t("озвучка и разметка", "voice and timing")
         "ai_direct" -> t("ИИ-режиссёр", "AI director")
@@ -809,7 +832,7 @@ class StudioActivity : LumenBase() {
         if (busy != key) return
         val pair = working(initial)
         bars[key] = pair
-        button(t("Отмена", "Cancel"), style = BtnStyle.TEXT) { cancel = true }
+        button(t("Отмена", "Cancel"), style = BtnStyle.TEXT) { cancel = true; footageStop?.set(true) }
     }
 
     private fun report(key: String, msg: String) = Lumen.ui {
@@ -828,6 +851,7 @@ class StudioActivity : LumenBase() {
             add(detach(scriptEdit), 8)
             return@card
         }
+        if (task == StudioTask.CUTS) return@card cutsScript(this, n)
         add(text(ctx, "$n. " + t("Сценарий", "Script"), Type.TITLE_M, bold = true), 0)
         add(detach(topicEdit), 8)
         if (task == StudioTask.CUTS || task == StudioTask.CARTOON) aspectPicker(this)
@@ -871,6 +895,95 @@ class StudioActivity : LumenBase() {
         button(t("ⓘ Как писать сценарий", "ⓘ How to write the script"), style = BtnStyle.TEXT) { formatHelp() }
     }
 
+    /** Step 1 of the Cuts as in "🎬 Clips": by a prompt (with the 100 ready ones) or a ready text. */
+    private fun cutsScript(c: Col, n: Int): Unit = with(c) {
+        add(text(ctx, "$n. " + t("Что озвучить", "What to say"), Type.TITLE_M, bold = true), 0)
+        val byPrompt = CutsPrefs.byPrompt
+        add(segBar(ctx, listOf(t("✨ По промпту", "✨ By a prompt"), t("✍ Готовый текст", "✍ Ready text")), if (byPrompt) 0 else 1) {
+            saveInputs()
+            CutsPrefs.byPrompt = it == 0
+            render()
+        }, 8)
+        if (byPrompt) {
+            muted(t("Напишите, о чём рассказать: ИИ напишет текст, а видео подберётся под него.", "Write what to tell about: the AI writes the text and the footage is found for it."))
+            topicEdit.hint = t("Например: 7 фактов об Alfa Romeo 33 Stradale", "For example: 7 facts about the Alfa Romeo 33 Stradale")
+            add(detach(topicEdit), 8)
+            button(t("📚 Добавить подачу из 100 промптов", "📚 Add a manner from 100 prompts"), style = BtnStyle.TONAL) {
+                ClipsKit.templates(this@StudioActivity, { topicEdit.text.toString() }) { tpl ->
+                    // the author's topic stays, the template tells how to say it
+                    val typed = topicEdit.text.toString().substringBefore(MANNER).trim()
+                    topicEdit.setText(if (typed.isEmpty()) tpl else typed + "\n\n" + MANNER + " " + tpl)
+                }
+            }
+            if (longScript()) spinner(t("Длительность", "Length"), listOf(60 to "1 мин", 120 to "2 мин", 180 to "3 мин", 300 to "5 мин", 480 to "8 мин", 600 to "10 мин"), StudioPrefs.videoSeconds) { StudioPrefs.videoSeconds = it }
+            else spinner(t("Длительность", "Length"), listOf(15 to "15 с", 30 to "30 с", 45 to "45 с", 60 to "60 с", 90 to "90 с", 120 to "2 мин"), StudioPrefs.seconds) { StudioPrefs.seconds = it }
+        } else muted(t("Ваш текст прозвучит слово в слово. Пустая строка между абзацами — новая сцена.", "Your text is said word for word. A blank line between paragraphs starts a new scene."))
+        aspectPicker(this)
+        langPicker(this)
+        if (byPrompt) {
+            h2(t("Текст в конце", "Text at the end"))
+            val tl = edit(t("Призыв в конце, слово в слово (необязательно)", "Call at the end, word for word (optional)"), CutsPrefs.tail, multiline = true)
+            tl.addTextChangedListener(typed { CutsPrefs.tail = it.trim() })
+            add(choiceChips(ctx, listOf(t("Подписывайтесь на канал!", "Subscribe to the channel!"), t("Ставьте лайк и подписывайтесь!", "Like and subscribe!"),
+                t("Ссылка на товар — в описании.", "The link to the product is in the description.")).map { it to it }, "") { tl.setText(it) }, 4)
+            check(t("✍ Вычитка текста вторым запросом", "✍ Proofread the text with a second request"), CutsPrefs.proof) { CutsPrefs.proof = it }
+            if (busy.isEmpty()) button(if (scriptEdit.text.isBlank()) t("✨ Написать текст", "✨ Write the text") else t("✨ Написать заново", "✨ Write again"), style = BtnStyle.TONAL) { writeScript() }
+        }
+        progress("ai_script", t("ИИ пишет текст…", "AI is writing the text…"))
+        if (!byPrompt || scriptEdit.text.isNotBlank()) add(detach(scriptEdit), 8)
+        val says = Studio.parseText(scriptEdit.text.toString()).scenes
+        if (says.isNotEmpty()) {
+            val w = says.sumOf { Studio.tokens(it.say).size }
+            muted(t("≈ ${Studio.clock(w * 1000L * 10 / 24)} речи · сцен: ${says.size}", "≈ ${Studio.clock(w * 1000L * 10 / 24)} of speech · scenes: ${says.size}"))
+            if (busy.isEmpty()) row(
+                btn(ctx, t("🪄 ИИ-помощник", "🪄 AI assistant"), style = BtnStyle.TEXT) { assist() },
+                *listOfNotNull(prevScript?.let { undo ->
+                    btn(ctx, t("↩ Вернуть прежний", "↩ Undo"), style = BtnStyle.TEXT) {
+                        scriptEdit.setText(undo)
+                        prevScript = null
+                        resetAnalysis()
+                        render()
+                    }
+                }).toTypedArray()
+            )
+        }
+        progress("ai_edit", t("ИИ правит текст…", "AI is editing the text…"))
+    }
+
+    private fun typed(f: (String) -> Unit) = object : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
+        override fun afterTextChanged(s: android.text.Editable?) = f(s?.toString().orEmpty())
+    }
+
+    /** "🎯 Footage by the meaning": Gemini watches the videos and names the seconds for every phrase. */
+    private fun footageBlock(c: Col) = with(c) {
+        h2(t("🎯 ИИ подберёт кадры по смыслу", "🎯 AI finds the shots by the meaning"))
+        muted(t("Gemini смотрит видео по ссылкам и для каждой фразы озвучки называет секунды, где в кадре именно то, о чём она говорит. Нарезаются эти куски.",
+            "Gemini watches the videos by their links and names, for every phrase of the voice-over, the seconds that show what it is about. Those pieces are cut."))
+        progress("footage", t("Подбираю видеоряд…", "Finding the footage…"))
+        if (busy.isNotEmpty()) return@with
+        add(segBar(ctx, listOf(t("🔎 Найти на YouTube", "🔎 Find on YouTube"), t("🎞 Только в моих видео", "🎞 Only in my videos")), if (CutsPrefs.search) 0 else 1) {
+            CutsPrefs.search = it == 0
+            render()
+        }, 8)
+        val w = edit(t("Пожелание: съёмка с дрона, без людей, старая хроника", "A wish: drone shots, no people, old footage"), CutsPrefs.wish, multiline = true)
+        w.addTextChangedListener(typed { CutsPrefs.wish = it.trim() })
+        if (CutsPrefs.search) {
+            spinner(t("Сколько видео посмотреть", "How many videos to watch"), StudioFootage.COUNTS.map { it to t("$it · запросов к Gemini: ${it + 2}", "$it · requests to Gemini: ${it + 2}") }, CutsPrefs.count) { CutsPrefs.count = it }
+            spinner(t("Длина видео", "Video length"), StudioFootage.LENGTHS.map { it to t("до ${it / 60} мин", "up to ${it / 60} min") }, CutsPrefs.maxSec) { CutsPrefs.maxSec = it }
+        }
+        button(if (cutAims.isEmpty()) t("🎯 Подобрать кадры под текст", "🎯 Find shots for the text") else t("🎯 Подобрать заново", "🎯 Find again"), style = BtnStyle.TONAL) { findFootage(CutsPrefs.search) }
+        if (cutAims.isNotEmpty()) {
+            val says = Studio.parseText(scriptEdit.text.toString()).scenes.map { it.say }
+            val have = StudioFootage.aimsFor(says, cutAims).count { it.isNotEmpty() }
+            row(
+                btn(ctx, t("👁 Что подобрано ($have из ${says.size} фраз)", "👁 What was chosen ($have of ${says.size} phrases)"), style = BtnStyle.TEXT) { showText(t("Кадры для фраз", "Shots for the phrases"), aimsText()) },
+                btn(ctx, t("✕ Сбросить", "✕ Clear"), style = BtnStyle.TEXT) { saveAims(emptyList()); render() }
+            )
+        }
+    }
+
     private fun voiceCard(c: Col, n: Int) = c.card {
         add(text(ctx, "$n. " + if (task == StudioTask.VOICE) t("Озвучка", "Voice-over") else t("Голос", "Voice"), Type.TITLE_M, bold = true), 0)
         val modes = when (task) {
@@ -912,6 +1025,13 @@ class StudioActivity : LumenBase() {
             "mic" -> micVoice(this)
             "video" -> videoVoice(this)
             else -> fileVoice(this)
+        }
+        if (task == StudioTask.CUTS && busy.isEmpty() && !StudioJob.running) {
+            add(text(ctx, t("Всё сразу", "All at once"), Type.LABEL, bold = true, color = Palette.MUTED), 16)
+            check(t("🎯 Сам найти видеоряд под текст", "🎯 Find the footage for the text by itself"), CutsPrefs.auto) { CutsPrefs.auto = it }
+            button(t("🎬 Создать ролик", "🎬 Create the video"), primary = true) { makeCuts() }
+            muted(t("Текст → кадры → озвучка → сцены → нарезка → сборка. Работает и в свёрнутом приложении; любой шаг можно потом поправить ниже.",
+                "Text → shots → voice → scenes → cutting → building. Works with the app minimised; any step can be corrected below afterwards."))
         }
     }
 
@@ -990,6 +1110,7 @@ class StudioActivity : LumenBase() {
         if (task == StudioTask.CARTOON) c.muted(t("Персонажи получат свои голоса Gemini того же пола; здесь — голос рассказчика.",
             "Characters get their own Gemini voices of the same gender; this is the narrator's voice."))
         val cur = GeminiVoice.voice(StudioPrefs.geminiVoice)
+        if (task == StudioTask.CUTS) return cutsVoice(c, cur)
         for ((female, label) in listOf(true to t("Женские", "Female"), false to t("Мужские", "Male"))) {
             c.add(text(this, label, Type.LABEL, bold = true, color = Palette.MUTED), 12)
             c.chips(GeminiVoice.VOICES.filter { it.female == female }.map { v ->
@@ -1024,6 +1145,32 @@ class StudioActivity : LumenBase() {
                 StudioPrefs.geminiWish = s?.toString().orEmpty()
             }
         })
+    }
+
+    /** The Gemini voice of the Cuts with the choices of "🎬 Clips". */
+    private fun cutsVoice(c: Col, cur: GeminiVoice.Voice) {
+        c.spinner(t("Голос", "Voice"), GeminiVoice.VOICES.map { it.name to (if (it.female) "♀ " else "♂ ") + it.name + " · " + t(it.ru, it.en) }, cur.name) {
+            StudioPrefs.geminiVoice = it
+            resetAnalysis()
+            render()
+        }
+        ClipsKit.voiceManner(this, c) { resetAnalysis(); render() }
+        c.spinner(t("Темп речи", "Speech rate"), listOf(-10 to t("спокойно", "calm"), 0 to t("обычно", "normal"), 10 to t("бодро", "brisk"), 20 to t("быстро", "fast")), StudioPrefs.rate) {
+            StudioPrefs.rate = it
+            resetAnalysis()
+            render()
+        }
+        c.button(t("▶ Послушать «${cur.name}»", "▶ Listen to \"${cur.name}\""), style = BtnStyle.TONAL) { tryGemini(GeminiVoice.voice(StudioPrefs.geminiVoice).name) }
+        c.muted(t("Новый пример — один запрос из дневного лимита; повторное прослушивание бесплатно.", "A new sample is one request of the daily limit; playing it again is free."))
+        val order = ClipsKit.voiceOrder
+        if (order.isEmpty()) c.spinner(t("Модель голоса", "Voice model"), GeminiVoice.MODELS.map { it.first to t(it.second, it.third) }, StudioPrefs.geminiModel) {
+            StudioPrefs.geminiModel = it
+            resetAnalysis()
+            render()
+        } else c.muted("🥇 " + t("Свой порядок моделей голоса: ", "Your own order of voice models: ") + order.joinToString(" → ") { GeminiVoice.shortName(it) })
+        c.button(if (order.isEmpty()) t("🥇 Свой порядок моделей", "🥇 Your own order of models") else t("🥇 Изменить порядок", "🥇 Change the order"), style = BtnStyle.TEXT) { cutsSettings() }
+        emotionMix(c)
+        timingCheck(c)
     }
 
     /** The Gemini voice-over prompt for the current settings (template from Settings → AI → Prompts, key studio_tts_note). */
@@ -1247,7 +1394,8 @@ class StudioActivity : LumenBase() {
     /** A short sample of a Gemini voice (kept on disk: every sample is a request of the daily limit). */
     private fun tryGemini(name: String) {
         val model = StudioPrefs.geminiModel
-        val f = File(File(cacheDir, "gemini_try").apply { mkdirs() }, "${name}_${model}_${geminiDirection().hashCode()}.wav")
+        val order = voiceOrder()
+        val f = File(File(cacheDir, "gemini_try").apply { mkdirs() }, "${name}_${(order.firstOrNull() ?: model)}_${geminiDirection().hashCode()}.wav")
         fun play() {
             musicPreview?.let { runCatching { it.stop() }; it.release() }
             musicPreview = MediaPlayer().apply {
@@ -1261,7 +1409,7 @@ class StudioActivity : LumenBase() {
         toast(t("Gemini озвучивает пример…", "Gemini is voicing a sample…"))
         val sample = if (lang() == "ru") "Привет! Я $name. Так будет звучать ваш ролик." else "Hi! I'm $name. This is how your video will sound."
         Lumen.async({
-            val (pcm, rate) = GeminiVoice.audio(Llm.speech(sample, name, model, geminiDirection(), "studio_tts_gemini_try", careful = true))
+            val (pcm, rate) = GeminiVoice.audio(Llm.speech(sample, name, model, geminiDirection(), "studio_tts_gemini_try", careful = true, order = order))
             writeWav(f, pcm, rate)
         }, { e -> if (!voiceSpent(e) { tryGemini(name) }) err(e) }) { play() }
     }
@@ -1271,8 +1419,9 @@ class StudioActivity : LumenBase() {
         val model = StudioPrefs.geminiModel
         if (e !is LlmException || e.code != 429 || isFinishing || isDestroyed) return false
         L.w("studio", "voice: the limit of $model is reached on every key: ${e.message?.take(200)}")
-        val auto = model == GeminiVoice.AUTO
-        val all = if (auto) GeminiVoice.chain(model) else listOf(model)
+        val order = voiceOrder()
+        val auto = model == GeminiVoice.AUTO || order.isNotEmpty()
+        val all = order.ifEmpty { if (auto) GeminiVoice.chain(model) else listOf(model) }
         val keys = all.joinToString("\n\n") { m -> GeminiVoice.shortName(m) + ":\n" + GeminiPool.spentKeys(m).ifEmpty { listOf("—") }.joinToString("\n") }
         val d = android.app.AlertDialog.Builder(this).setTitle(t("Лимит озвучки закончился", "The voice limit is used up"))
         if (auto) d.setMessage(t("Все голосовые модели на лимите. Готовые части сохранены, продолжите позже.", "Every voice model is at its limit. The finished parts are kept, go on later.") + "\n\n" + keys)
@@ -1672,8 +1821,8 @@ class StudioActivity : LumenBase() {
         val styles = listOfNotNull(StudioStyle.DARK, StudioStyle.LIGHT, StudioStyle.EXPLAIN, if (montageReady()) StudioStyle.VIDEO else null)
         val labels = listOf(t("Тёмный", "Dark"), t("Светлый", "Light"), t("Объяснение", "Explainer"),
             if (videoReady()) t("Моё видео", "My video") else t("Клипы на фоне", "Clips behind")).take(styles.size)
-        if (cutMontage()) muted(t("Клипы на сценах: клипы идут на своих сценах, между ними — графика, внизу слово под голос. Звук клипов выключен.",
-            "Cut montage: clips play on their scenes, graphics in between, the spoken word below. Clip sound is off."))
+        if (cutMontage()) muted(t("Клипы на сценах: клипы идут на своих сценах, между ними — графика, внизу слово под голос.",
+            "Cut montage: clips play on their scenes, graphics in between, the spoken word below."))
         else add(segBar(ctx, labels, styles.indexOf(currentStyle()).coerceAtLeast(0)) {
             StudioPrefs.style = styles[it].name
             render()
@@ -1722,6 +1871,25 @@ class StudioActivity : LumenBase() {
             render()
         }
         progress("emoji", t("Загрузка живых эмодзи…", "Downloading live emoji…"))
+        if (task == StudioTask.CUTS) {
+            val lvl = add(text(ctx, "", 14f, bold = true), 12)
+            fun show(v: Int) { lvl.text = t("Звук и музыка оригинала: ", "Original sound and music: ") + if (v == 0) t("выключены", "off") else "$v%" }
+            show(CutsPrefs.original)
+            add(SeekBar(ctx).apply {
+                max = 100
+                progress = CutsPrefs.original
+                contentDescription = lvl.text
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: SeekBar?, v: Int, fromUser: Boolean) = show(v)
+                    override fun onStartTrackingTouch(s: SeekBar?) {}
+                    override fun onStopTrackingTouch(s: SeekBar?) { CutsPrefs.original = this@apply.progress }
+                })
+            }, 4)
+            val end = ClipsKit.endingName
+            add(text(ctx, t("Концовка", "Ending"), 14f, bold = true), 12)
+            muted(end.ifEmpty { t("Не вставляется", "None") })
+            button(if (end.isEmpty()) t("＋ Моё видео или картинка в конец…", "＋ My video or picture at the end…") else t("Концовка и переход…", "The ending and its transition…"), style = BtnStyle.TEXT) { cutsSettings() }
+        }
         musicBlock(this)
         val plan = currentPlan()
         if (plan == null) {
@@ -1768,6 +1936,11 @@ class StudioActivity : LumenBase() {
         }
         lastVideo?.takeIf { it.exists() }?.let { f ->
             p("✅ " + t("Готово: ", "Done: ") + savedAs.ifBlank { f.name })
+            if (task == StudioTask.CUTS) madeBy().let { m ->
+                val l = listOf("text" to t("Текст", "Text"), "footage" to t("Видеоряд", "Footage"), "voice" to t("Голос", "Voice"))
+                    .mapNotNull { (k, name) -> m[k]?.takeIf { it.isNotBlank() && !(k == "voice" && StudioPrefs.voiceMode != "gemini") }?.let { "$name: $it" } }
+                if (l.isNotEmpty()) muted(t("Чем сделано", "What made it") + "\n" + l.joinToString("\n"))
+            }
             // the result first: open or share; then finishing it in the Editor; one text of the authors for the description
             row(
                 btn(ctx, t("▶ Открыть", "▶ Open"), primary = true) { openFile(f) },
@@ -2220,6 +2393,29 @@ class StudioActivity : LumenBase() {
     private fun loadCuts() {
         cutClips = if (task == StudioTask.CUTS && cutsFile.exists()) StudioCuts.fromJson(cutsFile.readText()) else emptyList()
         cutParts = if (task == StudioTask.CUTS && partsFile.exists()) StudioCuts.fromJson(partsFile.readText()) else emptyList()
+        cutAims = if (task == StudioTask.CUTS && aimsFile.exists()) StudioFootage.fromJson(aimsFile.readText()) else emptyList()
+    }
+
+    private fun saveAims(list: List<SAim>) {
+        cutAims = list
+        runCatching { aimsFile.writeText(StudioFootage.toJson(list)) }.onFailure { L.w("studio", "save shots: ${it.message}") }
+    }
+
+    private fun madeBy(): Map<String, String> = runCatching { org.json.JSONObject(byFile.readText()).let { o -> o.keys().asSequence().associateWith { o.optString(it) } } }.getOrDefault(emptyMap())
+
+    /** Remembers the model and the key of a step of the Cuts ("text", "footage", "voice"). */
+    @Synchronized private fun noteBy(step: String, model: String, key: String = GeminiPool.used) {
+        if (task != StudioTask.CUTS || model.isBlank()) return
+        val v = model.removePrefix("models/").removePrefix("gemini-").removeSuffix("-preview") + if (key.isBlank()) "" else " · $key"
+        runCatching { byFile.writeText(org.json.JSONObject(madeBy() + (step to v)).toString()) }
+    }
+
+    /** Scenes that have shots found by the meaning take the video of the best one; the others stay as they are. */
+    private fun aimed(sc: SScript): SScript {
+        if (task != StudioTask.CUTS || cutAims.isEmpty() || !StudioPrefs.cutsLate) return sc
+        val have = cutClips.map { it.id }.toSet()
+        val aims = StudioFootage.aimsFor(sc.scenes.map { it.say }, cutAims.filter { it.clip in have })
+        return sc.copy(scenes = sc.scenes.mapIndexed { i, s -> aims[i].firstOrNull()?.let { s.copy(clip = it.clip) } ?: s })
     }
 
     private fun saveParts(list: List<SClip>) {
@@ -2252,7 +2448,10 @@ class StudioActivity : LumenBase() {
     private fun withClips(sc: SScript, ids: List<String>) = sc.copy(scenes = sc.scenes.mapIndexed { i, s -> s.copy(clip = ids.getOrElse(i) { "" }) })
 
     private fun cutsCard(c: Col, n: Int) = c.card {
-        add(text(ctx, "$n. " + t("🎞 Клипы с YouTube", "🎞 YouTube clips"), Type.TITLE_M, bold = true), 0)
+        add(text(ctx, "$n. " + t("Видеоряд", "Footage"), Type.TITLE_M, bold = true), 0)
+        clipQuality(this, if (StudioPrefs.cutsLate) emptyList() else readyCuts(), { render() }) { downloadCuts(it) }
+        footageBlock(this)
+        h2(t("🎞 Видео для нарезки", "🎞 Videos to cut"))
         val late = StudioPrefs.cutsLate
         if (late) muted(t("Добавьте видео: ссылка, откуда брать (начало) и что в кадре — по этой подписи ИИ-режиссёр поймёт, куда поставить клип. " +
             "Заранее ничего не качается: после раскадровки куски нарежутся сами — ровно на длину озвучки, без звука.",
@@ -2289,7 +2488,6 @@ class StudioActivity : LumenBase() {
         val addBtn = btn(ctx, t("＋ Клип по ссылке", "＋ Clip by link"), style = BtnStyle.TONAL) { editClip(null) }
         val findBtn = btn(ctx, t("🔎 Найти видео", "🔎 Find videos"), style = BtnStyle.TONAL) { findClips() }
         row(addBtn, findBtn)
-        clipQuality(this, if (late) emptyList() else readyCuts(), { render() }) { downloadCuts(it) }
         if (late) return@card
         if (cutClips.any { it !in readyCuts() }) button(t("⬇ Скачать", "⬇ Download"), primary = true) { downloadCuts() }
         val ready = readyCuts()
@@ -2544,6 +2742,8 @@ class StudioActivity : LumenBase() {
             status.first.visibility = View.GONE
             status.second.visibility = View.GONE
             box = add(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL })
+            var timings = true
+            if (forScene < 0) check(t("🎯 ИИ посмотрит их и найдёт секунды под текст озвучки", "🎯 AI watches them and finds the seconds for the voice-over text"), timings) { timings = it }
             addBtn = button(t("＋ Добавить отмеченные", "＋ Add marked"), primary = true) {
                 val chosen = hits.filter { it.url in marked }
                 if (chosen.isEmpty()) return@button
@@ -2564,7 +2764,10 @@ class StudioActivity : LumenBase() {
                 if (forScene >= 0 && picked != null) {
                     setSceneClip(forScene, picked.id)
                     cutPieces(only = setOf(forScene))
-                } else render()
+                } else {
+                    render()
+                    if (forScene < 0 && timings && Studio.parseText(scriptEdit.text.toString()).scenes.isNotEmpty()) findFootage(search = false)
+                }
             }
             updateAdd()
         }
@@ -2788,6 +2991,7 @@ class StudioActivity : LumenBase() {
         val seed = if (reshuffle) System.nanoTime() or 1L else 0L
         val pieceMs = StudioPrefs.cutPiece
         val clipsNow = cutClips
+        val aims = StudioFootage.aimsFor(plan.script.scenes.map { it.say }, cutAims.filter { a -> clipsNow.any { it.id == a.clip } })
         val wanted = sceneClips.toSet()
         val dir = partsDir
         val maxH = StudioPrefs.clipCap
@@ -2806,7 +3010,7 @@ class StudioActivity : LumenBase() {
                     c
                 }
             }
-            val todo = StudioCuts.cutPlan(times, sceneClips, withDur.associateBy { it.id }, pieceMs, seed, used)
+            val todo = StudioCuts.cutPlan(times, sceneClips, withDur.associateBy { it.id }, pieceMs, seed, used, aims)
             val done = java.util.concurrent.ConcurrentHashMap<String, SClip>()
             val errors = java.util.Collections.synchronizedList(mutableListOf<String>())
             val count = java.util.concurrent.atomic.AtomicInteger()
@@ -2838,8 +3042,11 @@ class StudioActivity : LumenBase() {
             saveParts((keep + got).sortedWith(compareBy({ it.scene }, { it.part })))
             board = emptyList()
             render()
-            if (errors.isNotEmpty()) showText(t("Не все куски скачались", "Some pieces failed"), errors.joinToString("\n"))
+            if (errors.isNotEmpty() && !(autoAll && got.isNotEmpty())) showText(t("Не все куски скачались", "Some pieces failed"), errors.joinToString("\n"))
             else toast(t("Нарезано кусков: ${got.size}", "Pieces cut: ${got.size}"))
+            if (autoAll) {
+                if (got.isEmpty() && keep.isEmpty()) autoAll = false else autoFinish()
+            }
         }
     }
 
@@ -3073,12 +3280,14 @@ class StudioActivity : LumenBase() {
         val long = longScript()
         val sec = if (long) StudioPrefs.videoSeconds else StudioPrefs.seconds
         val cartoon = task == StudioTask.CARTOON
+        val cuts = task == StudioTask.CUTS
         val cast = StudioPrefs.cast
         job("ai_script", {
             val sc = aiScript(if (cartoon) "studio_script_cartoon" else if (long) "studio_script_video" else "studio_script", mapOf(
                 "topic" to topic, "seconds" to sec.toString(), "words" to Studio.wordsFor(sec).toString(),
-                "lang" to aiLang(), "extra" to extra, "visuals" to visuals(), "cast" to StudioToon.promptCast(cast)
-            ), if (long) 14_000 else 6000)
+                "lang" to aiLang(), "extra" to (if (cuts) listOf(extra, StudioFootage.SCRIPT_RULE).filter { it.isNotBlank() }.joinToString("\n") else extra),
+                "visuals" to visuals(), "cast" to StudioToon.promptCast(cast)
+            ), if (long) 14_000 else 6000).let { if (cuts) finished(it) else it }
             // names as in the cast, so "@Name" finds its character
             if (cartoon) sc.copy(scenes = sc.scenes.map { s -> s.copy(who = cast.getOrNull(StudioToon.find(cast, s.who))?.name ?: "") }) else sc
         }, { e -> busy = ""; render(); err(e) }) { sc ->
@@ -3091,8 +3300,118 @@ class StudioActivity : LumenBase() {
         }
     }
 
+    /** A text of the Cuts just written: proofread when that is on, with the author's ending last, word for word. */
+    private fun finished(sc0: SScript): SScript {
+        var sc = sc0
+        if (CutsPrefs.proof) {
+            report("ai_script", t("Вычитываю текст…", "Proofreading the text…"))
+            val asked = sc
+            ClipsKit.limited(CutsPrefs.proofSec) {
+                aiJson("studio_script_edit", mapOf("format" to formatText(), "lang" to aiLang(), "ask" to StudioFootage.PROOF_ASK, "cast" to "", "visuals" to "", "script" to Studio.toJson(asked)),
+                    "You proofread scripts as a native speaker. Answer with JSON only.", if (longScript()) 16_000 else 8000) { StudioAssist.parse(it) }.script
+            }?.takeIf { it.scenes.size >= sc.scenes.size / 2 }?.let { sc = it }
+        }
+        val tail = CutsPrefs.tail.trim()
+        if (tail.isNotEmpty() && sc.scenes.lastOrNull()?.say?.trim() != tail) sc = sc.copy(scenes = sc.scenes + SScene(tail))
+        return sc
+    }
+
+    /** The laid out scenes still say what is in the text field (a recorded voice has no text of its own). */
+    private fun sameText(): Boolean {
+        val sc = script ?: return false
+        if (words.isEmpty()) return false
+        fun bag(l: List<String>) = l.flatMap { Studio.tokens(it) }.map { Studio.norm(it) }.filter { it.isNotEmpty() }
+        return !synth() || bag(sc.scenes.map { it.say }) == bag(Studio.parseText(scriptEdit.text.toString()).scenes.map { it.say })
+    }
+
+    /** Everything the voice was made with: another wish or model means another voice. */
+    private fun voiceKey(): String = listOf(StudioPrefs.voiceMode, StudioPrefs.voice, StudioPrefs.geminiVoice, StudioPrefs.geminiModel, voiceOrder().joinToString(","),
+        StudioPrefs.azureVoice, StudioPrefs.rate, geminiDirection()).joinToString("|").hashCode().toString()
+
+    /** "🎬 Make the video" of the Cuts: the text → the footage by its meaning → the voice → the scenes → the cut → the build. */
+    private fun makeCuts() {
+        if (busy.isNotEmpty() || StudioJob.running) return toast(t("Дождитесь окончания текущей задачи", "Wait for the current task to end"))
+        saveInputs()
+        val write = CutsPrefs.byPrompt && scriptEdit.text.isBlank()
+        val topic = topicEdit.text.toString().trim()
+        if (write && topic.none { it.isLetterOrDigit() }) return toast(t("Напишите, о чём ролик, или вставьте готовый текст", "Write what the video is about or paste a ready text"))
+        if (!write && synth() && Studio.parseText(scriptEdit.text.toString()).scenes.isEmpty()) return toast(t("Вставьте текст озвучки (шаг 1)", "Paste the voice-over text (step 1)"))
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            runCatching { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1) }
+        }
+        autoAll = true
+        autoCut = false
+        podcastAuto = false
+        fun voice() {
+            // the same text is voiced already: only the picture is made anew
+            if (sameText() && madeBy()["voiced"] == voiceKey()) autoFinish() else analyse()
+            if (busy.isEmpty() && !StudioJob.running) autoAll = false
+        }
+        fun footage() { if (CutsPrefs.auto) findFootage(CutsPrefs.search) { voice() } else voice() }
+        if (write) runWrite(topic, "") { footage() } else footage()
+        if (busy.isEmpty() && !StudioJob.running) autoAll = false
+    }
+
+    /**
+     * Footage by the meaning of the voice-over: Gemini watches the videos (found by [search] too) and names the seconds
+     * for every phrase; [then] goes on with the chain.
+     */
+    private fun findFootage(search: Boolean, then: (() -> Unit)? = null) {
+        if (busy.isNotEmpty()) return
+        saveInputs()
+        val says = (script?.takeIf { sameText() } ?: Studio.parseText(scriptEdit.text.toString())).scenes.map { it.say }.filter { it.isNotBlank() }
+        if (says.isEmpty()) return toast(t("Сначала нужен текст озвучки (шаг 1): по нему подбираются кадры", "The voice-over text comes first (step 1): the shots are picked by it"))
+        if (Llm.geminiKey() == null) return toast(t("Нужен ключ Gemini: только он смотрит видео по ссылке (Настройки → ИИ)", "A Gemini key is needed: only it watches videos by a link (Settings → AI)"))
+        if (!search && cutClips.isEmpty()) return toast(t("Сначала добавьте видео", "Add videos first"))
+        StudioPrefs.cutsLate = true
+        busy = "footage"
+        cancel = false
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        footageStop = stop
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        render()
+        val ask = FootageAsk(says, aiLang(), CutsPrefs.wish, cutClips, search, CutsPrefs.count, CutsPrefs.maxSec, CutsPrefs.fit, CutsPrefs.noText, aspect() == StudioAspect.PORTRAIT)
+        val end = { busy = ""; footageStop = null; window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        job("footage", { StudioFootageLoad.find(ask, stop) { report("footage", it) } }, { e ->
+            end()
+            render()
+            if (e !is java.util.concurrent.CancellationException) err(e)
+        }) { r ->
+            end()
+            saveCuts(r.clips)
+            saveAims(r.aims)
+            noteBy("footage", r.by, "")
+            val got = r.aims.map { it.say }.distinct().size
+            script = script?.let { aimed(it) }
+            board = emptyList()
+            saveAnalysis()
+            render()
+            toast(t("Кадры найдены для $got из ${says.distinct().size} фраз", "Shots found for $got of ${says.distinct().size} phrases"))
+            if (then != null) {
+                // the text is voiced already: the pieces go anew by the new shots
+                if (script != null && cutParts.isNotEmpty()) saveParts(emptyList())
+                then()
+            } else {
+                if (r.errors.isNotEmpty()) showText(t("Не все видео удалось посмотреть", "Some videos could not be watched"), r.errors.joinToString("\n"))
+                if (script != null && words.isNotEmpty() && got > 0) cutPieces(again = true)
+            }
+        }
+    }
+
+    private var footageStop: java.util.concurrent.atomic.AtomicBoolean? = null
+
+    /** What Gemini chose for every phrase, as text. */
+    private fun aimsText(): String {
+        val title = cutClips.associate { it.id to it.title.ifBlank { it.note } }
+        return cutAims.groupBy { it.say }.entries.joinToString("\n\n") { (say, l) ->
+            "«" + say.take(120) + "»\n" + l.joinToString("\n") { "🎞 ${it.clip} · ${StudioCuts.stamp(it.fromMs)}–${StudioCuts.stamp(it.toMs)} · ${it.fit}% · ${it.what}\n     ${title[it.clip].orEmpty().take(60)}" }
+        }
+    }
+
     /** "AI makes everything" for the animation: the author describes an idea, scenes and/or a script (all optional). */
     private var autoAll = false
+    /** The chain has cut the pieces already. */
+    private var autoCut = false
 
     private fun autoDialog() {
         if (Provider.active() == null) {
@@ -3224,6 +3543,7 @@ class StudioActivity : LumenBase() {
         val out = LlmJson.call(prov, if (fast) prov.fastModel else prov.smartModel, system, Prompts.fill(key, vars), key, "studio", limit0, parse,
             arrayKey = arrayKey, fullRetries = 2)
         lastTokens = out.inTokens to out.outTokens
+        if (key == "studio_script" || key == "studio_script_video") noteBy("text", out.model, if (prov == Provider.GEMINI) GeminiPool.used else "")
         return out.value
     }
 
@@ -3375,6 +3695,19 @@ class StudioActivity : LumenBase() {
             REQ_PODCAST -> podcast(uri)
             REQ_VIDEO, REQ_CAPTURE -> importVideo(uri)
             REQ_MUSIC -> importMusic(uri)
+            REQ_ENDING -> {
+                toast(t("Копирую…", "Copying…"))
+                Lumen.async({
+                    val name = runCatching {
+                        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0) else null }
+                    }.getOrNull().orEmpty()
+                    ClipsKit.setClip(applicationContext, uri, name)
+                }, { err(it) }) {
+                    if (CutsPrefs.ending.isEmpty()) CutsPrefs.ending = "end"
+                    if (!isDestroyed) render()
+                    toast(t("Готово: концовка будет вклеиваться в ролик", "Done: the ending will be glued into the video"))
+                }
+            }
             REQ_CHAR_IMG -> onCharImage?.invoke(uri).also { onCharImage = null }
         }
     }
@@ -3419,6 +3752,8 @@ class StudioActivity : LumenBase() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         render()
         val done = { _: Unit ->
+            script = script?.let { aimed(it) }
+            if (task == StudioTask.CUTS) noteBy("voiced", voiceKey(), "")
             saveAnalysis()
             busy = ""
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -3638,7 +3973,11 @@ class StudioActivity : LumenBase() {
         stats = VoiceStats(take.ms, take.ms, 0, 0, all.size)
     }
 
+    /** The author's own order of voice models: the Cuts share it with "Clips". */
+    private fun voiceOrder(): List<String> = if (task == StudioTask.CUTS) ClipsKit.voiceOrder else emptyList()
+
     private fun analyseGemini(sc: SScript) {
+        val order = voiceOrder()
         val narrator = GeminiVoice.voice(StudioPrefs.geminiVoice).name
         val model = StudioPrefs.geminiModel
         val style = geminiDirection()
@@ -3647,12 +3986,12 @@ class StudioActivity : LumenBase() {
         val perScene = sc.scenes.map { s -> StudioToon.find(cast, s.who).let { if (it >= 0) castVoices[it] else narrator } }
         L.i("studio", "voice: Gemini $model, narrator $narrator, ${sc.scenes.size} scenes, language ${lang()}, note: $style")
         runCatching { L.i("studio", "gemini keys: switching ${Settings.geminiRotate} · " + GeminiPool.status().let { l -> l.joinToString(" | ") { (k, st) -> GeminiPool.label(k, l.map { it.first }) + ": " + st } }) }
-        analyseChunked(sc, "Gemini", "gm", perScene, "gemini2:$model:$style", style) { text, voice, note ->
-            GeminiVoice.audio(Llm.speech(text, voice, model, note, careful = true) { m ->
+        analyseChunked(sc, "Gemini", "gm", perScene, "gemini2:${if (order.isEmpty()) model else order.joinToString(",")}:$style", style) { text, voice, note ->
+            GeminiVoice.audio(Llm.speech(text, voice, model, note, careful = true, order = order) { m ->
                 // only "Auto" slips to a weaker model by itself
-                if (model == GeminiVoice.AUTO && m != GeminiVoice.BEST) report("analyse",
+                if (order.isNotEmpty() && m != order.first() || order.isEmpty() && model == GeminiVoice.AUTO && m != GeminiVoice.BEST) report("analyse",
                     "⚠ " + t("Озвучивает запасная модель ", "A spare voice model is reading: ") + GeminiVoice.shortName(m) + "…")
-            }).also { L.i("studio", "voiced by ${Llm.speechUsed} · ${GeminiPool.used} · $voice · ${text.length} letters → ${Studio.durationMs(it.first.size, it.second)} ms") }
+            }).also { noteBy("voice", Llm.speechUsed); L.i("studio", "voiced by ${Llm.speechUsed} · ${GeminiPool.used} · $voice · ${text.length} letters → ${Studio.durationMs(it.first.size, it.second)} ms") }
         }
     }
 
@@ -3854,7 +4193,7 @@ class StudioActivity : LumenBase() {
             busy = ""
             if (ap2.script.scenes.isEmpty()) return@job
             // keep photos already found for the same scenes
-            script = ap2.script
+            script = aimed(ap2.script)
             ranges = ap2.ranges
             if (ap == StudioApproach.RHYTHM) StudioPrefs.pulse = true
             board = emptyList()
@@ -3922,7 +4261,7 @@ class StudioActivity : LumenBase() {
             if (ap.script.scenes.isEmpty()) return@job
             pcm = np
             words = ap.words
-            script = ap.script
+            script = aimed(ap.script)
             ranges = ap.ranges
             cuts = nc
             stats = stats?.let { it.copy(totalMs = np.ms, speechMs = minOf(it.speechMs, np.ms), words = ap.words.size) }
@@ -4195,6 +4534,12 @@ class StudioActivity : LumenBase() {
     /** End of the "AI makes everything" chain: the video is built right away. */
     private fun autoFinish() {
         if (!autoAll) return
+        // the pieces of the clips first (once: what cannot be downloaded does not hold the video)
+        if (task == StudioTask.CUTS && StudioPrefs.cutsLate && !autoCut && cutClips.isNotEmpty()) {
+            autoCut = true
+            cutPieces()
+            if (busy.isNotEmpty()) return
+        }
         autoAll = false
         podcastAuto = false
         // with «🧩 Инфосхемы» the AI composes them before the build (renderVideo does it)
@@ -4245,10 +4590,41 @@ class StudioActivity : LumenBase() {
         StudioService.start(this, StudioJob.Request(
             plan, voice, out, name, wdt, hgt,
             if (plan.style == StudioStyle.VIDEO) bgSpec(plan).takeIf { !it.empty } else null,
-            musicFile.takeIf { it.exists() }, StudioPrefs.musicVolume, StudioPrefs.musicDuck, StudioPrefs.sfx
+            musicFile.takeIf { it.exists() }, StudioPrefs.musicVolume, StudioPrefs.musicDuck, StudioPrefs.sfx,
+            if (task == StudioTask.CUTS) clipSound(plan) else null, if (task == StudioTask.CUTS) ClipsKit.ending(applicationContext) else null
         ))
         wasRunning = true
         render()
+    }
+
+    /** The sound of the clips under the voice at the chosen level: downloaded while building. */
+    private fun clipSound(plan: StudioPlan): ((ShortArray, Int, (String) -> Unit) -> ShortArray)? {
+        val level = CutsPrefs.original / 100f
+        if (level <= 0f) return null
+        val slots = bgSpec(plan).slots
+        val by = (readyCuts() + readyParts()).associateBy { it.id }
+        val dir = File(cutsDir, "sound")
+        return { base, rate, say ->
+            val n = java.util.concurrent.atomic.AtomicInteger()
+            val got = java.util.concurrent.ConcurrentHashMap<String, Pair<ShortArray, Int>>()
+            Par.mapAll(slots.mapNotNull { by[it.id] }.distinctBy { it.id }, 2) { _, c ->
+                if (StudioJob.cancel) throw java.util.concurrent.CancellationException()
+                try {
+                    StudioCutsLoad.sound(c, dir) { StudioJob.cancel }?.let { got[c.id] = it }
+                } catch (e: java.util.concurrent.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    L.w("studio", "sound of ${c.id}: ${e.message}")
+                }
+                say(t("Звук клипов: ${n.incrementAndGet()}", "Sound of the clips: ${n.get()}"))
+                c.id
+            }
+            StudioCuts.mixBeds(base, rate, slots.mapNotNull { s ->
+                val (pcm, r) = got[s.id] ?: return@mapNotNull null
+                val from = (s.offsetMs * r / 1000).toInt().coerceIn(0, pcm.size)
+                StudioCuts.Bed(s.startMs, s.endMs - s.startMs, if (from == 0) pcm else pcm.copyOfRange(from, pcm.size), r)
+            }, level)
+        }
     }
 
     /** Progress and the end of a background build (main thread). */

@@ -446,14 +446,19 @@ object Llm {
         BgTasks.checkpoint()
         val e = LlmEndpoint(ApiKind.GEMINI, Provider.GEMINI.baseUrl, key)
         // "Auto": always from the best model on every key; a weaker one only when the better is spent on all of them
-        val chain = GeminiPool.modelOrder(GeminiVoice.chain(model, order, careful && style.isNotBlank()), key)
+        val asked = GeminiVoice.chain(model, order, careful && style.isNotBlank())
+        // the author's own voice lives with the key that made it, and only the 3.8 models read in it
+        val ownKey = if (!GeminiVoice.isOwn(voice)) null else MyVoices.of(voice)?.let { MyVoices.keyOf(it) }
+            ?: throw LlmException(t("Этот свой голос удалён, или убран ключ Gemini, которым он создан. Выберите другой голос.", "This voice of yours was deleted, or the Gemini key that made it was removed. Pick another voice."))
+        val chain = if (ownKey != null) GeminiVoice.ownChain(asked) else GeminiPool.modelOrder(asked, key)
         var last: Exception? = null
         var mute: LlmException? = null
         for ((i, m) in chain.withIndex()) {
             val st = if (careful && !GeminiVoice.obeys(m)) "" else style
             try {
                 onModel(m)
-                val a = GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, text, voice, st, task, pid, started) }
+                val a = if (ownKey != null) speechOne(e.copy(key = ownKey), m, text, voice, st, task, pid, started)
+                else GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, text, voice, st, task, pid, started) }
                 val why = GeminiVoice.silent(a)
                 if (why != null) {
                     // it happens now and then: the next model reads the same text
@@ -469,6 +474,16 @@ object Llm {
             }
         }
         throw mute ?: last ?: LlmException("Gemini returned no audio")
+    }
+
+    /** Makes a voice of the author's own ([MyVoices]): Google's answer and the key it belongs to. */
+    fun voiceMake(body: String): Pair<String, String> {
+        val key = geminiKey() ?: throw LlmException(t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini.", "A Gemini key is needed: Settings → AI → Google Gemini."))
+        return http("${Provider.GEMINI.baseUrl}/voices", "POST", authHeaders(LlmEndpoint(ApiKind.GEMINI, Provider.GEMINI.baseUrl, key)), body) to key
+    }
+
+    fun voiceDelete(id: String, key: String) {
+        http("${Provider.GEMINI.baseUrl}/voices/$id", "DELETE", authHeaders(LlmEndpoint(ApiKind.GEMINI, Provider.GEMINI.baseUrl, key)), null)
     }
 
     /** Checks one Gemini key by listing models (nothing of the user's goes out): the number of models. */

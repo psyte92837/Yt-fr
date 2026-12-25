@@ -28,6 +28,9 @@ FreeAi.kt
 FreeAiActivity.kt
 FreeAiStore.kt
 GeminiVoice.kt
+MyVoices.kt
+VoiceCast.kt
+VoiceCastUi.kt
 VoiceTone.kt
 AzureSpeech.kt
 Help.kt

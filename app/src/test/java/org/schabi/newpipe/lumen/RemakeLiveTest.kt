@@ -38,6 +38,41 @@ class RemakeLiveTest {
         runCatching { post(m, body) }.onSuccess { println("$m ok") }.onFailure { println(it.message?.take(120)) }.getOrNull()
     } ?: error("no model answered")
 
+    private fun words(raw: String): String = JSONObject(raw).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+        .let { p -> (0 until p.length()).joinToString("") { p.getJSONObject(it).optString("text") } }
+
+    /** Several voices: LUMEN_DUB_LIVE=<a WAV with a dialogue> is translated with roles, then the bare lines get their roles from the text alone. */
+    @Test
+    fun dubWithRoles() {
+        val wav = File(System.getenv("LUMEN_DUB_LIVE").orEmpty())
+        assumeTrue(wav.isFile && !System.getenv("GEMINI_API_KEY").isNullOrBlank())
+        val (pcm, rate) = Studio.readWav(wav.readBytes())!!
+        val dur = Studio.durationMs(pcm.size, rate)
+        val o = ROptions(mode = Remake.BY_DUB, lang = "ru", cast = CastOpt(on = true, emote = true, comic = "goblin"))
+        fun ask(system: String, parts: JSONArray, schema: JSONObject) = words(first(listOf(Remake.hearing(o.mode, Remake.MODEL)) + models(false), JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+            .put("contents", JSONArray().put(JSONObject().put("parts", parts)))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", 16_000).put("responseMimeType", "application/json").put("responseSchema", schema)
+                .put("thinkingConfig", MediaOpts.config(MediaOpts(thinkingLevel = "low"), Remake.MODEL)))))
+        val text = Remake.prompt(REMAKE_PROMPTS.getValue("remake_dub"), Remake.PLAIN_DUB, "", "", dur, "ru", "Русский") + VoiceCast.comicRule(o.cast.comic) + VoiceCast.rule(o.cast, true)
+        val plan = Remake.cast(Remake.parse(ask(Remake.SYSTEM, JSONArray()
+            .put(JSONObject().put("inlineData", JSONObject().put("mimeType", "audio/wav").put("data", java.util.Base64.getEncoder().encodeToString(wav.readBytes()))))
+            .put(JSONObject().put("text", text)), VoiceCast.withCast(Remake.SCHEMA, o.cast)), dur)!!, o)
+        fun show(p: RPlan) {
+            p.roles.forEach { println("ROLE ${it.name} | ${it.gender} | ${it.voice} | ${it.about}") }
+            p.lines.forEach { println("LINE ${it.fromMs}-${it.toMs} ${it.who} [${it.say}] ${it.text} = ${it.tr} (${it.text.length * 1000 / (it.toMs - it.fromMs).coerceAtLeast(1)}/s)") }
+        }
+        println("DUR $dur")
+        show(plan)
+        assertTrue(plan.roles.size > 1 && plan.lines.all { it.who.isNotEmpty() })
+        val says = plan.lines.map { it.text }
+        val g = VoiceCast.given(ask(VoiceCast.SYSTEM, JSONArray().put(JSONObject().put("text", VoiceCast.givePrompt(STUDIO_PROMPTS.getValue("voice_cast"), says, o.cast, plan.summary))),
+            VoiceCast.giveSchema(o.cast)), says.size, o.cast)!!
+        println("--- by the text alone")
+        show(plan.copy(roles = VoiceCast.voiced(g.roles, o.cast, o.voiceName), lines = plan.lines.mapIndexed { i, l -> l.copy(who = g.who[i], say = g.say[i]) }))
+        assertTrue(g.roles.size > 1)
+    }
+
     @Test
     fun wholeWay() {
         val out = System.getenv("LUMEN_REMAKE_LIVE").orEmpty()

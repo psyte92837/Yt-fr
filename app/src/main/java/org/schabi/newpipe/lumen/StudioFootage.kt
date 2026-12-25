@@ -191,6 +191,25 @@ object StudioFootage {
 }
 
 /** Choices of the Cuts kept between visits (those of a video in the look of "🎬 Clips"). */
+/** Roles and intonations of a text of the Cuts: made once for a text ([of]) and kept while it is the same. */
+data class CutsCast(val of: String, val roles: List<CastRole>, val who: List<String>, val say: List<String>) {
+    fun json(): JSONObject = JSONObject().put("of", of).put("who", JSONArray(who)).put("say", JSONArray(say))
+        .put("roles", JSONArray().apply { roles.forEach { put(JSONObject().put("name", it.name).put("gender", it.gender).put("about", it.about).put("voice", it.voice)) } })
+
+    companion object {
+        /** What the roles depend on: the text and the choices, but not the voices changed by hand. */
+        fun key(says: List<String>, who: List<String>, o: CastOpt, narrator: String): String =
+            (says + who + o.copy(comic = "").json().toString() + narrator).joinToString("\n").hashCode().toString()
+
+        fun from(s: String?): CutsCast? = s?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { o ->
+            fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+            val r = o.optJSONArray("roles")
+            CutsCast(o.optString("of"), if (r == null) emptyList() else (0 until r.length()).mapNotNull { r.optJSONObject(it) }
+                .map { CastRole(it.optString("name"), it.optString("gender"), it.optString("about"), it.optString("voice")) }, list("who"), list("say"))
+        }
+    }
+}
+
 object CutsPrefs {
     private val p get() = Lumen.prefs
     /** The text is written by the author's prompt (false — the author's ready text). */
@@ -238,6 +257,14 @@ object CutsPrefs {
     var original: Int
         get() = p.getInt("cuts_original", 0).coerceIn(0, 100)
         set(v) = p.edit().putInt("cuts_original", v).apply()
+    /** Several voices, intonations and a joking style. */
+    var cast: CastOpt
+        get() = CastOpt.from(p.getString("cuts_cast", null))
+        set(v) = p.edit().putString("cuts_cast", v.json().toString()).apply()
+    /** The roles given to the last text, with their voices ([CutsCast]). */
+    var given: CutsCast?
+        get() = CutsCast.from(p.getString("cuts_cast_given", null))
+        set(v) = p.edit().putString("cuts_cast_given", v?.json()?.toString()).apply()
     /** Where the author's clip is glued in: "end", "start", "at" or "" (not at all). */
     var ending: String
         get() = p.getString("cuts_ending", "end") ?: "end"

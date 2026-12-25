@@ -51,6 +51,7 @@ object ClipsKit {
     val endingName: String get() = ""
     fun templates(a: LumenBase, typed: () -> String, onPick: (String) -> Unit) {}
     fun voiceManner(a: LumenBase, c: Col, redo: () -> Unit) {}
+    fun cut(says: List<String>, c: GeminiVoice.Chunk, pcm: ShortArray, rate: Int, spoken: List<String>, sync: VoiceSync.Synced?): List<Pair<ShortArray, List<SWord>>> = emptyList()
     fun <T : Any> limited(sec: Int, call: () -> T): T? = null
     fun setClip(ctx: android.content.Context, uri: android.net.Uri, name: String) {}
     fun ending(ctx: android.content.Context): ((File, (String) -> Unit) -> Pair<Long, Long>)? = null

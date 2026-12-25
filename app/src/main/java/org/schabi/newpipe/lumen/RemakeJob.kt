@@ -67,7 +67,7 @@ object RemakePrefs {
                 p.getInt("remake_proof_sec", Remake.PROOF_SEC), p.getBoolean("remake_by_shot", true), 0L, p.getString("remake_tail", "") ?: "",
                 p.getFloat("remake_max_tempo", Remake.TEMPO.toFloat()).toDouble(), p.getBoolean("remake_by_shot_own", false),
                 p.getString("remake_clip_trans", d.clipTrans) ?: d.clipTrans, p.getLong("remake_clip_trans_ms", d.clipTransMs),
-                p.getString("remake_tone", "") ?: "", p.getString("remake_wish", "") ?: ""
+                p.getString("remake_tone", "") ?: "", p.getString("remake_wish", "") ?: "", CastOpt.from(p.getString("remake_cast", null))
             )
         }
         set(v) {
@@ -77,7 +77,7 @@ object RemakePrefs {
                 .putBoolean("remake_by_shot", v.byShot).putString("remake_tail", v.tail)
                 .putFloat("remake_max_tempo", v.maxTempo.toFloat()).putBoolean("remake_by_shot_own", v.byShotOwn)
                 .putString("remake_clip_trans", v.clipTrans).putLong("remake_clip_trans_ms", v.clipTransMs)
-                .putString("remake_tone", v.tone).putString("remake_wish", v.wish)
+                .putString("remake_tone", v.tone).putString("remake_wish", v.wish).putString("remake_cast", v.cast.json().toString())
                 .apply { if (hasClip) putString("remake_clip", v.clip).putLong("remake_clip_at", v.clipAtMs) }.apply()
         }
 
@@ -267,9 +267,15 @@ object RemakeJob {
     }
 
     /** Voices the video again: other [texts] of its lines, another voice or another reading. */
-    fun revoice(ctx: Context, id: String, opt: ROptions, texts: List<String>, onEnd: (RItem?, Throwable?) -> Unit = { _, _ -> }) {
+    fun revoice(ctx: Context, id: String, opt: ROptions, texts: List<String>, plan: RPlan? = null, onEnd: (RItem?, Throwable?) -> Unit = { _, _ -> }) {
         val i = get(id) ?: return
-        val pl = i.plan ?: return go(ctx, id, onEnd)
+        // [plan] — the same lines with other roles and intonations
+        val pl = (plan ?: i.plan ?: return go(ctx, id, onEnd)).let { p ->
+            // what was turned off is not read from the earlier plan
+            // and voices listed by hand are given to the roles anew
+            val relisted = !opt.cast.auto && (i.opt.cast.auto || i.opt.cast.voices != opt.cast.voices)
+            p.copy(roles = if (!opt.cast.on) emptyList() else if (relisted) VoiceCast.voiced(p.roles, opt.cast, opt.voiceName) else p.roles, lines = p.lines.map { it.copy(who = if (opt.cast.on) it.who else "", say = if (opt.cast.emote) it.say else "") })
+        }
         val lines = pl.lines.mapIndexedNotNull { n, l -> texts.getOrElse(n) { l.text }.trim().takeIf { it.isNotEmpty() }?.let { l.copy(text = it) } }
         if (lines.isEmpty()) return
         if (i.project.isNotEmpty()) StudioEditStore.dir(ctx, i.project).listFiles()?.filter { it.name.startsWith("voice_raw_") || it.name.startsWith("voice_src") }?.forEach { it.delete() }
@@ -367,6 +373,8 @@ object RemakeJob {
             }
         }
         val pdir = StudioEditStore.dir(ctx, i.project)
+        if (i.opt.voice && i.plan!!.lines.none { it.lenMs > 0 } && Remake.needsCast(i.plan!!, i.opt)) i = RemakeLog.step(id, "roles") { giveRoles(i, ::save, ::say) }
+        BgTasks.checkpoint()
         if (i.opt.voice && i.plan!!.lines.none { it.lenMs > 0 }) i = RemakeLog.step(id, "voice") { voice(ctx, i, pdir, ::save, ::say) }
         BgTasks.checkpoint()
 
@@ -465,22 +473,26 @@ object RemakeJob {
         say(if (own) t("Gemini смотрит видео и раскладывает ваш текст по кадрам…", "Gemini is watching the video and laying your text over the shots…")
         else t("Gemini смотрит видео и пишет реплики…", "Gemini is watching the video and writing the lines…"))
         val auto = i.opt.voice && i.opt.tone == Remake.TONE_AUTO
+        val dub = i.opt.mode == Remake.BY_DUB
+        val cast = if (i.opt.voice) i.opt.cast else CastOpt()
+        val comic = if (own) "" else VoiceCast.comicRule(i.opt.cast.comic)
         val text = (if (own) Remake.placePrompt(Prompts.get(Remake.promptKey(i.opt.mode)), phrases, i.srcTitle, i.durMs, i.opt.lang, shorten, ui)
         else Remake.prompt(Prompts.get(Remake.promptKey(i.opt.mode)), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui) +
-            Remake.langRule(i.opt.lang) + (if (i.opt.shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)) + if (auto) Remake.MANNER_RULE else ""
+            Remake.langRule(i.opt.lang) + (if (i.opt.shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)) + comic + VoiceCast.rule(cast, original = dub || i.opt.mode == Remake.BY_VIDEO) + if (auto) Remake.MANNER_RULE else ""
         save { it.copy(sent = text) }
         val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
-        val none = t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
+        val none = if (dub) t("Gemini не услышал в этом видео речи, переводить нечего. Попробуйте вариант «По смыслу видео».", "Gemini heard no speech in this video, there is nothing to translate. Try \"By the video\".")
+        else t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
         var textBy = ""
-        val (r, plan) = ask(i.id, "lines", RemakePrefs.models(i.opt.model, false), { textBy = it }) { m ->
+        val (r, plan) = ask(i.id, "lines", RemakePrefs.models(Remake.hearing(i.opt.mode, i.opt.model), false), { textBy = it }) { m ->
             val a = Llm.complete(Provider.GEMINI, m, Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
                 media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), neighbours = false,
                 schema = (if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (i.opt.shots) Remake.SHOT_SCHEMA else Remake.SCHEMA)
-                    .let { s -> if (auto) Remake.withManner(s) else s })
+                    .let { s -> VoiceCast.withCast(if (auto) Remake.withManner(s) else s, cast) })
             // an answer without lines is as good as none: the next model is asked
             val got = if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs, i.opt.shots)
             if (got == null) RemakeLog.w(i.id, "no lines in the answer of $m (${a.text.length} chars): ${a.text.take(1500)}")
-            a to (got ?: throw LlmException(none, code = 500))
+            a to (got?.let { Remake.cast(it, i.opt) } ?: throw LlmException(none, code = 500))
         }
         RemakeLog.i(i.id, "plan · ${plan.lines.size} lines · ${plan.scenes.size} shots · lang ${plan.lang} · tokens ${r.inTokens}/${r.outTokens}")
         val made = save { it.copy(plan = plan, state = "plan", usedModel = r.model, inTok = r.inTokens, outTok = r.outTokens, by = mapOf("text" to textBy)) }
@@ -492,8 +504,9 @@ object RemakeJob {
         }
         say(t("Вычитываю текст…", "Proofreading the text…"))
         // the author's own content is not about the video: its description would only lead the text astray
-        val about = if (i.opt.mode == Remake.BY_VIDEO) plan else plan.copy(summary = "видео — только картинка под текст, говорить о нём не нужно")
-        val task = Remake.proofPrompt(Prompts.get("remake_proof"), if (own) "авторский текст: смысл, имена, цифры и порядок мыслей не менять" else i.prompt, about, ui)
+        val about = if (i.opt.mode == Remake.BY_VIDEO || dub) plan else plan.copy(summary = "видео — только картинка под текст, говорить о нём не нужно")
+        val task = Remake.proofPrompt(Prompts.get("remake_proof"), if (own) "авторский текст: смысл, имена, цифры и порядок мыслей не менять"
+            else i.prompt + (if (dub) "\nЭто перевод чужой речи: реплики разных людей не сглаживай в один текст, смысл сказанного не меняй." else "") + comic, about, ui)
         // optional: an overloaded Gemini may keep a request for minutes, the draft is good enough to go on
         val proofBy = java.util.concurrent.atomic.AtomicReference("")
         val job = FutureTask {
@@ -530,13 +543,41 @@ object RemakeJob {
         }
     }
 
+    /** Roles, voices and intonations for a text that has none yet: a request without the video. */
+    private fun giveRoles(i: RItem, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
+        val p = i.plan!!
+        val at = p.lines.indices.filter { p.lines[it].detail != Remake.TAIL }
+        say(t("Gemini раздаёт роли и интонации…", "Gemini is giving out the roles and intonations…"))
+        // roles that are there already are kept, only the intonations are missing
+        val who = at.map { p.lines[it].who }
+        val o = i.opt.cast
+        val text = VoiceCast.givePrompt(Prompts.get("voice_cast"), at.map { k -> p.lines[k].let { l -> l.text + if (l.detail.isBlank()) "" else " (в кадре: ${l.detail})" } }, o, p.summary, who)
+        var by = ""
+        val g = ask(i.id, "roles", RemakePrefs.models(i.opt.model, true), { by = it }) { m ->
+            val a = Llm.complete(Provider.GEMINI, m, VoiceCast.SYSTEM, text, json = true, maxTokens = 16_000, task = "remake_cast",
+                media = MediaOpts(thinkingLevel = "low"), schema = VoiceCast.giveSchema(o), neighbours = false)
+            VoiceCast.given(a.text, at.size, o, who) ?: throw LlmException(t("Gemini не раздал роли. Нажмите «Продолжить» или выключите многоголосый режим.", "Gemini gave out no roles. Tap \"Continue\" or turn off several voices."), code = 500)
+        }
+        val lines = p.lines.toMutableList()
+        at.forEachIndexed { n, k -> lines[k] = lines[k].copy(who = g.who[n], say = g.say[n].ifEmpty { lines[k].say }) }
+        val roles = g.roles.map { r -> VoiceCast.roleOf(p.roles, r.name) ?: r }
+        val done = if (p.roles.isNotEmpty()) p.copy(lines = lines) else Remake.cast(p.copy(lines = lines, roles = roles), i.opt)
+        RemakeLog.i(i.id, "roles: " + done.roles.joinToString { "${it.name} → ${it.voice}" })
+        return save { it.copy(plan = done, by = it.by + ("cast" to by)) }
+    }
+
     /** Voices the lines, usually with one request, and puts every line on its shot. */
     private fun voice(ctx: Context, i: RItem, pdir: File, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
         val lines = i.plan!!.lines
         val texts = lines.map { it.text }
         val lang = i.opt.lang.ifBlank { i.plan!!.lang }
         val spoken = texts.map { Remake.spoken(it, lang) }
-        val chunks = Remake.chunks(lines, i.opt.voiceName)
+        val chunks = Remake.chunks(i.plan!!, i.opt.voiceName)
+        // intonations stand before the lines and are never spoken
+        val marked = spoken.mapIndexed { n, s -> VoiceCast.marked(s, lines[n].say) }
+        val marks = lines.map { it.say }.filter { it.isNotEmpty() }.distinct().joinToString(", ")
+        if (i.plan!!.roles.isNotEmpty()) RemakeLog.i(i.id, "voices: " + i.plan!!.roles.joinToString { "${it.name} → ${it.voice}" })
+        fun sent(c: GeminiVoice.Chunk, plain: Boolean) = GeminiVoice.text(if (plain) spoken else marked, c)
         val style = Remake.voiceStyle(i.opt, i.plan!!.manner, lang)
         if (style.isNotEmpty()) RemakeLog.i(i.id, "wishes for the voice: ${style.trim()}")
         var used = i.voiceUsed
@@ -544,8 +585,8 @@ object RemakeJob {
         // what read each part, and what listened to it
         var voiceBy = ""
         var checkBy = ""
-        fun ask(c: GeminiVoice.Chunk, st: String, head: String): Pair<ShortArray, Int> = GeminiVoice.audio(
-            Llm.speech(GeminiVoice.text(spoken, c), c.voice, i.opt.voiceModel, st, "remake_voice", careful = true, order = RemakePrefs.voiceOrder) { m ->
+        fun ask(c: GeminiVoice.Chunk, st: String, head: String, plain: Boolean = false): Pair<ShortArray, Int> = GeminiVoice.audio(
+            Llm.speech(sent(c, plain), c.voice, i.opt.voiceModel, st, "remake_voice", careful = true, order = RemakePrefs.voiceOrder) { m ->
                 // only "Auto" slips to a weaker model by itself
                 if (m != RemakePrefs.voiceBest && (i.opt.voiceModel == GeminiVoice.AUTO || RemakePrefs.voiceOrder.isNotEmpty())) {
                     say("⚠ " + t("Озвучивает запасная модель ", "A spare voice model is reading: ") + GeminiVoice.shortName(m) + "…")
@@ -569,20 +610,20 @@ object RemakeJob {
             voiceBy = ""
             val (raw, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }
                 ?: try { ask(c, style, head) } catch (e: LlmException) {
-                    if (e.code != GeminiVoice.NO_AUDIO || style.isEmpty()) throw e
+                    if (e.code != GeminiVoice.NO_AUDIO || style.isEmpty() && marks.isEmpty()) throw e
                     RemakeLog.w(i.id, "${e.message}: once more without the wishes for the voice")
-                    ask(c, "", head).also { off = true }
+                    ask(c, "", head, plain = true).also { off = true }
                 }.let { a ->
                     val ms = Studio.durationMs(a.first.size, a.second)
-                    if (style.isEmpty() || off) return@let a
+                    if (off && marks.isEmpty() || style.isEmpty() && marks.isEmpty()) return@let a
                     // the phone hears by itself whether the wishes were read, and they are cut off below
                     if (VoiceSync.chunk(texts, c, a.first, a.second, lang, style) != null) return@let a
                     val said = GeminiVoice.text(spoken, c)
                     val long = Remake.wishHeard(ms, said)
                     if (!long) say(t("Проверяю озвучку…", "Checking the voice…"))
-                    if (!long && !wishRead(i.id, a.first, a.second, style, said) { checkBy = it }) a else {
+                    if (!long && !wishRead(i.id, a.first, a.second, "$style $marks", said) { checkBy = it }) a else {
                         RemakeLog.w(i.id, if (long) "$ms ms is too long for this text: the wishes were probably read aloud, once more without them" else "the wishes were read aloud, once more without them")
-                        ask(c, "", head).also { off = true }
+                        ask(c, "", head, plain = true).also { off = true }
                     }
                 }.also { (d, dr) -> wav(f, d, dr) }
             // kept at once: after an error the finished parts are not asked for again

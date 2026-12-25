@@ -240,19 +240,25 @@ class RemakeActivity : LumenBase() {
                 h2(t("2. Что озвучить", "2. What to say"))
             }
             fun mode(m: String) = keepTyped { opt = opt.copy(mode = m); RemakePrefs.opt = opt; render() }
-            val own = opt.mode != Remake.BY_VIDEO
-            add(segBar(ctx, listOf(t("🎞 По смыслу видео", "🎞 By the video"), t("✍ Свой контент", "✍ My content")), if (own) 1 else 0) { mode(if (it == 0) Remake.BY_VIDEO else Remake.BY_TEXT) }, 4)
+            val dub = opt.mode == Remake.BY_DUB
+            val own = opt.mode != Remake.BY_VIDEO && !dub
+            add(segBar(ctx, listOf(t("🎞 По смыслу", "🎞 By the video"), t("🗣 Перевод", "🗣 Translation"), t("✍ Свой", "✍ My content")), if (own) 2 else if (dub) 1 else 0) {
+                mode(when (it) { 0 -> Remake.BY_VIDEO; 1 -> Remake.BY_DUB; else -> Remake.BY_TEXT })
+            }, 4)
             if (own) add(segBar(ctx, listOf(t("Готовый текст", "Ready text"), t("По промпту", "By a prompt")), if (opt.mode == Remake.BY_TEXT) 0 else 1) { mode(if (it == 0) Remake.BY_TEXT else Remake.BY_TOPIC) }, 8)
             muted(when (opt.mode) {
                 Remake.BY_TEXT -> t("Ваш текст прозвучит слово в слово: Gemini только разложит фразы по подходящим кадрам. Если выбрать другой язык, текст будет переведён.",
                     "Your text is said word for word: Gemini only lays the phrases over fitting shots. Choose another language and it is translated.")
                 Remake.BY_TOPIC -> t("Напишите, о чём рассказать. Gemini напишет текст на вашу тему, а видео станет картинкой под него.",
                     "Write what to tell about. Gemini writes the text on your topic, and the video becomes the picture under it.")
+                Remake.BY_DUB -> t("Gemini слушает, что говорят в видео, и переводит каждую фразу на её место. Со «Стилем шутки» и «Многоголосой озвучкой» ниже получится смешной перевод на разные голоса. Субтитры «Перевод» покажут точный смысл. Если фразы не успевают, разрешите ускорение до 1.25×.",
+                    "Gemini hears what is said in the video and translates every phrase in its place. With the \"Joking style\" and \"Several voices\" below it becomes a funny translation in different voices. The \"translation\" subtitles show the exact meaning. When phrases do not fit, allow a speed-up to 1.25×.")
                 else -> t("Текст рождается из самого видео. Промпт задаёт жанр и тон, его можно не писать.", "The text comes from the video itself. The prompt sets the genre and tone and may be left empty.")
             })
             val e = edit(when (opt.mode) {
                 Remake.BY_TEXT -> t("Вставьте свой текст", "Paste your text")
                 Remake.BY_TOPIC -> t("Например: расскажи про мои курсы английского для взрослых: занятия вечером, первый урок бесплатно, запись в Telegram", "For example: tell about my evening English courses for adults, the first lesson is free, sign up in Telegram")
+                Remake.BY_DUB -> t("Пожелания к переводу (необязательно): главный герой ворчит, шутки про дачу", "Wishes for the translation (optional): the hero grumbles, jokes about gardening")
                 else -> t("Например: озвучить с субтитрами по смыслу на татарском для рекламного ролика по теме", "For example: voice with subtitles by meaning, as an ad on the topic")
             }, prompt, multiline = true)
             e.minLines = if (opt.mode == Remake.BY_TEXT) 6 else 3
@@ -301,7 +307,10 @@ class RemakeActivity : LumenBase() {
             spinner(t("Качество", "Quality"), Bite.QUALITIES.map { it to Bite.videoLabel(it) }, o.quality) { set(o.copy(quality = it)) }
         }
         check(t("🎙 Озвучка", "🎙 Voice-over"), o.voice) { set(o.copy(voice = it)) }
-        if (full) spinner(t("Голос", "Voice"), GeminiVoice.VOICES.map { it.name to voiceLabel(it) }, o.voiceName) { set(o.copy(voiceName = it)) }
+        if (full && o.mode != Remake.BY_TEXT) comicPicker(this, o.cast.comic) { set(o.copy(cast = o.cast.copy(comic = it))) }
+        if (full) spinner(t("Голос", "Voice"), MyVoices.choices(ru), o.voiceName) { set(o.copy(voiceName = it)) }
+        if (full) castOptions(this, o.cast) { set(o.copy(cast = it.copy(comic = o.cast.comic))) }
+        if (full && section) button(t("🎤 Мои голоса: придумать или скопировать", "🎤 My voices: invent or copy"), style = BtnStyle.TEXT) { myVoices { redraw() } }
         if (full) manner(this, o, true) { set(o.copy(tone = it.tone, wish = it.wish)) }
         if (full && section) check(t("✍ Вычитка текста вторым запросом", "✍ Proofread the text with a second request"), o.proof) { set(o.copy(proof = it)) }
         if (o.voice || full) spinner(t("Ускорять озвучку, чтобы фраза уложилась в свой кадр", "Speed the voice up so a line fits its shot"), tempoChoices(), o.maxTempo.toString()) {
@@ -337,7 +346,6 @@ class RemakeActivity : LumenBase() {
 
 
     private fun places() = listOf("end" to t("В конец", "At the end"), "start" to t("В начало", "At the start"), "at" to t("В момент…", "At a moment…"))
-    private fun voiceLabel(v: GeminiVoice.Voice) = v.name + " · " + (if (v.female) t("жен.", "f.") else t("муж.", "m.")) + " · " + if (ru) v.ru else v.en
     private fun styleLabel(id: String) = t("🎨 Стиль субтитров: ", "🎨 Subtitle style: ") + (TextStyles.of(id)?.let { TextStyles.name(it, ru) } ?: "—")
 
     private fun bar(top: Int, value: Int, label: String, onMove: (Int, Boolean) -> Unit) = SeekBar(this).apply {
@@ -361,6 +369,7 @@ class RemakeActivity : LumenBase() {
         if (text.none { it.isLetterOrDigit() }) return when (opt.mode) {
             Remake.BY_TEXT -> toast(t("Вставьте свой текст", "Paste your text"))
             Remake.BY_TOPIC -> toast(t("Напишите, о чём рассказать", "Write what to tell about"))
+            Remake.BY_DUB -> launch(link, Remake.PLAIN_DUB)
             else -> launch(link, Remake.PLAIN)
         }
         // brackets of a ready text are the author's own
@@ -847,7 +856,7 @@ class RemakeActivity : LumenBase() {
             val until = GeminiPool.spentUntil(RemakePrefs.voiceBest)
             if (until > 0) muted(t("Сильная 3.8 Flash на лимите до ", "The strong 3.8 Flash is at its limit until ") + SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(until)))
             if (task == null && i.project.isNotEmpty() && i.plan != null) button(t("🎙 Переозвучить сильной моделью", "🎙 Voice again with the strong model"), style = BtnStyle.TONAL) {
-                RemakeJob.revoice(this@RemakeActivity, i.id, i.opt, i.plan.lines.map { it.text }, ::ended)
+                RemakeJob.revoice(this@RemakeActivity, i.id, i.opt, i.plan.lines.map { it.text }, onEnd = ::ended)
                 render()
             }
         }
@@ -908,22 +917,50 @@ class RemakeActivity : LumenBase() {
     private fun lines(i: RItem) = bottomSheet(t("✏ Реплики и голос", "✏ Lines and voice")) { dismiss ->
         muted(t("Поправьте текст и озвучьте заново. Пустая реплика убирается. Видео Gemini второй раз не смотрит.", "Correct the text and voice it again. An empty line is removed. Gemini does not watch the video again."))
         var o = i.opt.copy(voice = true)
-        spinner(t("Голос", "Voice"), GeminiVoice.VOICES.map { it.name to voiceLabel(it) }, o.voiceName) { o = o.copy(voiceName = it) }
+        spinner(t("Голос", "Voice"), MyVoices.choices(ru), o.voiceName) { o = o.copy(voiceName = it) }
+        var plan = i.plan
+        var again = false
+        castOptions(this, o.cast) { o = o.copy(cast = it.copy(comic = o.cast.comic)) }
+        if (plan != null && plan.roles.isNotEmpty()) {
+            rolesEditor(this, plan.roles) { l -> plan = plan?.copy(roles = l) }
+            check(t("✨ Раздать роли и интонации заново по тексту", "✨ Give out the roles and intonations anew by the text"), false) { again = it }
+        }
         manner(this, o, i.plan?.manner.orEmpty().isNotEmpty()) { o = o.copy(tone = it.tone, wish = it.wish) }
         val first = { i.plan?.lines?.firstOrNull()?.text.orEmpty() }
         button(t("▶ Послушать первую реплику", "▶ Listen to the first line"), style = BtnStyle.TONAL) { listen(i, o, first()) }
         muted(t("Проба тратит один запрос озвучки.", "A try takes one voice request."))
-        val fields = i.plan?.lines.orEmpty().map { l ->
+        val fields = i.plan?.lines.orEmpty().mapIndexed { n, l ->
             add(text(ctx, StudioEdit.clock(l.fromMs) + "–" + StudioEdit.clock(l.toMs) + if (l.tr.isBlank()) "" else " · " + l.tr, 12f, color = Palette.MUTED), 10)
+            if (i.plan?.roles.orEmpty().isNotEmpty() || i.opt.cast.emote) {
+                fun label() = plan?.lines?.getOrNull(n)?.let { "🎭 " + it.who.ifEmpty { t("голос ролика", "voice of the video") } + " · " + VoiceCast.markName(it.say, ru) }.orEmpty()
+                val b = btn(ctx, label(), style = BtnStyle.TEXT) {}
+                b.setOnClickListener { roleOfLine(plan?.lines?.getOrNull(n) ?: return@setOnClickListener, plan?.roles.orEmpty(), i.opt.cast.emote) { x -> plan = plan?.let { p -> p.copy(lines = p.lines.mapIndexed { k, y -> if (k == n) x else y }) }; b.text = label() } }
+                add(b, 0)
+            }
             edit("", l.text, multiline = true)
         }
         button(t("🎙 Озвучить и собрать", "🎙 Voice and build"), primary = true) {
             val texts = fields.map { it.text.toString() }
             if (texts.all { it.isBlank() }) return@button toast(t("Все реплики пустые", "All lines are empty"))
             dismiss()
-            RemakeJob.revoice(this@RemakeActivity, i.id, o, texts, ::ended)
+            val p = plan?.let { x -> if (!again) x else x.copy(roles = emptyList(), lines = x.lines.map { it.copy(who = "", say = "") }) }
+            RemakeJob.revoice(this@RemakeActivity, i.id, o, texts, p, ::ended)
             render()
         }
+    }
+
+    /** Who says a line and how. */
+    private fun roleOfLine(l: RLine, roles: List<CastRole>, emote: Boolean, onPick: (RLine) -> Unit) {
+        fun mood(x: RLine) {
+            if (!emote) return onPick(x)
+            val marks = VoiceCast.MARKS.map { it.first }.let { m -> if (x.say in m) m else listOf(x.say) + m }
+            android.app.AlertDialog.Builder(this).setTitle(t("Интонация", "Intonation")).setItems(marks.map { VoiceCast.markName(it, ru) }.toTypedArray()) { _, k -> onPick(x.copy(say = marks[k])) }
+                .setOnCancelListener { onPick(x) }.show()
+        }
+        if (roles.isEmpty()) return mood(l)
+        val names = roles.map { it.name } + ""
+        android.app.AlertDialog.Builder(this).setTitle(t("Кто говорит", "Who speaks"))
+            .setItems(names.map { it.ifEmpty { t("Голос ролика", "Voice of the video") } }.toTypedArray()) { _, k -> mood(l.copy(who = names[k])) }.show()
     }
 
     private var player: android.media.MediaPlayer? = null
@@ -933,10 +970,11 @@ class RemakeActivity : LumenBase() {
         if (line.isBlank()) return
         val lang = o.lang.ifBlank { i.plan?.lang.orEmpty() }
         val style = Remake.voiceStyle(o, i.plan?.manner.orEmpty(), lang)
+        val voice = if (o.cast.on) VoiceCast.voiceOf(i.plan?.roles.orEmpty(), i.plan?.lines?.firstOrNull()?.who.orEmpty(), o.voiceName) else o.voiceName
         toast(t("Gemini озвучивает реплику…", "Gemini is voicing the line…"))
         val f = File(cacheDir, "remake_try.wav")
         Lumen.async({
-            val (pcm, rate) = GeminiVoice.audio(Llm.speech(Remake.spoken(line, lang), o.voiceName, o.voiceModel, style, "remake_voice_try", careful = true, order = RemakePrefs.voiceOrder))
+            val (pcm, rate) = GeminiVoice.audio(Llm.speech(VoiceCast.marked(Remake.spoken(line, lang), if (o.cast.emote) i.plan?.lines?.firstOrNull()?.say.orEmpty() else ""), voice, o.voiceModel, style, "remake_voice_try", careful = true, order = RemakePrefs.voiceOrder))
             val b = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
             b.asShortBuffer().put(pcm)
             f.outputStream().use { it.write(Studio.wavHeader(pcm.size * 2, rate)); it.write(b.array()) }

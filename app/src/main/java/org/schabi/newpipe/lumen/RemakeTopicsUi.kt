@@ -238,7 +238,7 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
                     // proofreading and the author's clip are switched for the whole section
                     val now = RemakePrefs.opt
                     val o = x.opt.copy(clip = if (RemakePrefs.hasClip) x.opt.clip else "", proof = now.proof, proofSec = now.proofSec, voiceModel = now.voiceModel, model = now.model)
-                    val text = x.prompt.replace(Regex("\\s*\\[[^\\[\\]]{2,60}]"), "").trim().ifBlank { Remake.PLAIN }
+                    val text = x.prompt.replace(Regex("\\s*\\[[^\\[\\]]{2,60}]"), "").trim().ifBlank { if (x.opt.mode == Remake.BY_DUB) Remake.PLAIN_DUB else Remake.PLAIN }
                     RemakeBatch.add(a, l, text, o)
                     RemakeTopics.found(x.id).let { s -> RemakeTopics.setFound(x.id, s.copy(picked = s.picked - l.map { it.id }.toSet())) }
                 }
@@ -322,8 +322,8 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
             edit(t("Любимые каналы: ссылка или @имя, по одному в строке", "Favourite channels: a link or @name, one per line"), x.channels, multiline = true).addTextChangedListener(a.changed { x = x.copy(channels = it) })
             edit(t("Стоп-слова через запятую: реакция, сборник", "Stop words by commas: reaction, compilation"), x.stop, multiline = true).addTextChangedListener(a.changed { x = x.copy(stop = it) })
             h2(t("Как делать ролики этой темы", "How the videos of this theme are made"))
-            add(segBar(ctx, listOf(t("🎞 По смыслу видео", "🎞 By the video"), t("✍ Свой контент", "✍ My content")), if (x.opt.mode == Remake.BY_TOPIC) 1 else 0) {
-                x = x.copy(opt = x.opt.copy(mode = if (it == 0) Remake.BY_VIDEO else Remake.BY_TOPIC))
+            add(segBar(ctx, listOf(t("🎞 По смыслу", "🎞 By the video"), t("🗣 Перевод", "🗣 Translation"), t("✍ Свой", "✍ My content")), when (x.opt.mode) { Remake.BY_TOPIC -> 2; Remake.BY_DUB -> 1; else -> 0 }) {
+                x = x.copy(opt = x.opt.copy(mode = when (it) { 0 -> Remake.BY_VIDEO; 1 -> Remake.BY_DUB; else -> Remake.BY_TOPIC }))
             }, 4)
             val pr = edit(t("Промпт: о чём и как говорить (необязательно)", "Prompt: what to say and how (optional)"), x.prompt, multiline = true)
             pr.addTextChangedListener(a.changed { x = x.copy(prompt = it) })

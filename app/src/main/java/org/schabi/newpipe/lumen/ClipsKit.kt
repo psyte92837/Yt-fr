@@ -36,6 +36,10 @@ object ClipsKit {
         }
     }
 
+    /** Sound and words of every scene of a chunk, cut out of it ([sync] — the words found in the sound, null — by the pauses). */
+    fun cut(says: List<String>, c: GeminiVoice.Chunk, pcm: ShortArray, rate: Int, spoken: List<String>, sync: VoiceSync.Synced?): List<Pair<ShortArray, List<SWord>>> =
+        (if (sync != null) Remake.cut(sync, rate) else Remake.cut(says, c, pcm, rate, spoken)).map { it.pcm to it.words }
+
     /** [call] in at most [sec] seconds (0 — as long as it takes); null when it is late or fails. */
     fun <T : Any> limited(sec: Int, call: () -> T): T? {
         val owner = BgTasks.current()

@@ -122,7 +122,13 @@ object GeminiVoice {
     /** Letters per request: ~1.5–2 minutes of speech, well under the 16k output tokens of one answer. */
     const val CHUNK_CHARS = 1500
 
-    fun voice(name: String): Voice = VOICES.firstOrNull { it.name.equals(name, true) } ?: VOICES.first()
+    /** A voice the author made ([MyVoices]): its id at Google. */
+    fun isOwn(name: String): Boolean = name.startsWith("voice_")
+
+    fun voice(name: String): Voice = if (isOwn(name)) Voice(name, false, "свой", "own") else VOICES.firstOrNull { it.name.equals(name, true) } ?: VOICES.first()
+
+    /** Models that read in the author's own voices, in the order of [chain]. */
+    fun ownChain(chain: List<String>): List<String> = chain.filter { "3.8" in it }.ifEmpty { chain(AUTO).filter { "3.8" in it } }
 
     fun model(id: String): String = MODELS.firstOrNull { it.first == id }?.first ?: DEFAULT_MODEL
 
@@ -149,8 +155,8 @@ object GeminiVoice {
             .put("text", script(text, style))))))
         .put("generationConfig", JSONObject()
             .put("responseModalities", JSONArray().put("AUDIO"))
-            .put("speechConfig", JSONObject().put("voiceConfig", JSONObject()
-                .put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice(voice).name)))))
+            .put("speechConfig", JSONObject().put("voiceConfig", if (isOwn(voice)) JSONObject().put("voice", voice)
+                else JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice(voice).name)))))
         .toString()
 
     /**

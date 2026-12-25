@@ -19,7 +19,7 @@ import java.util.Locale
  * "Developer report" can be copied or shared from Settings → Logs.
  */
 object L {
-    private const val MAX_BYTES = 512 * 1024L
+    private const val MAX_BYTES = 1024 * 1024L
     private const val FILES = 3
     private val lock = Any()
     private val fmt = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)

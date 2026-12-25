@@ -59,46 +59,37 @@ object VoiceTone {
     const val MIX_ONE = "one"
     const val MIX_AUTO = "auto"
 
-    /** Default Gemini voice-over prompt (key studio_tts_gemini): director's notes, then the text after «ТЕКСТ:». */
-    const val PROMPT = "# ПРОФИЛЬ ГОЛОСА\n" +
-        "Диктор ролика для YouTube и Shorts, язык: {lang}. Звучит живо, как человек, а не робот.\n\n" +
-        "## ПОДАЧА\n" +
-        "Тон: {tone}.\n" +
-        "Темп: {pace}.\n" +
-        "Эмоции: {emotions}\n" +
-        "{wish}\n\n" +
-        "## ПРАВИЛА\n" +
-        "- Вслух читай только текст после строки «ТЕКСТ:», эти заметки не произноси.\n" +
-        "- Каждый абзац — отдельная сцена: короткая пауза между абзацами.\n" +
-        "- Выделяй голосом ключевые слова и числа, не тараторь, не глотай окончания.\n\n" +
-        "ТЕКСТ:"
+    /**
+     * Default Gemini note for the narrator (key studio_tts_note): one short sentence. A page of director's notes was read
+     * aloud by the strongest voice model, a minute of it before the text.
+     */
+    const val PROMPT = "Прочитай {lang}, {tone}, {pace}, {emotions}, {wish}"
+
+    /** Letters of the note that are sent at most. */
+    const val MOST = 320
 
     fun pace(rate: Int): String = when {
-        rate <= -5 -> "медленно, с паузами, около 120 слов в минуту"
-        rate >= 15 -> "быстро и плотно, около 190 слов в минуту"
-        rate >= 5 -> "бодро, около 170 слов в минуту"
-        else -> "обычный разговорный, около 150 слов в минуту"
+        rate <= -5 -> "медленно, с паузами"
+        rate >= 15 -> "быстро"
+        rate >= 5 -> "в бодром темпе"
+        else -> ""
     }
 
     /** [mix]: [MIX_ONE], [MIX_AUTO] or tone ids separated by commas. */
     fun emotions(mix: String, tone: String): String = when (mix.trim()) {
-        MIX_ONE, "" -> "держи один тон на весь текст, без резких перепадов."
-        MIX_AUTO -> "меняй эмоцию по смыслу каждого абзаца: интрига в начале, улыбка на шутках, серьёзность на фактах и цифрах, " +
-            "сочувствие на проблемах, энергия в призыве в конце; переходы плавные, основа — тон выше."
-        else -> {
-            val set = mix.split(',').map { it.trim() }.filter { id -> ALL.any { it.id == id } && id != of(tone).id }.distinct()
-            if (set.isEmpty()) emotions(MIX_ONE, tone)
-            else "основа — тон выше, а по смыслу абзацев смешивай: " + set.joinToString("; ") { of(it).let { t -> t.ru.lowercase() + " (" + t.sayRu + ")" } } +
-                ". Переходы плавные, каждую эмоцию бери там, где она подходит по смыслу."
-        }
+        MIX_ONE, "" -> ""
+        MIX_AUTO -> "меняя интонацию по смыслу"
+        else -> mix.split(',').map { it.trim() }.filter { id -> ALL.any { it.id == id } && id != of(tone).id }.distinct()
+            .joinToString(", ") { of(it).ru.lowercase() }.let { if (it.isEmpty()) "" else "а местами: $it" }
     }
 
-    /** The Gemini prompt [template] filled for this voice-over. */
-    fun direction(template: String, tone: String, rate: Int, wish: String, mix: String, langName: String): String =
-        template.replace("{lang}", langName).replace("{tone}", of(tone).sayRu).replace("{pace}", pace(rate))
-            .replace("{emotions}", emotions(mix, tone))
-            .replace("{wish}", wish.trim().let { if (it.isEmpty()) "" else "Пожелание автора: $it" })
-            .replace(Regex("\\n{3,}"), "\n\n").trim()
+    /** The note by [template] for this voice-over: one line, no empty places, at most [MOST] letters. */
+    fun direction(template: String, tone: String, rate: Int, wish: String, mix: String, langName: String): String {
+        val l = langName.lowercase()
+        return template.replace("{lang}", if (l.endsWith("ий")) "по-" + l.dropLast(1) else "на языке: $l").replace("{tone}", of(tone).sayRu)
+            .replace("{pace}", pace(rate)).replace("{emotions}", emotions(mix, tone)).replace("{wish}", wish.trim())
+            .replace(Regex("\\s+"), " ").replace(Regex("(\\s*,)+"), ",").trim(' ', ',', '.', ':', ';').take(MOST)
+    }
 
     /** Edge options with the tone's rate and pitch shift (rate stays −50…+50 %, pitch −20…+20 Hz). */
     fun edge(o: TtsOptions, id: String): TtsOptions {

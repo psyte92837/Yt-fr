@@ -116,6 +116,8 @@ object BgTasks {
     class Task(val id: Int, val key: String, val title: String, val open: Intent?, val onCancel: (() -> Unit)?, val quiet: Boolean = false) {
         val startedAt = System.currentTimeMillis()
         @Volatile var lastActive = startedAt
+        /** The last status line without its numbers, see [progress]. */
+        @Volatile var step = ""
         @Volatile var message = ""
             set(v) {
                 field = v
@@ -164,7 +166,7 @@ object BgTasks {
             override fun onActivityStarted(activity: Activity) { started.incrementAndGet() }
             override fun onActivityStopped(activity: Activity) { if (started.decrementAndGet() < 0) started.set(0) }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) { L.i("ui", "screen ${activity.javaClass.simpleName}") }
             override fun onActivityPaused(activity: Activity) {}
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
             override fun onActivityDestroyed(activity: Activity) {}
@@ -193,6 +195,7 @@ object BgTasks {
     ): Task {
         val task = Task(seq.getAndIncrement(), key, title, open, onCancel)
         task.fail = onError
+        L.i("tasks", "$key started: $title")
         list += task
         TaskService.ensure(ctx.applicationContext)
         changed()
@@ -200,6 +203,7 @@ object BgTasks {
             current.set(task)
             try {
                 val r = work(task)
+                L.i("tasks", "$key done in ${(System.currentTimeMillis() - task.startedAt) / 1000} s")
                 handler.post {
                     if (task.closed.compareAndSet(false, true)) {
                         runCatching { onDone(r) }.onFailure { L.w("tasks", "$key done: ${it.message}") }
@@ -256,7 +260,15 @@ object BgTasks {
     /** Status line of the tasks of [key]. */
     fun progress(key: String, msg: String) {
         var hit = false
-        list.forEach { if (it.key == key) { it.message = msg; hit = true } }
+        list.forEach {
+            if (it.key == key) {
+                // every new step goes to the log, the running numbers of one step do not
+                val step = msg.replace(Regex("[\\d.,:%]+"), "#")
+                if (step != it.step) { it.step = step; L.i("tasks", "$key: $msg") }
+                it.message = msg
+                hit = true
+            }
+        }
         if (hit) changed()
     }
 

@@ -81,6 +81,20 @@ object CrashText {
         return "…\n" + s.substring(if (nl in cut until s.length) nl + 1 else cut)
     }
 
+    private val SECRET = Regex("(?i)key|token|secret|pass|auth|cookie|vault|email|account|chat|login")
+
+    /** Settings for the report: switches, numbers and short values; nothing that may be a key, long texts only by length. */
+    fun settings(all: Map<String, *>): String = all.toSortedMap().entries.mapNotNull { (k, v) ->
+        when {
+            SECRET.containsMatchIn(k) -> if (v is String && v.isNotEmpty()) "$k = (set)" else null
+            v is Boolean || v is Number -> "$k = $v"
+            v is String && v.length <= 60 && '\n' !in v -> "$k = $v"
+            v is String -> "$k = (${v.length} letters)"
+            v is Set<*> -> "$k = (${v.size} items)"
+            else -> null
+        }
+    }.joinToString("\n")
+
     fun reasonName(r: Int): String = when (r) {
         1 -> "EXIT_SELF"
         2 -> "SIGNALED"
@@ -255,6 +269,17 @@ object CrashLog {
         }
     }
 
+    private fun memory(ctx: Context): String {
+        val m = android.app.ActivityManager.MemoryInfo()
+        val am = ctx.getSystemService(android.app.ActivityManager::class.java) ?: return "?"
+        am.getMemoryInfo(m)
+        return "${m.availMem / (1024 * 1024)} of ${m.totalMem / (1024 * 1024)} MB free · for the app ${am.largeMemoryClass} MB" + if (m.lowMemory) " · LOW" else ""
+    }
+
+    private fun settings(ctx: Context): String = runCatching {
+        CrashText.settings(ctx.getSharedPreferences("lumen_prefs", Context.MODE_PRIVATE).all)
+    }.getOrElse { "? $it" }
+
     private fun logLines(ctx: Context): List<String> {
         val d = dir(ctx)
         return (listOf("lumen.log.2", "lumen.log.1", "lumen.log")).map { File(d, it) }.filter { it.exists() }
@@ -272,7 +297,7 @@ object CrashLog {
     }
 
     /** The whole crash/freeze report; reads files only, so it works in a separate process. */
-    fun report(ctx: Context): String {
+    fun report(ctx: Context, logChars: Int = 3_500_000): String {
         val ver = runCatching {
             val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
             "${ctx.packageName} ${pi.versionName}"
@@ -285,11 +310,14 @@ object CrashLog {
             append("- app: ").append(ver).append('\n')
             append("- android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n")
             append("- device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
+            append("- memory: ").append(memory(ctx)).append('\n')
+            append("- free storage: ").append(ctx.filesDir.usableSpace / (1024 * 1024)).append(" MB\n")
             append("\n### Завершения по данным Android / exits\n\n").append(exits(ctx))
             append("\n### Зависания (сторож Lumen) / freezes\n\n")
             append(if (hang.isBlank()) "(нет / none)\n" else "```\n" + CrashText.tail(hang, 40_000) + "```\n")
             append("\n### Ошибки журнала / log errors\n\n```\n").append(CrashText.tail(errorsOf(lines).takeLast(250).joinToString("\n"), 40_000)).append("\n```\n")
-            append("\n### Последние строки журнала / last log lines\n\n```\n").append(CrashText.tail(lines.takeLast(150).joinToString("\n"), 25_000)).append("\n```\n")
+            append("\n### Настройки без ключей / settings without keys\n\n```\n").append(settings(ctx)).append("\n```\n")
+            append("\n### Весь журнал: экраны, задачи, запросы / the whole log: ${lines.size} lines\n\n```\n").append(CrashText.tail(lines.joinToString("\n"), logChars)).append("\n```\n")
         }
         return L.redact(text)
     }
@@ -321,14 +349,14 @@ class CrashLogActivity : Activity() {
         }
         fun tr(ru: String, en: String) = CrashLog.tr(this, ru, en)
         root.addView(TextView(this).apply {
-            text = tr("Лог сбоя", "Crash log")
+            text = tr("Полный лог", "Full log")
             textSize = 22f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(fg)
         })
         root.addView(TextView(this).apply {
-            text = tr("Причины последних закрытий от Android, зависания и ошибки журнала. Ключи и токены вырезаны. Отправьте файл или текст в чат.",
-                "Android's reasons for recent exits, freezes and log errors. Keys and tokens are removed. Send the file or text to the chat.")
+            text = tr("Устройство, настройки, закрытия и зависания, ошибки и все шаги приложения: экраны, задачи, запросы к ИИ. Ключи и токены вырезаны. «В файл» сохраняет в Загрузки/Lumen.",
+                "Device, settings, exits and freezes, errors and every step of the app: screens, tasks, AI requests. Keys and tokens are removed. \"Save\" puts the file into Downloads/Lumen.")
             setTextColor(fg)
             setPadding(0, pad / 2, 0, pad / 2)
         })
@@ -339,7 +367,8 @@ class CrashLogActivity : Activity() {
             setOnClickListener { if (this@CrashLogActivity.text.isNotEmpty()) onClick() }
             buttons.addView(this, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        button(tr("Файлом", "As file")) { shareFile() }
+        button(tr("💾 В файл", "💾 Save")) { saveFile() }
+        button(tr("Отправить", "Send")) { shareFile() }
         button(tr("Текстом", "As text")) { shareText() }
         button(tr("Копировать", "Copy")) { copy() }
         root.addView(buttons)
@@ -356,9 +385,47 @@ class CrashLogActivity : Activity() {
             val r = runCatching { CrashLog.report(this) }.getOrElse { "report failed: $it" }
             runOnUiThread {
                 text = r
-                body.text = r
+                // the whole log is for the file: a text view of megabytes freezes
+                body.text = if (r.length <= SHOWN) r else r.take(SHOWN / 3) + "\n\n… " + tr("середина — в файле", "the middle is in the file") + " …\n\n" + r.takeLast(SHOWN * 2 / 3)
             }
         }.start()
+    }
+
+    private fun saveFile() {
+        val name = "lumen-log-" + SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.US).format(Date()) + ".txt"
+        if (Build.VERSION.SDK_INT < 29) return pickPlace(name)
+        Thread {
+            val ok = runCatching {
+                val store = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                val uri = contentResolver.insert(store, android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Lumen")
+                })!!
+                contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
+            }.isSuccess
+            runOnUiThread {
+                if (ok) Toast.makeText(this, CrashLog.tr(this, "Сохранено: Загрузки/Lumen/", "Saved: Downloads/Lumen/") + name, Toast.LENGTH_LONG).show()
+                else pickPlace(name)
+            }
+        }.start()
+    }
+
+    private fun pickPlace(name: String) {
+        @Suppress("DEPRECATION")
+        runCatching {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
+                .putExtra(Intent.EXTRA_TITLE, name), 1)
+        }.onFailure { shareFile() }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        val ok = runCatching { contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) } }.isSuccess
+        Toast.makeText(this, if (ok) CrashLog.tr(this, "Сохранено", "Saved") else CrashLog.tr(this, "Не удалось сохранить", "Cannot save"), Toast.LENGTH_SHORT).show()
     }
 
     private fun shareFile() {
@@ -386,6 +453,9 @@ class CrashLogActivity : Activity() {
     }
 
     companion object {
+        /** Letters shown on the screen. */
+        private const val SHOWN = 60_000
+
         fun open(ctx: Context) = ctx.startActivity(Intent(ctx, CrashLogActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

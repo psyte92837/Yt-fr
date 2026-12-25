@@ -10,11 +10,13 @@ package org.schabi.newpipe.lumen
  * capitals can still be changed over it ([EBlock.over]).
  *
  * [plate]: none, box (rounded plate), pill, line (a plate under every line, TikTok style), band (full width strip),
- * outline (a frame), tag (a tilted sticker), under (a marker bar under every line). Colours are ARGB; [hot] null =
+ * outline (a frame), tag (a tilted sticker), under (a marker bar under every line), ornament (a pointed cartouche with a
+ * border and tulips of Tatar ornament), tulip (only the tulips and a flourish, no panel); [trim] — colour of the ornament. Colours are ARGB; [hot] null =
  * the accent of the video. [stroke] — outline width, a fraction of the letter size. [shadow]: none, drop, glow,
  * hard (an offset copy), long (a long flat shadow), extrude (a solid 3D block), neon (a coloured haze around a tube),
  * glitch (two colour channels pulled apart: [shadowColor] and the accent), halo (a wide soft dark haze).
- * [ink2] — bottom colour of a gradient fill; [stroke2] — a second outer outline; [hollow] — only the outline is drawn
+ * [ink2] — last colour of a gradient fill, [inkMid] — its middle colour, [grad] — where it runs: down (every line from top
+ * to bottom), across (over the whole caption from left to right), diag; [stroke2] — a second outer outline; [hollow] — only the outline is drawn
  * (the said word is filled). [spacing] — letter spacing, em. [words] — words in a caption.
  */
 data class TextStyle(
@@ -26,7 +28,8 @@ data class TextStyle(
     val shadow: String = "none", val shadowColor: Int = 0x99000000.toInt(),
     val upper: Boolean = true, val spacing: Float = 0f,
     val motion: String = "karaoke", val anim: String = "pop", val words: Int = 3, val tilt: Float = 0f,
-    val ink2: Int? = null, val stroke2: Float = 0f, val stroke2Color: Int = BLACK, val hollow: Boolean = false
+    val ink2: Int? = null, val stroke2: Float = 0f, val stroke2Color: Int = BLACK, val hollow: Boolean = false,
+    val inkMid: Int? = null, val grad: String = "down", val trim: Int = 0
 ) {
     val look: String get() = TextStyles.LOOK + id
 
@@ -37,22 +40,24 @@ data class TextStyle(
 }
 
 /**
- * The built-in caption styles: 210 looks in 21 areas, made after what works in short videos, podcasts, lessons,
+ * The built-in caption styles: 230 looks in 23 areas, made after what works in short videos, podcasts, lessons,
  * news, films, games, lifestyle, business, comedy and calm videos, plus marketing, gothic, arcade, secret, horror,
- * 80s neon, street, luxury, sci-fi, cute and fantasy looks that combine the fonts with outlines, 3D, neon and glitch. Rules they follow: the said word is marked by
+ * 80s neon, street, luxury, sci-fi, cute and fantasy looks that combine the fonts with outlines, 3D, neon and glitch, and
+ * Tatar and oriental ones (fonts with Ә Ө Ү Җ Ң Һ, curled tails, tulip ornament, three-colour gradients). Rules they follow: the said word is marked by
  * colour, size or a plate (word-level motion keeps the eye on the text); 1–6 words a caption; on a live video the text
  * always has an outline, a shadow or a plate; one accent colour; contrast of the text to its plate at least 4.5:1.
  * Pure, no Android.
  */
 object TextStyles {
     const val LOOK = "ts:"
-    val PLATES = listOf("none", "box", "pill", "line", "band", "outline", "tag", "under")
+    val PLATES = listOf("none", "box", "pill", "line", "band", "outline", "tag", "under", "ornament", "tulip")
+    val GRADS = listOf("down", "across", "diag")
     val SHADOWS = listOf("none", "drop", "glow", "hard", "long", "extrude", "neon", "glitch", "halo")
     /** Ids of the fonts in assets/lumen_fonts ([LumenFonts.ALL]). */
     private val FONT_IDS = setOf("montserrat", "oswald", "unbounded", "russoone", "rubikmonoone", "daysone", "comfortaa", "yesevaone", "caveat", "amaticsc", "pressstart2p",
         "ruslandisplay", "triodion", "cormorantsc", "marckscript", "greatvibes", "philosopher", "kurale", "tektur", "exo2", "jura", "stalinistone",
         "jetbrainsmono", "departuremono", "inter", "rubikglitch", "rubikbeastly", "rubikwetpaint", "underdog", "pacifico", "rubikbubbles",
-        "lumenpixel", "lumenled", "lumenscan")
+        "lumenpixel", "lumenled", "lumenscan", "lumenshamail", "lumenkufi", "elmessiri", "rubikgemstones", "oi", "alice")
 
     data class Area(val id: String, val name: String, val nameEn: String)
 
@@ -77,7 +82,9 @@ object TextStyles {
         Area("luxe", "💎 Люкс и мода", "💎 Luxury & fashion"),
         Area("scifi", "🛸 Фантастика и кибер", "🛸 Sci-fi & cyber"),
         Area("cute", "🧸 Мило и детское", "🧸 Cute & kids"),
-        Area("fantasy", "🐉 Фэнтези и сказка", "🐉 Fantasy & fairy tale")
+        Area("fantasy", "🐉 Фэнтези и сказка", "🐉 Fantasy & fairy tale"),
+        Area("tatar", "🌷 Татарская сказка", "🌷 Tatar fairy tale"),
+        Area("orient", "🌙 Восточный неон", "🌙 Oriental neon")
     )
 
     private fun c(v: Long): Int = v.toInt()
@@ -520,7 +527,56 @@ object TextStyles {
         TextStyle("fan_witch", "Ведьма", "Witch", "fantasy", font = "lf:marckscript", ink = c(0xFFB9F6CA), shadow = "glow", shadowColor = c(0xCC6200EA),
             hot = c(0xFFFFAB00), upper = false, motion = "wave", anim = "fade", words = 4),
         TextStyle("fan_epic", "Эпос", "Epic saga", "fantasy", font = "lf:ruslandisplay", ink = c(0xFFFFF3E0), stroke = 0.07f, strokeColor = c(K), stroke2 = 0.06f,
-            stroke2Color = c(0xFFC9A227), hot = c(0xFFFFD54F), upper = false, motion = "stamp", anim = "zoom", words = 2)
+            stroke2Color = c(0xFFC9A227), hot = c(0xFFFFD54F), upper = false, motion = "stamp", anim = "zoom", words = 2),
+
+        // ---------- Tatar fairy tale: shamail calligraphy, tulips and cartouches, gold, emerald and turquoise ----------
+        TextStyle("tat_shamail", "Шамаиль", "Shamail", "tatar", font = "lf:lumenshamail", plate = "ornament", plateColor = c(0xF2063B2E), trim = c(0xFFE8C15A),
+            ink = c(0xFFFFF6D6), inkMid = c(0xFFFFD978), ink2 = c(0xFFE0A93A), shadow = "drop", hot = c(W), motion = "word", anim = "fade", words = 3),
+        TextStyle("tat_tulip", "Тюльпан", "Tulip", "tatar", font = "lf:lumenshamail", plate = "tulip", trim = c(0xFFFF4F79), ink = c(0xFFFFF1F4),
+            inkMid = c(0xFFFF9DB5), ink2 = c(0xFFFF3D6E), stroke = 0.07f, strokeColor = c(0xFF3A0618), shadow = "glow", shadowColor = c(0xCCFF2E63),
+            hot = c(0xFF7CFFB2), motion = "unfold", anim = "fade", words = 3),
+        TextStyle("tat_zilant", "Зилант", "Zilant dragon", "tatar", font = "lf:lumenshamail", ink = c(0xFFFFF59D), inkMid = c(0xFFFF9800), ink2 = c(0xFFE53935),
+            stroke = 0.08f, strokeColor = c(0xFF2A0500), stroke2 = 0.05f, stroke2Color = c(0xFFFFB74D), shadow = "glow", shadowColor = c(0xCCFF6D00),
+            hot = c(W), motion = "shake", anim = "zoom", words = 2),
+        TextStyle("tat_suanasy", "Су анасы", "Water Mother", "tatar", font = "lf:lumenshamail", ink = c(0xFFE0FFFB), inkMid = c(0xFF4DE8D8), ink2 = c(0xFF1E88E5),
+            stroke = 0.05f, strokeColor = c(0xFF00202B), shadow = "neon", shadowColor = c(0xCC00BFD8), hot = c(0xFFFFF3B0), motion = "wave", anim = "fade", words = 3),
+        TextStyle("tat_syuyumbike", "Сююмбике", "Suyumbike", "tatar", font = "lf:elmessiri", plate = "ornament", plateColor = c(0xF25A0F1E), trim = c(0xFFF2C879),
+            ink = c(0xFFFFF3E0), hot = c(0xFFFFD166), upper = false, motion = "glow", anim = "fade", words = 4),
+        TextStyle("tat_kazan", "Казань золотая", "Golden Kazan", "tatar", font = "lf:lumenshamail", ink = c(0xFFFFF8D6), inkMid = c(0xFFF3C64B), ink2 = c(0xFFA86A12),
+            stroke = 0.06f, strokeColor = c(0xFF2B1600), shadow = "extrude", shadowColor = c(0xFF5A3200), hot = c(W), motion = "rise", words = 3),
+        TextStyle("tat_ekiyat", "Әкият", "Ekiyat tale", "tatar", font = "lf:lumenshamail", plate = "tulip", trim = c(0xFFFFC94D), ink = c(0xFFFFFDF2), stroke = 0.06f,
+            strokeColor = c(0xFF123524), shadow = "drop", hot = c(0xFFFFC94D), upper = false, motion = "word", anim = "fade", words = 5),
+        TextStyle("tat_sabantuy", "Сабантуй", "Sabantuy", "tatar", font = "lf:oi", ink = c(0xFFFFE94D), inkMid = c(0xFFFF7A3D), ink2 = c(0xFFE91E63), grad = "across",
+            stroke = 0.08f, strokeColor = c(0xFF1B1035), shadow = "hard", shadowColor = c(0xFF00A86B), hot = c(W), upper = false, motion = "bounce", words = 2),
+        TextStyle("tat_kalfak", "Калфак", "Kalfak pearls", "tatar", font = "lf:rubikgemstones", ink = c(W), inkMid = c(0xFFFFD6F0), ink2 = c(0xFFC79BFF), stroke = 0.05f,
+            strokeColor = c(0xFF4A1259), shadow = "glow", shadowColor = c(0xCCB34DFF), hot = c(0xFFFFE08A), motion = "elastic", words = 2),
+        TextStyle("tat_ichigi", "Ичиги", "Ichigi mosaic", "tatar", font = "lf:lumenkufi", plate = "ornament", plateColor = c(0xF20B2A5B), trim = c(0xFFFF8A3D),
+            ink = c(0xFFFFE9C7), hot = c(0xFF5CF2C0), motion = "slide", anim = "slide", words = 3),
+
+        // ---------- oriental neon: Kufic tubes, night bazaar, crescent light, colours that run across the line ----------
+        TextStyle("ori_kufi", "Неоновый куфи", "Neon Kufic", "orient", font = "lf:lumenkufi", ink = c(0xFFEFFFFB), shadow = "neon", shadowColor = c(0xEE00E5C3),
+            hot = c(0xFFFFE14D), motion = "flicker", anim = "fade", words = 2),
+        TextStyle("ori_night", "1001 ночь", "1001 Nights", "orient", font = "lf:lumenshamail", ink = c(0xFFFFE29A), inkMid = c(0xFFFF7AC6), ink2 = c(0xFF7C5CFF),
+            grad = "diag", stroke = 0.05f, strokeColor = c(0xFF14063A), shadow = "neon", shadowColor = c(0xCC8A3DFF), hot = c(W), motion = "wave", anim = "fade", words = 3),
+        TextStyle("ori_bazaar", "Ночной базар", "Night bazaar", "orient", font = "lf:lumenkufi", ink = c(0xFFFF4FA3), inkMid = c(0xFFFFB03D), ink2 = c(0xFF2DE2E6),
+            grad = "across", stroke = 0.06f, strokeColor = c(0xFF12062B), shadow = "neon", shadowColor = c(0xBBFF2E97), hot = c(W), motion = "pop", words = 3),
+        TextStyle("ori_moon", "Полумесяц", "Crescent", "orient", font = "lf:lumenshamail", plate = "tulip", trim = c(0xFFBFD9FF), ink = c(W), inkMid = c(0xFFCFE3FF),
+            ink2 = c(0xFF7FA8FF), shadow = "neon", shadowColor = c(0xCC3D7BFF), hot = c(0xFFFFF0A8), motion = "glow", anim = "fade", words = 3),
+        TextStyle("ori_genie", "Джинн", "Genie", "orient", font = "lf:lumenshamail", ink = c(0xFF8CFFF2), inkMid = c(0xFF38B6FF), ink2 = c(0xFFB24DFF), stroke = 0.06f,
+            strokeColor = c(0xFF07002B), shadow = "neon", shadowColor = c(0xDD5A3DFF), hot = c(0xFFFFE14D), motion = "blur", anim = "zoom", words = 2),
+        TextStyle("ori_aurora", "Северное сияние", "Aurora", "orient", font = "lf:lumenshamail", ink = c(0xFF7CFFB2), inkMid = c(0xFF38E1FF), ink2 = c(0xFFC77DFF),
+            grad = "across", stroke = 0.05f, strokeColor = c(0xFF03142B), shadow = "glow", shadowColor = c(0xCC00D9A3), hot = c(W), upper = false, motion = "rise",
+            anim = "fade", words = 4),
+        TextStyle("ori_carpet", "Ковёр-самолёт", "Flying carpet", "orient", font = "lf:lumenkufi", ink = c(0xFFFFD166), ink2 = c(0xFFEF476F), stroke = 0.08f,
+            strokeColor = c(0xFF2B0A3D), stroke2 = 0.07f, stroke2Color = c(0xFF06D6A0), hot = c(W), motion = "swing", words = 2),
+        TextStyle("ori_lamp", "Волшебная лампа", "Magic lamp", "orient", font = "lf:alice", plate = "tulip", trim = c(0xFFFFB13D), ink = c(0xFFFFFBE0),
+            inkMid = c(0xFFFFD54F), ink2 = c(0xFFFF8F00), shadow = "neon", shadowColor = c(0xCCFF8F00), hot = c(0xFFAEFFF0), upper = false, motion = "flicker",
+            anim = "fade", words = 3),
+        TextStyle("ori_glass", "Витраж", "Stained glass", "orient", font = "lf:lumenkufi", hollow = true, ink = c(0xFF7DF9FF), stroke = 0.06f, strokeColor = c(0xFF7DF9FF),
+            shadow = "neon", shadowColor = c(0x5500C2FF), hot = c(0xFFFF5FA2), spacing = 0.06f, motion = "karaoke", words = 3),
+        TextStyle("ori_palace", "Дворец Шахерезады", "Scheherazade's palace", "orient", font = "lf:lumenshamail", plate = "ornament", plateColor = c(0xF2170B3B),
+            trim = c(0xFF35E0FF), ink = c(0xFFFFC2F2), inkMid = c(0xFFD9A8FF), ink2 = c(0xFF8FE9FF), grad = "across", shadow = "neon", shadowColor = c(0x99B026FF),
+            hot = c(0xFFFFF3A0), motion = "zoom", anim = "fade", words = 3)
     )
 
     private val byId: Map<String, TextStyle> by lazy { ALL.associateBy { it.id } }
@@ -558,12 +614,17 @@ object TextStyles {
         if (s.area !in AREAS.map { it.id }) out += "area ${s.area}"
         if (s.font.isNotEmpty() && s.font !in SchemeStyles.FONTS && s.font.removePrefix("lf:") !in FONT_IDS) out += "font ${s.font}"
         // text on its plate must read (4.5:1); bare text on a video needs an outline, a shadow or a glow
-        if (s.plate in listOf("box", "pill", "line", "band", "tag")) {
+        if (s.plate in listOf("box", "pill", "line", "band", "tag", "ornament")) {
             val surf = SchemeStyles.over(s.plateColor, 0xFF404040.toInt())
-            if (SchemeStyles.contrast(s.ink, surf) < 4.5) out += "contrast ink/plate ${"%.1f".format(SchemeStyles.contrast(s.ink, surf))}"
+            for (i in listOfNotNull(s.ink, s.inkMid, s.ink2)) {
+                if (SchemeStyles.contrast(i, surf) < 4.5) out += "contrast ink/plate ${"%.1f".format(SchemeStyles.contrast(i, surf))}"
+            }
         } else if (s.stroke <= 0f && s.shadow == "none") out += "bare text without an outline or a shadow"
         if (s.hollow && s.stroke <= 0f) out += "hollow text without an outline"
         if (s.stroke2 > 0f && s.stroke <= 0f) out += "outer outline without the inner one"
+        if (s.grad !in GRADS) out += "grad ${s.grad}"
+        if (s.inkMid != null && s.ink2 == null) out += "middle colour without a gradient"
+        if (s.plate in listOf("ornament", "tulip") && s.trim == 0) out += "ornament without a colour"
         if (s.stroke + s.stroke2 > 0.4f) out += "outlines too thick"
         return out
     }

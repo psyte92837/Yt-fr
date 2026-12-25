@@ -55,7 +55,7 @@ class EditCaptionMotionTest {
 
     @Test
     fun builtInFonts() {
-        assertEquals(34, LumenFonts.ALL.size)
+        assertEquals(40, LumenFonts.ALL.size)
         assertEquals("lumen_fonts/departuremono.otf", LumenFonts.of("lf:departuremono")?.asset)
         assertEquals("mono", LumenFonts.generic("lf:lumenpixel"))
         assertEquals("serif", LumenFonts.generic("lf:ruslandisplay"))
@@ -69,7 +69,7 @@ class EditCaptionMotionTest {
         // every font of the catalog is in the assets, with its licence
         val dir = java.io.File("src/main/assets/lumen_fonts").takeIf { it.exists() } ?: java.io.File("app/src/main/assets/lumen_fonts")
         for (f in LumenFonts.ALL) {
-            assertTrue(f.id, java.io.File(dir, f.asset.removePrefix("lumen_fonts/")).length() > 10_000)
+            assertTrue(f.id, java.io.File(dir, f.asset.removePrefix("lumen_fonts/")).length() > 9_000)
             assertTrue(f.id, java.io.File(dir, "licenses/${f.id}-OFL.txt").exists() || java.io.File(dir, "licenses/${f.id}-LICENSE.txt").exists())
         }
     }

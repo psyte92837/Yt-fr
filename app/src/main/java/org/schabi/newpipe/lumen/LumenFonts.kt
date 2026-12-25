@@ -13,7 +13,8 @@ import android.widget.TextView
 
 /**
  * Built-in fonts for captions, subtitles and themes (assets/lumen_fonts, all with Cyrillic): Google Fonts and
- * GitHub projects under SIL OFL 1.1 or MIT, and three own pixel fonts drawn for Lumen (tools/fonts/lumen_pixel.py).
+ * GitHub projects under SIL OFL 1.1 or MIT, and own fonts drawn for Lumen:
+ * three pixel ones (tools/fonts/lumen_pixel.py) and two oriental ones (tools/fonts/lumen_orient.py).
  * A font value "lf:<id>" (see [EditTheme.font], [BlockLook.font]) names one of them; the generic ones
  * (sans, condensed, serif, mono, rounded) and "file:<name>" of a project stay as they were.
  */
@@ -67,7 +68,14 @@ object LumenFonts {
         // own fonts of Lumen
         LFont("lumenpixel", "Lumen Pixel", "8-бит (свой)", "8-bit (own)", caps = true),
         LFont("lumenled", "Lumen LED", "табло (свой)", "LED board (own)", caps = true),
-        LFont("lumenscan", "Lumen Scan", "развёртка (свой)", "scanlines (own)", caps = true)
+        LFont("lumenscan", "Lumen Scan", "развёртка (свой)", "scanlines (own)", caps = true),
+        // oriental and Tatar: all have Ә Ө Ү Җ Ң Һ
+        LFont("lumenshamail", "Lumen Shamail", "татарский шамаиль (свой)", "Tatar shamail (own)", caps = true),
+        LFont("lumenkufi", "Lumen Kufi", "куфи (свой)", "square Kufic (own)", caps = true),
+        LFont("elmessiri", "El Messiri", "восточная антиква", "oriental serif"),
+        LFont("rubikgemstones", "Rubik Gemstones", "самоцветы", "gemstones"),
+        LFont("oi", "Oi", "праздничный", "festive fat"),
+        LFont("alice", "Alice", "книга сказок", "storybook")
     )
 
     fun isBuiltIn(font: String): Boolean = font.startsWith(PREFIX)
@@ -91,7 +99,8 @@ object LumenFonts {
     fun generic(font: String): String = when (of(font)?.id) {
         "oswald", "amaticsc", "tektur", "jura" -> "condensed"
         "comfortaa", "daysone", "pacifico", "rubikbubbles" -> "rounded"
-        "yesevaone", "ruslandisplay", "triodion", "cormorantsc", "marckscript", "greatvibes", "philosopher", "kurale" -> "serif"
+        "yesevaone", "ruslandisplay", "triodion", "cormorantsc", "marckscript", "greatvibes", "philosopher", "kurale",
+        "lumenshamail", "elmessiri", "alice" -> "serif"
         "pressstart2p", "jetbrainsmono", "departuremono", "lumenpixel", "lumenled", "lumenscan" -> "mono"
         null -> font
         else -> "sans"

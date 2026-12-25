@@ -166,6 +166,42 @@ object StudioCutsLoad {
         }
     }
 
+    /** Sound of the piece [c] from its first moment (kept next to the clips in [dir]); null — the video has none. Worker thread. */
+    fun sound(c: SClip, dir: File, cancelled: () -> Boolean): Pair<ShortArray, Int>? {
+        dir.mkdirs()
+        val wav = File(dir, "snd_" + sha1("${c.url}|${c.fromMs}|${c.toMs}").take(16) + ".wav")
+        if (wav.length() > 44) return Studio.readWav(wav.readBytes())
+        val s = info(c.url).audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.format == NpFormat.M4A }
+            .minByOrNull { kotlin.math.abs(it.averageBitrate - 128) } ?: return null
+        val url = s.content
+        val part = File(dir, wav.nameWithoutExtension + ".m4a")
+        try {
+            var startUs = 0L
+            val segs = if (s.initEnd > 0 && s.indexEnd > s.indexStart) StudioCuts.parseSidx(get(url, s.indexStart.toLong(), s.indexEnd.toLong()), s.indexStart.toLong()) else null
+            part.outputStream().use { o ->
+                if (!segs.isNullOrEmpty()) {
+                    val pick = StudioCuts.pickSegs(segs, c.fromMs * 1000, c.toMs * 1000)
+                    if (pick.isEmpty()) return null
+                    startUs = pick.first().startUs
+                    o.write(get(url, s.initStart.toLong(), s.initEnd.toLong()))
+                    copy(url, pick.first().offset, pick.last().offset + pick.last().size - 1, o, cancelled) { }
+                } else copy(url, 0, -1, o, cancelled) { }
+            }
+            // samples of the fragment start at [startUs] of the video
+            val a = StudioAudio.decode(part, maxOf(60_000L, c.toMs - startUs / 1000 + 1_000))
+            val from = ((c.fromMs - startUs / 1000).coerceAtLeast(0) * a.rate / 1000).toInt()
+            val to = minOf(a.data.size, from + (c.ms * a.rate / 1000).toInt())
+            if (to <= from) return null
+            val cut = a.data.copyOfRange(from, to)
+            val b = ByteBuffer.allocate(cut.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.asShortBuffer().put(cut)
+            wav.outputStream().use { it.write(Studio.wavHeader(cut.size * 2, a.rate)); it.write(b.array()) }
+            return cut to a.rate
+        } finally {
+            part.delete()
+        }
+    }
+
     internal fun open(url: String, from: Long, to: Long): HttpURLConnection {
         val range = if (to >= from && to >= 0) "&range=$from-$to" else if (from > 0) "&range=$from-" else ""
         val c = URL(url + range + "&rn=" + (++rn)).openConnection() as HttpURLConnection

@@ -133,7 +133,7 @@ class VoiceCastTest {
         assertEquals("gemini-3.6-flash", Remake.hearing(Remake.BY_DUB, Remake.MODEL))
         assertEquals("gemini-3.8-flash", Remake.hearing(Remake.BY_DUB, "gemini-3.8-flash"))
         assertEquals(Remake.MODEL, Remake.hearing(Remake.BY_VIDEO, Remake.MODEL))
-        assertTrue(VoiceCast.COMICS.all { VoiceCast.comicRule(it.id).contains("Без мата") })
+        assertTrue(VoiceCast.COMICS.all { VoiceCast.comicRule(it.id).contains("без мата") })
     }
 
     @Test

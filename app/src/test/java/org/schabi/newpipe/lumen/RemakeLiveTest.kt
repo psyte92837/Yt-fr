@@ -65,6 +65,29 @@ class RemakeLiveTest {
         println("DUR $dur")
         show(plan)
         assertTrue(plan.roles.size > 1 && plan.lines.all { it.who.isNotEmpty() })
+        // the sound: a request for every voice, cut into lines and put on their places
+        val spoken = plan.lines.map { Remake.spoken(it.text, "ru") }
+        val pieces = arrayOfNulls<Remake.Piece>(plan.lines.size)
+        var hz = 24_000
+        for (c in Remake.chunks(plan, o.voiceName)) {
+            val sent = GeminiVoice.text(spoken.mapIndexed { i, s -> VoiceCast.marked(s, plan.lines[i].say) }, c)
+            val raw = first(listOf("gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"), JSONObject(GeminiVoice.body(sent, c.voice, "")))
+            val (sound, r) = GeminiVoice.audio(raw)
+            hz = r
+            println("VOICE ${c.voice} lines ${c.scenes} ${Studio.durationMs(sound.size, r)} ms")
+            Remake.cut(plan.lines.map { it.text }, c, sound, r, spoken).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
+        }
+        val ready = pieces.map { it!! }
+        val slots = Remake.place(plan.lines, ready.map { Studio.durationMs(it.pcm.size, hz) }, dur)
+        val track = ShortArray((dur * hz / 1000).toInt())
+        ready.forEachIndexed { i, p ->
+            val x = Remake.stretch(p.pcm, hz, slots[i].tempo)
+            println("PUT ${i + 1} at ${slots[i].startMs} tempo ${slots[i].tempo} ${Studio.durationMs(x.size, hz)} ms")
+            val at = (slots[i].startMs * hz / 1000).toInt()
+            for (k in x.indices) if (at + k < track.size) track[at + k] = x[k]
+        }
+        val bytes = java.nio.ByteBuffer.allocate(track.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply { asShortBuffer().put(track) }.array()
+        File(wav.parentFile, "dub_app.wav").writeBytes(Studio.wavHeader(bytes.size, hz) + bytes)
         val says = plan.lines.map { it.text }
         val g = VoiceCast.given(ask(VoiceCast.SYSTEM, JSONArray().put(JSONObject().put("text", VoiceCast.givePrompt(STUDIO_PROMPTS.getValue("voice_cast"), says, o.cast, plan.summary))),
             VoiceCast.giveSchema(o.cast)), says.size, o.cast)!!

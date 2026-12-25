@@ -148,7 +148,7 @@ internal fun LumenBase.myVoices(done: () -> Unit): Unit = bottomSheet(t("🎤 М
     var rec: StudioRecorder? = null
     fun recorder(label: String, min: Int, max: Int, onDone: (String) -> Unit) {
         lateinit var b: android.widget.TextView
-        val mark = add(text(ctx, "", 13f, color = Palette.MUTED), 0) as android.widget.TextView
+        val mark = add(text(ctx, "", 13f, color = Palette.MUTED), 0) 
         var own: StudioRecorder? = null
         fun stop() {
             val r = own ?: return

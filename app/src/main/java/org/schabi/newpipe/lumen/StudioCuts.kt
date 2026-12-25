@@ -304,7 +304,9 @@ object StudioCuts {
      * [SClip.durMs]) that miss [used] (url → parts taken before). Pieces are numbered "p<scene>_<k>".
      */
     fun cutPlan(times: List<SceneTime>, sceneClips: List<String>, clips: Map<String, SClip>, pieceMs: Long,
-                seed: Long = 0, used: Map<String, List<Pair<Long, Long>>> = emptyMap()): List<SClip> {
+                seed: Long = 0, used: Map<String, List<Pair<Long, Long>>> = emptyMap(),
+                /** Shots found by the meaning for every scene ([StudioFootage.aimsFor]); they win over the cursor, but not over new random places. */
+                aims: List<List<SAim>> = emptyList()): List<SClip> {
         val out = mutableListOf<SClip>()
         val taken = HashMap<String, MutableList<Pair<Long, Long>>>()
         used.forEach { (u, l) -> taken[u] = l.toMutableList() }
@@ -314,6 +316,18 @@ object StudioCuts {
             val c = clips[id] ?: continue
             val total = st.endMs - st.startMs
             if (total < MIN_SLOT_MS) continue
+            val shots = if (seed != 0L) emptyList() else aims.getOrNull(st.scene).orEmpty().takeIf { l -> l.any { it.clip == id } }.orEmpty()
+            if (shots.isNotEmpty()) {
+                val cut = StudioFootage.cut(shots, total, if (pieceMs > 0) piecesOf(total, pieceMs) else maxOf(1, piecesOf(total, 0)))
+                cut.forEachIndexed { k, (a, from) ->
+                    val to = from + total / cut.size + PIECE_MARGIN_MS
+                    taken.getOrPut(a.url) { mutableListOf() } += from to to
+                    cursor[a.url] = maxOf(cursor[a.url] ?: 0, to)
+                    out += SClip("p${st.scene}_$k", a.url, from, to, a.what, clips.values.firstOrNull { it.url == a.url }?.title.orEmpty(),
+                        durMs = clips.values.firstOrNull { it.url == a.url }?.durMs ?: 0, scene = st.scene, src = id, part = k, parts = cut.size)
+                }
+                continue
+            }
             val n = piecesOf(total, pieceMs)
             for (k in 0 until n) {
                 val len = total / n + PIECE_MARGIN_MS
@@ -367,6 +381,27 @@ object StudioCuts {
             }
         }
         return out
+    }
+
+    /** Sound of one clip under the voice: from [startMs] of the video for at most [lenMs]. */
+    class Bed(val startMs: Long, val lenMs: Long, val pcm: ShortArray, val rate: Int)
+
+    /** [base] with the sounds of the clips at [level] (0..1); every one comes in and goes out softly, so cuts do not click. */
+    fun mixBeds(base: ShortArray, rate: Int, beds: List<Bed>, level: Float): ShortArray {
+        if (level <= 0f || beds.isEmpty()) return base
+        val out = IntArray(base.size) { base[it].toInt() }
+        for (b in beds) {
+            val pcm = Studio.resample(b.pcm, b.rate, rate)
+            val at = (b.startMs * rate / 1000).toInt()
+            val n = minOf(pcm.size, (b.lenMs * rate / 1000).toInt(), base.size - at)
+            val edge = maxOf(1, minOf(rate * 60 / 1000, n / 2))
+            for (i in 0 until n) {
+                if (at + i < 0) continue
+                val g = level * minOf(1f, i / edge.toFloat(), (n - 1 - i) / edge.toFloat())
+                out[at + i] += (pcm[i] * g).toInt()
+            }
+        }
+        return ShortArray(out.size) { out[it].coerceIn(-32768, 32767).toShort() }
     }
 
     /** A clip piece shorter than this is not worth a cut: the scene keeps the clip a little longer instead. */

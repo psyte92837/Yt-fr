@@ -60,6 +60,7 @@ StudioChar.kt
 StudioCharEditor.kt
 StudioCore.kt
 StudioCuts.kt
+StudioFootage.kt
 StudioDirect.kt
 StudioDrafts.kt
 StudioEdit.kt

@@ -838,6 +838,14 @@ class RemakeActivity : LumenBase() {
                 muted(t("Имена ключам: Настройки → ИИ → Google Gemini → «Ещё ключи Gemini».", "Names of the keys: Settings → AI → Google Gemini → \"More Gemini keys\"."))
             }
         }
+        if (task == null && i.done && RemakeJob.soundless(i)) c.card {
+            h2("⚠ " + t("Ролик без звука оригинала", "The video is without the original sound"))
+            muted(t("YouTube не отдал звуковую дорожку (или в видео её нет). Озвучка и текст останутся прежними.", "YouTube did not give the sound track (or the video has none). The voice and the text stay as they are."))
+            button(t("🔊 Докачать звук и пересобрать", "🔊 Get the sound and build again"), style = BtnStyle.TONAL) {
+                RemakeJob.rebuild(this@RemakeActivity, i.id, i.opt, i.areas, ::ended)
+                render()
+            }
+        }
         // a spare voice model read the video: say so and offer the strong one
         if (i.usedModel.isNotEmpty() && LlmTier.weaker(i.usedModel, i.opt.model)) c.muted("⚠ " + t("Текст написала слабая модель ", "The text was written by a weak model: ") + i.usedModel.removePrefix("gemini-") +
             t(" вместо ", " instead of ") + i.opt.model.removePrefix("gemini-") + t(". Проверьте реплики.", ". Check the lines."))

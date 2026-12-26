@@ -247,7 +247,8 @@ object RemakeJob {
             RemakeBatch.ended(app, id, e)
         }) { i ->
             RemakeLog.i(id, "done · ${i.w}×${i.h} · ${i.bytes} B · took ${RemakeLog.took(i.tookMs)} · ${i.saved}")
-            note(app, id, "✓ 🎬 " + i.name, (if (i.saved.isNotEmpty()) t("Сохранено: ", "Saved: ") + i.saved else t("Ролик готов", "The video is ready")) + Remake.madeBy(i).joinToString("") { (k, v) -> "\n$k: $v" }, output(i))
+            note(app, id, "✓ 🎬 " + i.name, (if (i.saved.isNotEmpty()) t("Сохранено: ", "Saved: ") + i.saved else t("Ролик готов", "The video is ready")) +
+                (if (soundless(i)) t("\n⚠ Без звука оригинала: YouTube его не отдал", "\n⚠ Without the original sound: YouTube did not give it") else "") + Remake.madeBy(i).joinToString("") { (k, v) -> "\n$k: $v" }, output(i))
             YtQuery.videoIdFromUrl(i.url)?.let { v -> runCatching { RemakeUsed.set(v, true) } }
             onEnd(i, null)
             RemakeBatch.ended(app, id, null)
@@ -369,6 +370,7 @@ object RemakeJob {
         val pdir = StudioEditStore.dir(ctx, i.project)
         if (i.opt.voice && i.plan!!.lines.none { it.lenMs > 0 }) i = RemakeLog.step(id, "voice") { voice(ctx, i, pdir, ::save, ::say) }
         BgTasks.checkpoint()
+        if (soundless(i)) fetchSound(i, File(pdir, StudioEditStore.BASE), task, ::say)
 
         say(t("Монтирую…", "Editing…"))
         val clip = File(pdir, Remake.CLIP_FILE)
@@ -397,6 +399,38 @@ object RemakeJob {
         val pr = StudioEditRender.probe(out)
         output(i)?.takeIf { it != out }?.delete()
         return save { it.copy(state = "done", error = "", file = id + "/" + out.name, saved = saved, w = pr.w, h = pr.h, bytes = out.length(), tookMs = it.tookMs + System.currentTimeMillis() - started) }
+    }
+
+    /** The original should be heard in [i], but its video was downloaded without sound. */
+    fun soundless(i: RItem): Boolean {
+        if (i.opt.original <= 0 || i.project.isEmpty()) return false
+        val base = File(StudioEditStore.dir(Lumen.app, i.project), StudioEditStore.BASE)
+        return base.exists() && !BiteLoad.hasSound(base)
+    }
+
+    /**
+     * The sound comes from YouTube as a stream of its own, and a refusal of it alone leaves the video silent: it is asked
+     * for again here with fresh links. Without it the video is still made, and the screen says so ([soundless]).
+     */
+    private fun fetchSound(i: RItem, base: File, task: BgTasks.Task, say: (String) -> Unit) {
+        var attempt = 0
+        while (true) {
+            BgTasks.checkpoint()
+            say(t("Качаю звук оригинала…", "Downloading the original sound…"))
+            try {
+                val got = RemakeLog.step(i.id, "original sound · try ${attempt + 1}") {
+                    BiteLoad.addSound(i.url, base, StudioEditRender.probe(base).durMs, { task.cancelled }) { say(it) }
+                }
+                if (got) RemakeLog.i(i.id, "original sound added: ${base.length()} B")
+                else RemakeLog.w(i.id, "YouTube offers no sound for this video")
+                return
+            } catch (e: Exception) {
+                if (e is CancellationException || e is InterruptedException || task.cancelled) throw e
+                RemakeLog.w(i.id, "original sound failed: ${e.javaClass.simpleName}: ${e.message}")
+                if (attempt >= Remake.LOAD_WAITS.size || !Remake.loadAgain(e.message)) return
+                Thread.sleep(Remake.LOAD_WAITS[attempt++])
+            }
+        }
     }
 
     /**

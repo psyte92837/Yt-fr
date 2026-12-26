@@ -23,6 +23,7 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.VideoStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
@@ -41,6 +42,64 @@ object BiteLoad {
         val orig = ok.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }.ifEmpty { ok }
         val rate = { s: AudioStream -> if (s.averageBitrate > 0) s.averageBitrate else s.bitrate }
         return if (small) orig.minByOrNull(rate) else orig.maxByOrNull(rate)
+    }
+
+    /** A small MP4 with picture and sound together: its sound stands in when the separate AAC track is missing or refused. */
+    fun pickMuxed(streams: List<VideoStream>): VideoStream? = streams.filter {
+        !it.isVideoOnly && it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.format == NpFormat.MPEG_4
+    }.minByOrNull { if (it.height > 0) it.height else Int.MAX_VALUE }
+
+    /** Whether [f] has a sound track (true as well when the file cannot be read: nothing to repair then). */
+    fun hasSound(f: File): Boolean {
+        val ex = MediaExtractor()
+        return try {
+            ex.setDataSource(f.absolutePath)
+            (0 until ex.trackCount).any { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+        } catch (e: Exception) {
+            L.w("bite", "sound check: ${e.message}")
+            true
+        } finally {
+            ex.release()
+        }
+    }
+
+    /**
+     * Puts the sound of the whole video [url] into [file], which was downloaded from it without sound; the picture and the
+     * length stay. False when YouTube offers no sound for it; throws when the sound could not be downloaded.
+     * Network; worker thread.
+     */
+    fun addSound(url: String, file: File, durMs: Long, cancelled: () -> Boolean, progress: (String) -> Unit): Boolean {
+        val info = StreamInfo.getInfo(ServiceList.YouTube, url)
+        val srcs = listOfNotNull(
+            pickAudio(info.audioStreams)?.let { Src(it.content, it.initStart.toLong(), it.initEnd.toLong(), it.indexStart.toLong(), it.indexEnd.toLong(), it.itagItem?.contentLength ?: -1L) },
+            pickMuxed(info.videoStreams)?.let { Src(it.content, -1, -1, -1, -1, it.itagItem?.contentLength ?: -1L) }
+        )
+        val part = File(file.parentFile, file.name + ".sound")
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        var failed: Exception? = null
+        try {
+            for (s in srcs) {
+                try {
+                    val seg = download(s, 0, durMs * 1000, part, cancelled) { p -> progress(t("Звук оригинала", "Original sound") + " · $p/100") }
+                    // the sound ends a little before the picture: the length of the project must not grow
+                    mux(listOf(Triple(file, 0L, "video/"), Triple(part, seg, "audio/")), tmp, 0, Long.MAX_VALUE, (durMs * 1000 - 50_000).coerceAtLeast(0))
+                    if (cancelled()) throw CancellationException()
+                    if (tmp.length() <= 0 || !hasSound(tmp)) error(t("В загрузке нет звука", "The download has no sound"))
+                    if (!tmp.renameTo(file)) error(t("Не удалось заменить файл", "Cannot replace the file"))
+                    return true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    L.w("bite", "sound: ${e.message}")
+                    if (failed == null) failed = e
+                }
+            }
+        } finally {
+            part.delete()
+            tmp.delete()
+        }
+        failed?.let { throw it }
+        return false
     }
 
     /** Stream bytes to fetch: the whole URL and the init/index ranges of its DASH layout (−1 when not known). */
@@ -123,9 +182,10 @@ object BiteLoad {
 
     /**
      * Puts the tracks of [parts] (file, time of its first fragment, mime prefix) into one MP4 [dst] over [fromUs]..[toUs],
-     * times from zero. With a video track everything starts at its key frame at or before [fromUs]. Returns (lead, length), µs.
+     * times from zero. With a video track everything starts at its key frame at or before [fromUs]; the sound ends at
+     * [soundToUs]. Returns (lead, length), µs.
      */
-    private fun mux(parts: List<Triple<File, Long, String>>, dst: File, fromUs: Long, toUs: Long): Pair<Long, Long> {
+    private fun mux(parts: List<Triple<File, Long, String>>, dst: File, fromUs: Long, toUs: Long, soundToUs: Long = toUs): Pair<Long, Long> {
         val trs = ArrayList<Tr>()
         var mux: MediaMuxer? = null
         try {
@@ -167,7 +227,7 @@ object BiteLoad {
                 val tr = trs.filter { !it.done }.minByOrNull { it.ex.sampleTime + it.shift } ?: break
                 val st = tr.ex.sampleTime
                 val abs = st + tr.shift
-                if (st < 0 || abs > toUs) {
+                if (st < 0 || abs > (if (tr.video) toUs else soundToUs)) {
                     tr.done = true
                     continue
                 }

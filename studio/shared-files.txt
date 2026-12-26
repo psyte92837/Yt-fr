@@ -113,4 +113,3 @@ StudioBonesPack.kt
 StudioBonesPaint.kt
 StudioBonesActivity.kt
 TatarSay.kt
-VoiceSync.kt

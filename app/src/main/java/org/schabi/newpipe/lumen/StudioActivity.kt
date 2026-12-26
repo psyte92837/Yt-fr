@@ -228,10 +228,10 @@ object StudioPrefs {
     var cutsFill: Boolean
         get() = p.getBoolean("studio_cuts_fill", true)
         set(v) = p.edit().putBoolean("studio_cuts_fill", v).apply()
-    /** Gemini/Azure voice: the subtitles follow every word found in the sound (false = by the pauses only). */
-    var voiceSync: Boolean
-        get() = p.getBoolean("studio_voice_sync", true)
-        set(v) = p.edit().putBoolean("studio_voice_sync", v).apply()
+    /** Gemini/Azure voice: an AI that hears audio times the phrases for the subtitles (false = by the pauses only). */
+    var aiTiming: Boolean
+        get() = p.getBoolean("studio_ai_timing", true)
+        set(v) = p.edit().putBoolean("studio_ai_timing", v).apply()
     /** Cuts task: the videos are cut at the storyboard, by the scenes of the voice-over (false = the marked pieces beforehand). */
     var cutsLate: Boolean
         get() = p.getBoolean("studio_cuts_late", true)
@@ -1236,11 +1236,11 @@ class StudioActivity : LumenBase() {
     }
 
     /** Tone chips for both synthesised voices: Gemini follows it closely, Edge only by rate and pitch. */
-    /** Subtitles by the words the phone finds in the voice ([VoiceSync]), or by the pauses only. */
+    /** Subtitles by the pace the AI hears in the voice-over, or by the pauses only. */
     private fun timingCheck(c: Col) {
-        c.check(t("🎯 Субтитры точно по голосу: телефон находит в записи каждое слово (без интернета)",
-            "🎯 Subtitles exactly by the voice: the phone finds every word in the recording (offline)"), StudioPrefs.voiceSync) {
-            StudioPrefs.voiceSync = it
+        c.check(t("🎯 Субтитры по темпу озвучки: ИИ слушает запись и отмечает фразы (Gemini, 1 запрос на кусок)",
+            "🎯 Subtitles by the voice pace: the AI listens and marks the phrases (Gemini, 1 request a chunk)"), StudioPrefs.aiTiming) {
+            StudioPrefs.aiTiming = it
             resetAnalysis()
             render()
         }
@@ -4025,15 +4025,15 @@ class StudioActivity : LumenBase() {
 
     /**
      * Voices the script by chunks of neighbouring scenes with one voice (few requests), caching every chunk on disk
-     * so an interrupted run continues. These services give no word marks: the phone finds the words in the sound ([VoiceSync]),
-     * and cuts off the [note] for the narrator when it was read aloud.
+     * so an interrupted run continues; words are spread over the speech parts (these services give no word marks).
+     * A chunk with the [note] for the narrator read aloud is asked for once more without it.
      */
     private fun analyseChunked(sc: SScript, who: String, prefix: String, perScene: List<String>, salt: String, note: String = "",
                                synth: (String, String, String) -> Pair<ShortArray, Int>) {
         val says = sc.scenes.map { it.say }
         val lang = lang()
         // the voice gets figures in words where it would say them in Russian; the subtitles keep the figures
-        val said = says.map { VoiceSync.said(it, lang) }
+        val said = says.map { if (lang == "tt") TatarSay.say(it) else it }
         val n = says.size
         val chunks = GeminiVoice.chunks(says, perScene)
         if (chunks.isEmpty()) error(t("Сценарий пустой", "The script is empty"))
@@ -4052,9 +4052,9 @@ class StudioActivity : LumenBase() {
             val (data0, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) } ?: try {
                 val text = GeminiVoice.text(said, c)
                 synth(text, c.voice, note).let { a ->
-                    // much longer than its text and the words are not found: the note was read aloud in some way of its own
+                    // much longer than its text: the note was read aloud
                     val ms = Studio.durationMs(a.first.size, a.second)
-                    if (note.isEmpty() || ms < text.length * 200L + 3000 || VoiceSync.chunk(says, c, a.first, a.second, lang, note) != null) a else {
+                    if (note.isEmpty() || ms < text.length * 200L + 3000) a else {
                         L.w("studio", "voice ${k + 1}: $ms ms for ${text.length} letters, once more without the note")
                         synth(text, c.voice, "")
                     }
@@ -4064,15 +4064,11 @@ class StudioActivity : LumenBase() {
                     " Chunks voiced: $k of ${chunks.size}, they are kept: \"🔍 Lay out scenes\" continues with the rest."), e.raw, e.code)
             }
             if (chunks16.isEmpty()) rate = r
-            var data = if (r == rate) data0 else Studio.resample(data0, r, rate)
-            report("analyse", t("$who: ищу слова в записи ${k + 1}/${chunks.size}…", "$who: finding the words in the sound ${k + 1}/${chunks.size}…"))
-            val t0 = System.currentTimeMillis()
-            val sync = VoiceSync.chunk(says, c, data, rate, lang, note)
-            L.i("studio", "voice ${k + 1}/${chunks.size}: ${Studio.durationMs(data.size, rate)} ms, " + (if (sync == null) "words not found, placed by the pauses"
-                else "words found" + if (sync.lead > 0) ", the note was read aloud: ${sync.lead} ms cut off" else "") + " · ${System.currentTimeMillis() - t0} ms of work")
-            if (sync != null) data = sync.pcm
+            val data = if (r == rate) data0 else Studio.resample(data0, r, rate)
+            L.i("studio", "voice ${k + 1}/${chunks.size}: ${Studio.durationMs(data.size, rate)} ms")
             val shift = Studio.durationMs(len, rate)
-            (sync?.scenes?.takeIf { StudioPrefs.voiceSync } ?: GeminiVoice.words(says, c, data, rate)).forEachIndexed { j, ws ->
+            val timing = voiceTiming(File(tmp, keys[k] + ".t.json"), says, c, data, rate, who, k, chunks.size)
+            GeminiVoice.wordsTimed(says, c, data, rate, timing).forEachIndexed { j, ws ->
                 val i = c.scenes[j]
                 val first = all.size
                 all += ws.map { it.copy(startMs = it.startMs + shift, endMs = it.endMs + shift) }
@@ -4096,6 +4092,41 @@ class StudioActivity : LumenBase() {
         script = sc
         ranges = ranges0
         stats = VoiceStats(take.ms, take.ms, 0, 0, all.size)
+    }
+
+    /**
+     * The voice gives no word marks: an AI that hears audio (Gemini, or the free AIs through Gemini) tells
+     * when every phrase of the chunk is said; the answer is kept next to the chunk. Null without such an AI,
+     * with timing off or on an error — then the words are pinned to the pauses.
+     */
+    private fun voiceTiming(cache: File, says: List<String>, c: GeminiVoice.Chunk, pcm: ShortArray, rate: Int,
+                            who: String, k: Int, n: Int): String? {
+        if (!StudioPrefs.aiTiming) return null
+        cache.takeIf { it.length() > 2 }?.let { return it.readText() }
+        val prov = Provider.active()?.takeIf { it.kind == ApiKind.GEMINI || it == Provider.FREE }
+            ?: Provider.GEMINI.takeIf { it.isConfigured } ?: return null
+        val (_, flat, hard) = GeminiVoice.chunkWords(says, c)
+        val ph = GeminiVoice.phrases(flat, hard)
+        if (ph.size < 2) return null
+        report("analyse", t("$who: ИИ слушает темп ${k + 1}/$n…", "$who: AI listens to the pace ${k + 1}/$n…"))
+        return try {
+            val pcm16 = Studio.resample(pcm, rate, StudioRecognizer.RATE)
+            val body = java.nio.ByteBuffer.allocate(pcm16.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            body.asShortBuffer().put(pcm16)
+            val wav = Studio.wavHeader(pcm16.size * 2, StudioRecognizer.RATE) + body.array()
+            val r = Llm.complete(prov, prov.fastModel, "You time speech in audio. Answer with JSON only.",
+                Prompts.fill("studio_tts_timing", mapOf("phrases" to GeminiVoice.phraseList(flat, ph))), json = true, maxTokens = 4000,
+                task = "studio_tts_timing", pid = "studio", schema = GeminiVoice.TIMING_SCHEMA,
+                image = android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP), imageMime = "audio/wav")
+            val ok = GeminiVoice.parseTiming(r.text, ph.size, pcm.size * 1000L / rate) != null
+            if (ok) cache.writeText(r.text) else L.w("studio", "voice timing: the answer does not fit")
+            r.text.takeIf { ok }
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            L.w("studio", "voice timing: ${e.message}")
+            null
+        }
     }
 
     /** Tokens of the last AI direction (in → out), to compare the ways. */

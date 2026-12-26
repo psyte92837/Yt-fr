@@ -28,6 +28,11 @@ object RemakePrefs {
         get() = p.getString("remake_models", "").orEmpty().split('\n').filter { it.isNotBlank() }
         set(v) = p.edit().putString("remake_models", v.distinct().joinToString("\n")).apply()
 
+    /** The subtitles follow every word found in the voice by [VoiceSync]; off = by the pauses. */
+    var voiceSync: Boolean
+        get() = p.getBoolean("remake_word_sync", false)
+        set(v) = p.edit().putBoolean("remake_word_sync", v).apply()
+
     /** The author's own order of voice models; empty — [ROptions.voiceModel]. Only these are asked: no weaker voice comes unasked. */
     var voiceOrder: List<String>
         get() = p.getString("remake_voice_models", "").orEmpty().split('\n').filter { it.isNotBlank() }
@@ -570,6 +575,8 @@ object RemakeJob {
                 }.let { a ->
                     val ms = Studio.durationMs(a.first.size, a.second)
                     if (style.isEmpty() || off) return@let a
+                    // the phone hears by itself whether the wishes were read, and they are cut off below
+                    if (RemakePrefs.voiceSync && VoiceSync.chunk(texts, c, a.first, a.second, lang, style) != null) return@let a
                     val said = GeminiVoice.text(spoken, c)
                     val long = Remake.wishHeard(ms, said)
                     if (!long) say(t("Проверяю озвучку…", "Checking the voice…"))
@@ -586,7 +593,11 @@ object RemakeJob {
             RemakeLog.i(i.id, "voice ${k + 1}/${chunks.size} · ${voiceBy.ifEmpty { "voiced before" }} · ${c.voice} · ${c.scenes.size} lines · ${Studio.durationMs(raw.size, r)} ms of speech · ${RemakeLog.took(System.currentTimeMillis() - t0)}")
             if (k == 0) rate = r
             val pcm = if (r == rate) raw else Studio.resample(raw, r, rate)
-            Remake.cut(texts, c, pcm, rate, spoken).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
+            val t1 = System.currentTimeMillis()
+            val sync = if (RemakePrefs.voiceSync) VoiceSync.chunk(texts, c, pcm, rate, lang, style) else null
+            if (RemakePrefs.voiceSync) RemakeLog.i(i.id, (if (sync == null) "words not found in the voice, placed by the pauses" else "words found in the voice" +
+                if (sync.lead > 0) ", the wishes were read aloud: ${sync.lead} ms cut off" else "") + " · ${System.currentTimeMillis() - t1} ms of work")
+            (if (sync != null) Remake.cut(sync, rate) else Remake.cut(texts, c, pcm, rate, spoken)).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
         }
         val idx = lines.indices.filter { (pieces[it]?.pcm?.size ?: 0) > 0 }
         if (idx.isEmpty()) error(t("Gemini не вернул речь. Попробуйте другой голос.", "Gemini returned no speech. Try another voice."))

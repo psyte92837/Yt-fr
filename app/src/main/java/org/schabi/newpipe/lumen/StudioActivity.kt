@@ -232,6 +232,10 @@ object StudioPrefs {
     var aiTiming: Boolean
         get() = p.getBoolean("studio_ai_timing", true)
         set(v) = p.edit().putBoolean("studio_ai_timing", v).apply()
+    /** Gemini/Azure voice: the subtitles follow every word found in the sound by [VoiceSync]; it goes before [aiTiming]. */
+    var voiceSync: Boolean
+        get() = p.getBoolean("studio_word_sync", false)
+        set(v) = p.edit().putBoolean("studio_word_sync", v).apply()
     /** Cuts task: the videos are cut at the storyboard, by the scenes of the voice-over (false = the marked pieces beforehand). */
     var cutsLate: Boolean
         get() = p.getBoolean("studio_cuts_late", true)
@@ -1241,6 +1245,12 @@ class StudioActivity : LumenBase() {
         c.check(t("🎯 Субтитры по темпу озвучки: ИИ слушает запись и отмечает фразы (Gemini, 1 запрос на кусок)",
             "🎯 Subtitles by the voice pace: the AI listens and marks the phrases (Gemini, 1 request a chunk)"), StudioPrefs.aiTiming) {
             StudioPrefs.aiTiming = it
+            resetAnalysis()
+            render()
+        }
+        c.check(t("🎯 Субтитры по каждому слову (опыт): телефон сам ищет слова в записи, без интернета и вместо ИИ. Если субтитры расходятся с голосом — выключите",
+            "🎯 Subtitles by every word (experimental): the phone finds the words in the recording, offline, instead of the AI. Turn off if the subtitles drift from the voice"), StudioPrefs.voiceSync) {
+            StudioPrefs.voiceSync = it
             resetAnalysis()
             render()
         }
@@ -4054,7 +4064,8 @@ class StudioActivity : LumenBase() {
                 synth(text, c.voice, note).let { a ->
                     // much longer than its text: the note was read aloud
                     val ms = Studio.durationMs(a.first.size, a.second)
-                    if (note.isEmpty() || ms < text.length * 200L + 3000) a else {
+                    if (note.isEmpty() || ms < text.length * 200L + 3000 ||
+                        StudioPrefs.voiceSync && VoiceSync.chunk(says, c, a.first, a.second, lang, note) != null) a else {
                         L.w("studio", "voice ${k + 1}: $ms ms for ${text.length} letters, once more without the note")
                         synth(text, c.voice, "")
                     }
@@ -4064,11 +4075,18 @@ class StudioActivity : LumenBase() {
                     " Chunks voiced: $k of ${chunks.size}, they are kept: \"🔍 Lay out scenes\" continues with the rest."), e.raw, e.code)
             }
             if (chunks16.isEmpty()) rate = r
-            val data = if (r == rate) data0 else Studio.resample(data0, r, rate)
+            var data = if (r == rate) data0 else Studio.resample(data0, r, rate)
             L.i("studio", "voice ${k + 1}/${chunks.size}: ${Studio.durationMs(data.size, rate)} ms")
+            val sync = if (!StudioPrefs.voiceSync) null else {
+                report("analyse", t("$who: ищу слова в записи ${k + 1}/${chunks.size}…", "$who: finding the words in the sound ${k + 1}/${chunks.size}…"))
+                VoiceSync.chunk(says, c, data, rate, lang, note).also {
+                    L.i("studio", if (it == null) "words not found" else "words found" + if (it.lead > 0) ", the note was read aloud: ${it.lead} ms cut off" else "")
+                }
+            }
+            if (sync != null) data = sync.pcm
             val shift = Studio.durationMs(len, rate)
-            val timing = voiceTiming(File(tmp, keys[k] + ".t.json"), says, c, data, rate, who, k, chunks.size)
-            GeminiVoice.wordsTimed(says, c, data, rate, timing).forEachIndexed { j, ws ->
+            (sync?.scenes ?: GeminiVoice.wordsTimed(says, c, data, rate,
+                voiceTiming(File(tmp, keys[k] + ".t.json"), says, c, data, rate, who, k, chunks.size))).forEachIndexed { j, ws ->
                 val i = c.scenes[j]
                 val first = all.size
                 all += ws.map { it.copy(startMs = it.startMs + shift, endMs = it.endMs + shift) }

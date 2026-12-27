@@ -302,13 +302,44 @@ object RemakeJob {
         val seen = java.util.concurrent.atomic.AtomicBoolean(false)
         fun ready() = i.project.isNotEmpty() && StudioEditStore.load(StudioEditStore.dir(ctx, i.project)) != null
 
-        // "Again with this video": the original downloaded before is taken from the earlier video, not from YouTube
+        // "Again with this video": the original downloaded before is taken from the earlier video, not from the network
         val src0 = source(id)
         if (!ready() && src0.length() <= 0) RemakeFind.reuse(list(), i)?.let { (from, file) ->
             say(t("Беру видео, скачанное раньше…", "Taking the video downloaded before…"))
             file.copyTo(src0, overwrite = true)
             RemakeLog.i(id, "original from ${from.id}: ${src0.length()} B, no download")
-            if (i.durMs <= 0 && from.durMs > 0) i = save { it.copy(srcTitle = from.srcTitle, channel = from.channel, durMs = from.durMs) }
+            if (i.durMs <= 0 && from.durMs > 0) i = save { it.copy(srcTitle = from.srcTitle, channel = from.channel, caption = from.caption, durMs = from.durMs) }
+        }
+        // YouTube now and then answers 403 to a fresh stream link: a new link a few seconds later usually works
+        fun patient(what: String, quiet: () -> Boolean = { false }, f: () -> Unit) {
+            var attempt = 0
+            while (true) {
+                try {
+                    RemakeLog.step(id, what + if (attempt > 0) " · try ${attempt + 1}" else "") { f() }
+                    return
+                } catch (e: Exception) {
+                    if (e is CancellationException || task.cancelled || attempt >= Remake.LOAD_WAITS.size || !Remake.loadAgain(e.message)) throw e
+                    val wait = Remake.LOAD_WAITS[attempt++]
+                    val site = if (InstaLink.isLink(i.url)) "Instagram" else "YouTube"
+                    if (!quiet()) say(t("$site не отдал видео, пробую ещё раз через ${wait / 1000} с…", "$site refused the video, trying again in ${wait / 1000} s…"))
+                    Thread.sleep(wait)
+                }
+            }
+        }
+        // Instagram: only downloaded and voiced over, Gemini never gets the video
+        if (InstaLink.isLink(i.url) && !ready() && (src0.length() <= 0 || i.durMs <= 0)) {
+            say(t("Смотрю, что за видео…", "Reading the video page…"))
+            patient("instagram") {
+                val post = InstaLoad.post(i.url)
+                BgTasks.checkpoint()
+                if (post.durMs > Remake.MAX_MS) error(tooLong())
+                if (src0.length() <= 0) InstaLoad.download(post.video, src0, { task.cancelled }) { say(t("Качаю видео…", "Downloading the video…") + " $it/100") }
+                val ms = StudioEditRender.probe(src0).durMs
+                if (ms <= 0) error(t("Не удалось прочитать видео из Instagram", "Cannot read the video from Instagram"))
+                if (ms > Remake.MAX_MS) error(tooLong())
+                RemakeLog.i(id, "instagram ${post.code}: ${post.title} · ${post.author} · $ms ms · ${src0.length()} B")
+                i = save { it.copy(srcTitle = post.title, channel = post.author, caption = post.caption.trim().take(1500), durMs = ms) }
+            }
         }
         if (i.durMs <= 0) {
             say(t("Смотрю, что за видео…", "Reading the video page…"))
@@ -316,7 +347,7 @@ object RemakeJob {
             RemakeLog.i(id, "video: ${info.name} · ${info.uploaderName} · ${info.duration} s")
             val ms = info.duration * 1000
             if (ms <= 0) error(t("Прямые эфиры не поддерживаются — нужен обычный ролик", "Live streams are not supported — an ordinary video is needed"))
-            if (ms > Remake.MAX_MS) error(t("Видео длиннее 10 минут. Откусите нужный кусок или возьмите ролик короче.", "The video is longer than 10 minutes. Take a shorter one."))
+            if (ms > Remake.MAX_MS) error(tooLong())
             i = save { it.copy(srcTitle = info.name.orEmpty(), channel = info.uploaderName.orEmpty(), durMs = ms) }
         }
         BgTasks.checkpoint()
@@ -324,24 +355,10 @@ object RemakeJob {
         val src = source(id)
         val item = i
         seen.set(i.plan != null)
-        // YouTube now and then answers 403 to a fresh stream link: a new link a few seconds later usually works
-        fun fetch() {
-            var attempt = 0
-            while (true) {
-                try {
-                    RemakeLog.step(id, "download ${item.opt.quality}p" + if (attempt > 0) " · try ${attempt + 1}" else "") {
-                        val r = BiteLoad.bite(item.url, 0, item.durMs, false, item.opt.quality, Bite.AUDIO_BEST, dir(id), { task.cancelled }) { m -> if (seen.get()) say(m) }
-                        if (!r.file.renameTo(src)) { r.file.copyTo(src, overwrite = true); r.file.delete() }
-                        RemakeLog.i(id, "downloaded ${src.length()} B")
-                    }
-                    return
-                } catch (e: Exception) {
-                    if (e is CancellationException || task.cancelled || attempt >= Remake.LOAD_WAITS.size || !Remake.loadAgain(e.message)) throw e
-                    val wait = Remake.LOAD_WAITS[attempt++]
-                    if (seen.get()) say(t("YouTube не отдал видео, пробую ещё раз через ${wait / 1000} с…", "YouTube refused the video, trying again in ${wait / 1000} s…"))
-                    Thread.sleep(wait)
-                }
-            }
+        fun fetch() = patient("download ${item.opt.quality}p", { !seen.get() }) {
+            val r = BiteLoad.bite(item.url, 0, item.durMs, false, item.opt.quality, Bite.AUDIO_BEST, dir(id), { task.cancelled }) { m -> if (seen.get()) say(m) }
+            if (!r.file.renameTo(src)) { r.file.copyTo(src, overwrite = true); r.file.delete() }
+            RemakeLog.i(id, "downloaded ${src.length()} B")
         }
         val load = if (ready() || src.length() > 0) null else FutureTask { fetch() }.also { f -> Thread(f, "lumen-remake-load").apply { isDaemon = true; start() } }
 
@@ -411,7 +428,8 @@ object RemakeJob {
 
     /** The original should be heard in [i], but its video was downloaded without sound. */
     fun soundless(i: RItem): Boolean {
-        if (i.opt.original <= 0 || i.project.isEmpty()) return false
+        // Instagram gives the video together with its sound: a silent one was silent there
+        if (i.opt.original <= 0 || i.project.isEmpty() || InstaLink.isLink(i.url)) return false
         val base = File(StudioEditStore.dir(Lumen.app, i.project), StudioEditStore.BASE)
         return base.exists() && !BiteLoad.hasSound(base)
     }
@@ -440,6 +458,8 @@ object RemakeJob {
             }
         }
     }
+
+    private fun tooLong() = t("Видео длиннее 10 минут. Откусите нужный кусок или возьмите ролик короче.", "The video is longer than 10 minutes. Take a shorter one.")
 
     /**
      * Asks the [models] in turn. A model that answers with an error of its own (limit, overload), drops the connection
@@ -497,6 +517,17 @@ object RemakeJob {
     }
 
     private fun analyseLines(i: RItem, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
+        // Instagram: Gemini does not see the video (its file would cost many tokens), a request has only text in it
+        val blind = InstaLink.isLink(i.url)
+        if (blind && i.opt.mode == Remake.BY_DUB) error(Remake.noDub())
+        if (blind && Remake.asTyped(i.prompt, i.opt, i.durMs)) {
+            RemakeLog.i(i.id, "the ready text is laid out on the phone, no request")
+            return save { it.copy(plan = Remake.layOut(Remake.phrases(i.prompt), i.durMs), state = "plan") }
+        }
+        if (blind && i.opt.mode == Remake.BY_VIDEO && i.prompt == Remake.PLAIN && i.caption.none { it.isLetterOrDigit() })
+            error(t("У этого ролика Instagram нет подписи, а само видео Gemini не смотрит. Напишите, о чём рассказать, или вставьте готовый текст.",
+                "This Instagram video has no caption, and Gemini does not watch it. Write what to tell about or paste a ready text."))
+        val shots = i.opt.shots && !blind
         if (Llm.geminiKey() == null) error(t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini.", "A Gemini key is needed: Settings → AI → Google Gemini."))
         val ui = if (Settings.lang == "ru") "Русский" else "Английский"
         val own = i.opt.mode == Remake.BY_TEXT
@@ -504,7 +535,8 @@ object RemakeJob {
         val shorten = own && Remake.tooLong(i.prompt, i.durMs)
         if (shorten && !i.opt.fit) error(t("Ваш текст — примерно на ${Remake.speechMs(i.prompt) / 1000} с речи, а видео длится ${i.durMs / 1000} с. Сократите текст, возьмите видео длиннее или разрешите сократить.",
             "Your text takes about ${Remake.speechMs(i.prompt) / 1000} s to say, the video lasts ${i.durMs / 1000} s. Shorten the text, take a longer video or allow shortening."))
-        say(if (own) t("Gemini смотрит видео и раскладывает ваш текст по кадрам…", "Gemini is watching the video and laying your text over the shots…")
+        say(if (blind) t("Готовлю текст, видео в Gemini не отправляется…", "Preparing the text, the video does not go to Gemini…")
+        else if (own) t("Gemini смотрит видео и раскладывает ваш текст по кадрам…", "Gemini is watching the video and laying your text over the shots…")
         else t("Gemini смотрит видео и пишет реплики…", "Gemini is watching the video and writing the lines…"))
         val auto = i.opt.voice && i.opt.tone == Remake.TONE_AUTO
         val dub = i.opt.mode == Remake.BY_DUB
@@ -512,19 +544,20 @@ object RemakeJob {
         val comic = if (own) "" else VoiceCast.comicRule(i.opt.cast.comic)
         val text = (if (own) Remake.placePrompt(Prompts.get(Remake.promptKey(i.opt.mode)), phrases, i.srcTitle, i.durMs, i.opt.lang, shorten, ui)
         else Remake.prompt(Prompts.get(Remake.promptKey(i.opt.mode)), i.prompt, i.srcTitle, i.channel, i.durMs, i.opt.lang, ui) +
-            Remake.langRule(i.opt.lang) + (if (i.opt.shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)) + comic + VoiceCast.rule(cast, original = dub || i.opt.mode == Remake.BY_VIDEO) + if (auto) Remake.MANNER_RULE else ""
+            Remake.langRule(i.opt.lang) + (if (shots) Remake.SHOT_RULE else "") + Remake.tailRule(i.opt.tail, i.durMs)) + comic + VoiceCast.rule(cast, original = !blind && (dub || i.opt.mode == Remake.BY_VIDEO)) +
+            (if (auto) Remake.MANNER_RULE else "") + if (blind) Remake.blindRule(i.caption) else ""
         save { it.copy(sent = text) }
-        val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url
+        val url = YtQuery.videoIdFromUrl(i.url)?.let { "https://www.youtube.com/watch?v=$it" } ?: i.url.takeIf { !blind }
         val none = if (dub) t("Gemini не услышал в этом видео речи, переводить нечего. Попробуйте вариант «По смыслу видео».", "Gemini heard no speech in this video, there is nothing to translate. Try \"By the video\".")
         else t("Gemini не прислал реплики. Нажмите «Продолжить» или измените промпт.", "Gemini sent no lines. Tap \"Continue\" or change the prompt.")
         var textBy = ""
         val (r, plan) = ask(i.id, "lines", RemakePrefs.models(Remake.hearing(i.opt.mode, i.opt.model), false), { textBy = it }) { m ->
-            val a = Llm.complete(Provider.GEMINI, m, Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
+            val a = Llm.complete(Provider.GEMINI, m, if (blind) Remake.BLIND_SYSTEM else Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
                 media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), neighbours = false,
-                schema = (if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (i.opt.shots) Remake.SHOT_SCHEMA else Remake.SCHEMA)
+                schema = (if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (shots) Remake.SHOT_SCHEMA else Remake.SCHEMA)
                     .let { s -> VoiceCast.withCast(if (auto) Remake.withManner(s) else s, cast) })
             // an answer without lines is as good as none: the next model is asked
-            val got = if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs, i.opt.shots)
+            val got = if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs, shots)
             if (got == null) RemakeLog.w(i.id, "no lines in the answer of $m (${a.text.length} chars): ${a.text.take(1500)}")
             a to (got?.let { Remake.cast(it, i.opt) } ?: throw LlmException(none, code = 500))
         }

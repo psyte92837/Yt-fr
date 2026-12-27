@@ -461,8 +461,8 @@ object Help {
             t("Новый ролик на картинке чужого видео: Gemini смотрит его по ссылке, пишет реплики по смыслу кадров с таймкодами и переводом, Lumen озвучивает их, ставит субтитры и собирает файл.",
                 "A new video on the picture of another one: Gemini watches it by the link and writes lines by the meaning of the shots with timecodes and a translation; Lumen voices them, puts the subtitles and builds the file."),
             listOf(
-                t("Вход: раздел «Ролики» в нижней панели главной, YouTube → «Поделиться» → «Создать ролик на этой основе», или «Поделиться → Lumen» → «🎬 Создать ролик на этой основе».",
-                    "Entry: \"Clips\" in the bottom bar of Home, YouTube → \"Share\" → \"Create a video from this one\", or \"Share → Lumen\" → \"🎬 Create a video from this one\"."),
+                t("Вход: раздел «Ролики» в нижней панели главной, YouTube или Instagram → «Поделиться» → «Создать ролик на этой основе», или «Поделиться → Lumen» → «🎬 Создать ролик на этой основе».",
+                    "Entry: \"Clips\" in the bottom bar of Home, YouTube or Instagram → \"Share\" → \"Create a video from this one\", or \"Share → Lumen\" → \"🎬 Create a video from this one\"."),
                 t("Выберите вариант. «🎞 По смыслу видео» — текст рождается из самого видео. «✍ Свой контент» — ваш готовый текст слово в слово (Gemini только раскладывает фразы по подходящим кадрам) или текст на вашу тему по промпту, а видео служит картинкой.",
                     "Choose the variant. \"🎞 By the video\" — the text comes from the video itself. \"✍ My content\" — your ready text word for word (Gemini only lays the phrases over fitting shots) or a text on your topic by a prompt, with the video as the picture."),
                 t("Напишите, что сделать, или откройте «📚 100 готовых промптов»: реклама, сторис, новости, шутки, обучение… То, что в [скобках], впишите сами.",
@@ -496,6 +496,8 @@ object Help {
             ),
             listOf(
                 t("Нужен ключ Gemini. Видео — до 10 минут и открытое (не приватное): Gemini смотрит его по ссылке.", "A Gemini key is needed. The video is up to 10 minutes and public: Gemini watches it by the link."),
+                t("Instagram: Lumen скачивает ролик (до 720p, без входа в аккаунт) и озвучивает поверх. Видео в Gemini не отправляется: готовый текст звучит как есть, остальное пишется по подписи и вашему промпту. Закрытые аккаунты и сторис не подойдут; если Instagram просит войти, подождите несколько минут или смените сеть.",
+                    "Instagram: Lumen downloads the video (up to 720p, without an account) and voices over it. The video is not sent to Gemini: a ready text is said as it is, anything else is written from the caption and your prompt. Private accounts and Stories do not work; if Instagram asks to log in, wait a few minutes or change the network."),
                 t("После ошибки или лимита нажмите «▶ Продолжить»: готовые шаги не повторяются.", "After an error or a limit tap \"▶ Continue\": finished steps are not repeated."),
                 t("Проверьте реплики перед публикацией — ИИ ошибается, особенно на редких языках. Берите только видео, которые вправе использовать.", "Check the lines before publishing — the AI makes mistakes, more so in rare languages. Use only videos you have the rights to.")
             )),

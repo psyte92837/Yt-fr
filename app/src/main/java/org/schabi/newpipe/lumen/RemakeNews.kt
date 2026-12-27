@@ -23,7 +23,7 @@ object RemakeNews {
     const val TASK = "news"
     const val MAKE = "newsclip"
     private const val NOTE_ID = 8_872
-    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
+    internal const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
     private val lock = Any()
     private val dir get() = File(RemakeJob.root, "news").also { it.mkdirs() }
     private val file get() = File(dir, "topics.json")
@@ -72,7 +72,7 @@ object RemakeNews {
 
     // ---------- the net ----------
 
-    private fun load(url: String, lang: String = "", body: String? = null, ua: String = UA): Pair<String, String> {
+    internal fun load(url: String, lang: String = "", body: String? = null, ua: String = UA): Pair<String, String> {
         BgTasks.checkpoint()
         val c = Jsoup.connect(url).userAgent(ua).timeout(20_000).maxBodySize(5_000_000).ignoreContentType(true).ignoreHttpErrors(true)
             // without them Europe gets the page about cookies
@@ -85,7 +85,7 @@ object RemakeNews {
     }
 
     /** The page behind a link of Google News. */
-    private fun open(url: String): String {
+    internal fun open(url: String): String {
         val id = News.googleId(url) ?: return url
         val ask = News.googleAsk(id, load("https://news.google.com/rss/articles/$id").first) ?: error("Google News: no signature")
         return News.googleAnswer(load("https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je", body = ask).first) ?: error("Google News: no address")

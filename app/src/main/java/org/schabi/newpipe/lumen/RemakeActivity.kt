@@ -44,12 +44,16 @@ class RemakeActivity : LumenBase() {
         const val TAB_TOPICS = 3
         const val TAB_NEWS = 4
         /** The tabs as they stand in the bar. */
-        private val TABS = listOf(0, 1, TAB_TOPICS, TAB_NEWS, TAB_MINE)
+        const val TAB_RETELL = 5
+        private val TABS = listOf(0, TAB_RETELL, 1, TAB_TOPICS, TAB_NEWS, TAB_MINE)
 
         fun intent(ctx: Context, item: String = ""): Intent = Intent(ctx, RemakeActivity::class.java).apply { if (item.isNotEmpty()) putExtra("item", item) }
 
         fun open(ctx: Context, url: String = "") = ctx.startActivity(newIntent(ctx, url))
         fun newIntent(ctx: Context, url: String): Intent = intent(ctx).apply { if (url.isNotBlank()) putExtra("url", url) }
+
+        /** The retelling of a news with its link or text [text]. */
+        fun retellIntent(ctx: Context, text: String = ""): Intent = intent(ctx).putExtra("tab", TAB_RETELL).apply { if (text.isNotBlank()) putExtra("news", text) }
     }
 
     private var url = ""
@@ -64,8 +68,9 @@ class RemakeActivity : LumenBase() {
     private var shown = ""
     private val topics by lazy { RemakeTopicsUi(this) }
     private val news by lazy { RemakeNewsUi(this) }
+    private val retell by lazy { RemakeRetellUi(this) }
 
-    /** Tab of the section: 0 — a new video, 1 — a batch, 2 — the ones made before, 3 — themes. */
+    /** Tab of the section: 0 — a new video, 1 — a batch, 2 — the ones made before, 3 — themes, 4 — news, 5 — a news retold. */
     private var tab = 0
     /** The batch tab: the prompt for Gemini and a link to a similar video. */
     private var batchReq: String
@@ -124,6 +129,7 @@ class RemakeActivity : LumenBase() {
         super.onCreate(savedInstanceState)
         url = savedInstanceState?.getString("url").orEmpty()
         tab = savedInstanceState?.getInt("tab") ?: 0
+        retell.input = savedInstanceState?.getString("news").orEmpty()
         opt = RemakePrefs.opt
         hadTasks = BgTasks.running().count { it.key.startsWith(RemakeJob.PREFIX) }
         BgTasks.watchers += watcher
@@ -142,6 +148,7 @@ class RemakeActivity : LumenBase() {
         super.onSaveInstanceState(outState)
         outState.putString("url", url)
         outState.putInt("tab", tab)
+        outState.putString("news", retell.input)
     }
 
     override fun onPause() {
@@ -158,7 +165,10 @@ class RemakeActivity : LumenBase() {
     }
 
     private fun take(i: Intent) {
-        i.getStringExtra("url")?.let { InstaLink.url(it) ?: YtLink.extractUrl(it) ?: it }?.takeIf { it.isNotBlank() }?.let { url = it; shown = ""; areas = null; tab = 0 }
+        i.getStringExtra("news")?.takeIf { it.isNotBlank() }?.let { retell.input = Retell.link(it) ?: it }
+        // a page that is not a video can only be a news
+        i.getStringExtra("url")?.let { Retell.link(it) }?.let { retell.input = it; shown = ""; areas = null; tab = TAB_RETELL }
+            ?: i.getStringExtra("url")?.let { InstaLink.url(it) ?: YtLink.extractUrl(it) ?: it }?.takeIf { it.isNotBlank() }?.let { url = it; shown = ""; areas = null; tab = 0 }
         i.getIntExtra("tab", -1).takeIf { it in TABS }?.let { tab = it; shown = ""; areas = null }
         i.getStringExtra("item")?.let { shown = it; areas = null }
     }
@@ -202,10 +212,12 @@ class RemakeActivity : LumenBase() {
     private fun main() {
         val c = Col(this)
         val made = RemakeJob.list().size
-        c.add(segBar(this, listOf(t("＋ Ролик", "＋ Video"), t("Пачка", "Batch"), t("Темы", "Themes"), t("Новости", "News"), t("Мои", "Mine") + if (made > 0) " · $made" else ""), TABS.indexOf(tab)) { keepTyped { tab = TABS[it]; render() } }, 0)
+        // six tabs do not fit a row of equal parts on a narrow phone
+        c.add(choiceChips(this, TABS.zip(listOf(t("＋ Ролик", "＋ Video"), t("🗞 Пересказ", "🗞 Retelling"), t("Пачка", "Batch"), t("Темы", "Themes"), t("Новости", "News"), t("Мои", "Mine") + if (made > 0) " · $made" else "")), tab) { keepTyped { tab = it; render() } }, 0)
         when (tab) {
             TAB_TOPICS -> topics.main(c)
             TAB_NEWS -> news.main(c)
+            TAB_RETELL -> retell.main(c)
             2 -> { queueCard(c); history(c) }
             1 -> batch(c)
             else -> form(c)
@@ -218,6 +230,7 @@ class RemakeActivity : LumenBase() {
     internal fun redraw() = keepTyped { render() }
     internal fun follow(id: String, tv: TextView) { status = id to tv }
     internal fun toMine() { tab = TAB_MINE; redraw() }
+    internal fun show(id: String) { tab = TAB_MINE; shown = id; redraw() }
     internal fun askNotes() {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
             runCatching { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1) }
@@ -315,13 +328,16 @@ class RemakeActivity : LumenBase() {
         if (full && section) button(t("🎤 Мои голоса: придумать или скопировать", "🎤 My voices: invent or copy"), style = BtnStyle.TEXT) { myVoices { redraw() } }
         if (full) manner(this, o, true) { set(o.copy(tone = it.tone, wish = it.wish)) }
         if (full && section) check(t("✍ Вычитка текста вторым запросом", "✍ Proofread the text with a second request"), o.proof) { set(o.copy(proof = it)) }
+        val news = o.mode == Remake.BY_NEWS
         if (o.voice || full) spinner(t("Ускорять озвучку, чтобы фраза уложилась в свой кадр", "Speed the voice up so a line fits its shot"), tempoChoices(), o.maxTempo.toString()) {
             set(o.copy(maxTempo = it.toDoubleOrNull() ?: Remake.TEMPO))
         }
-        val lvl = add(text(ctx, "", 14f, bold = true), 12)
+        // pictures have no sound of their own
+        val lvl = text(ctx, "", 14f, bold = true)
+        if (!news) add(lvl, 12)
         fun show(v: Int) { lvl.text = t("Звук и музыка оригинала: ", "Original sound and music: ") + if (v == 0) t("выключены", "off") else "$v%" }
         show(o.original)
-        add(bar(100, o.original, lvl.text.toString()) { v, up -> show(v); if (up) set(o.copy(original = v)) }, 4)
+        if (!news) add(bar(100, o.original, lvl.text.toString()) { v, up -> show(v); if (up) set(o.copy(original = v)) }, 4)
         spinner(t("Субтитры", "Subtitles"), listOf("voice" to t("На языке озвучки", "In the voice language"), "tr" to if (ru) "Перевод на русский" else "English translation", "" to t("Без субтитров", "None")), o.subs) { set(o.copy(subs = it)) }
         val styleBtn = btn(ctx, styleLabel(o.style), style = BtnStyle.OUTLINED) {}
         styleBtn.setOnClickListener {
@@ -400,7 +416,7 @@ class RemakeActivity : LumenBase() {
         render()
     }
 
-    private fun ended(i: RItem?, e: Throwable?) {
+    internal fun ended(i: RItem?, e: Throwable?) {
         if (isDestroyed) return
         if (areas == null && openSheetsNone()) keepTyped { render() }
         if (i != null) toast(t("Ролик готов", "The video is ready"))
@@ -524,6 +540,9 @@ class RemakeActivity : LumenBase() {
         promptEditor(this, t("📰 Новости: промпт фактов из статьи", "📰 News: the prompt of the facts"), "remake_news_facts", t("{title}, {source}, {text} — статья.", "{title}, {source}, {text} — the article."))
         promptEditor(this, t("📰 Новости: промпт выбора видеоряда", "📰 News: the prompt that picks the footage"), "remake_news_clip", t("{request} — что должно быть в кадре, {list} — видео, {count} — сколько.", "{request} — what must be in the picture, {list} — the videos, {count} — how many."))
         promptEditor(this, t("📰 Новости: как рассказывать", "📰 News: how to tell it"), "remake_news_say", t("{title}, {source}, {facts} — новость, {wish} — ваш промпт из темы.", "{title}, {source}, {facts} — the news, {wish} — your prompt of the theme."))
+        promptEditor(this, t("🗞 Пересказ новости", "🗞 Retelling of a news"), "remake_retell",
+            t("{title}, {source}, {text} — статья, {pics} — её картинки, {dur} — секунды, {chars} и {count} — сколько знаков и реплик, {lang} — язык, {wish} — ваши пожелания, {tail} — концовка.",
+                "{title}, {source}, {text} — the article, {pics} — its pictures, {dur} — seconds, {chars} and {count} — how many letters and lines, {lang} — the language, {wish} — your wishes, {tail} — the ending."))
         val key = Remake.promptKey(opt.mode)
         h2(t("Промпт · ", "Prompt · ") + Remake.modeName(opt.mode))
         muted(t("Задание для Gemini целиком. Поля в фигурных скобках Lumen заполнит сам. Пусто — как было. У каждого варианта свой промпт.", "The whole task for Gemini. Lumen fills the fields in braces. Empty — the default. Every variant has its own prompt."))
@@ -788,6 +807,7 @@ class RemakeActivity : LumenBase() {
                 addView(ImageView(ctx).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     setBackgroundColor(0xFF202020.toInt())
+                    if (i.opt.mode == Remake.BY_NEWS) RemakeRetell.thumb(i.id)?.let { setImageBitmap(it) }
                     YtQuery.videoIdFromUrl(i.url)?.let { Thumbs.load(this, "https://i.ytimg.com/vi/$it/mqdefault.jpg") }
                 }, LinearLayout.LayoutParams(dp(96), dp(54)).apply { rightMargin = dp(10) })
                 addView(LinearLayout(ctx).apply {
@@ -884,7 +904,15 @@ class RemakeActivity : LumenBase() {
             button(t("🎞 Открыть в полном редакторе", "🎞 Open in the full editor"), style = BtnStyle.TEXT) { StudioEditorActivity.openProject(this@RemakeActivity, i.project) }
         }
         c.row(
-            btn(this, t("↻ Ещё раз с этим видео", "↻ Again with this video"), style = BtnStyle.OUTLINED) {
+            if (i.opt.mode == Remake.BY_NEWS) btn(this, t("↻ Пересказать ещё раз", "↻ Retell again"), style = BtnStyle.OUTLINED) {
+                retell.input = i.url.ifBlank { i.caption }
+                RetellPrefs.opt = i.opt
+                RetellPrefs.sec = Math.round(i.durMs / 1000f)
+                RetellPrefs.wish = i.prompt
+                shown = ""
+                tab = TAB_RETELL
+                render()
+            } else btn(this, t("↻ Ещё раз с этим видео", "↻ Again with this video"), style = BtnStyle.OUTLINED) {
                 url = i.url
                 // the settings of the section (proofreading, shots) stay as they are now, not as they were then
                 val now = RemakePrefs.opt

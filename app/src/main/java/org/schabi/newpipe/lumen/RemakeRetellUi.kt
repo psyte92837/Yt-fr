@@ -1,0 +1,44 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Lumen contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package org.schabi.newpipe.lumen
+
+/** The "Retelling" tab of [RemakeActivity]: a link to a news, the length and one button. */
+internal class RemakeRetellUi(private val a: RemakeActivity) {
+    /** The link or the text typed in. */
+    var input = ""
+
+    fun main(c: Col) {
+        c.muted(t("Lumen читает новость по ссылке, Gemini коротко пересказывает её, а видеоряд собирается из картинок самой статьи. Получается вертикальный ролик с озвучкой и субтитрами.",
+            "Lumen reads the news by its link, Gemini retells it briefly, and the pictures come from the article itself. The result is a vertical video with a voice and subtitles."))
+        c.card {
+            h2(t("1. Новость", "1. The news"))
+            edit(t("Ссылка на статью или её текст", "A link to the article or its text"), input, multiline = true).apply { maxLines = 6 }.addTextChangedListener(a.changed { input = it })
+            muted(t("Проще всего: в браузере или Google «Поделиться» → «Пересказать новость». Если сайт не открывается, вставьте сам текст.",
+                "The easiest way: \"Share\" → \"Пересказать новость\" in a browser or Google. If the site does not open, paste the text itself."))
+        }
+        c.card {
+            h2(t("2. Длительность", "2. Length"))
+            val own = edit(t("Секунд (от ${Retell.MIN_SEC} до ${Retell.MAX_SEC})", "Seconds (${Retell.MIN_SEC} to ${Retell.MAX_SEC})"), RetellPrefs.sec.toString(), number = true)
+            own.addTextChangedListener(a.changed { s -> s.trim().toIntOrNull()?.let { RetellPrefs.sec = it } })
+            add(choiceChips(ctx, Retell.SECS.map { it to t("$it с", "$it s") }, RetellPrefs.sec) { own.setText(it.toString()) }, 4)
+        }
+        c.card {
+            h2(t("3. Как", "3. How"))
+            edit(t("Пожелания: с юмором, для подростков… (необязательно)", "Wishes: with humour, for teenagers… (optional)"), RetellPrefs.wish, multiline = true).addTextChangedListener(a.changed { RetellPrefs.wish = it })
+            edit(t("Призыв в конце (необязательно)", "Call at the end (optional)"), RetellPrefs.opt.tail, multiline = true).addTextChangedListener(a.changed { s -> RetellPrefs.opt = RetellPrefs.opt.copy(tail = s.trim()) })
+            check(t("Заголовок и источник сверху", "Headline and source at the top"), RetellPrefs.opt.head) { RetellPrefs.opt = RetellPrefs.opt.copy(head = it) }
+            with(a) { options(RetellPrefs.opt, full = true, section = false) { o -> RetellPrefs.opt.let { now -> RetellPrefs.opt = o.copy(tail = now.tail, head = now.head) } } }
+        }
+        c.button(t("🗞 Пересказать новость", "🗞 Retell the news"), primary = true) { start() }
+    }
+
+    private fun start() {
+        val link = Retell.link(input)
+        if (link == null && YtLink.extractUrl(input) != null) return a.toast(t("Это видео. Для него есть вкладка «＋ Ролик».", "This is a video. Use the \"＋ Video\" tab for it."))
+        if (link == null && input.trim().length < News.MIN_TEXT) return a.toast(t("Вставьте ссылку на новость или её текст целиком", "Paste a link to the news or its whole text"))
+        a.askNotes()
+        a.show(RemakeRetell.start(a, link.orEmpty(), input, a::ended).id)
+    }
+}

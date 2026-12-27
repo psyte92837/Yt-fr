@@ -215,9 +215,9 @@ object RemakeJob {
 
     // ---------- start ----------
 
-    fun create(ctx: Context, url: String, prompt: String, opt: ROptions, onEnd: (RItem?, Throwable?) -> Unit): RItem {
+    fun create(ctx: Context, url: String, prompt: String, opt: ROptions, durMs: Long = 0, caption: String = "", onEnd: (RItem?, Throwable?) -> Unit): RItem {
         val id = "r" + SimpleDateFormat("yyyyMMddHHmmssSSS", Locale.US).format(Date())
-        val i = put(RItem(id, url, System.currentTimeMillis(), prompt, opt))
+        val i = put(RItem(id, url, System.currentTimeMillis(), prompt, opt, durMs = durMs, caption = caption))
         go(ctx, id, onEnd)
         return i
     }
@@ -326,6 +326,9 @@ object RemakeJob {
                 }
             }
         }
+        // a news: its text and pictures are the source, its length was chosen by the author
+        val news = i.opt.mode == Remake.BY_NEWS
+        if (news) RemakeRetell.read(i, ::say).let { a -> if (i.srcTitle.isBlank()) i = save { it.copy(srcTitle = a.title, channel = a.source) } }
         // Instagram: only downloaded and voiced over, Gemini never gets the video
         if (InstaLink.isLink(i.url) && !ready() && (src0.length() <= 0 || i.durMs <= 0)) {
             say(t("Смотрю, что за видео…", "Reading the video page…"))
@@ -360,7 +363,7 @@ object RemakeJob {
             if (!r.file.renameTo(src)) { r.file.copyTo(src, overwrite = true); r.file.delete() }
             RemakeLog.i(id, "downloaded ${src.length()} B")
         }
-        val load = if (ready() || src.length() > 0) null else FutureTask { fetch() }.also { f -> Thread(f, "lumen-remake-load").apply { isDaemon = true; start() } }
+        val load = if (news || ready() || src.length() > 0) null else FutureTask { fetch() }.also { f -> Thread(f, "lumen-remake-load").apply { isDaemon = true; start() } }
 
         if (i.plan == null) i = analyse(i, ::save, ::say)
         else RemakeLog.i(id, "lines from before: ${i.plan?.lines?.size}")
@@ -379,6 +382,7 @@ object RemakeJob {
         BgTasks.checkpoint()
         if (!ready()) {
             say(t("Собираю проект…", "Putting the project together…"))
+            if (news && src.length() <= 0) RemakeLog.step(id, "background") { RemakeRetell.base(i, src) }
             val p = RemakeLog.step(id, "project") { StudioEditStore.create(ctx, src, emptyList()) }
             RemakeLog.i(id, "project ${p.id} · ${p.w}×${p.h} · ${p.durMs} ms")
             src.delete()
@@ -395,6 +399,8 @@ object RemakeJob {
         BgTasks.checkpoint()
         if (i.opt.voice && i.plan!!.lines.none { it.lenMs > 0 }) i = RemakeLog.step(id, "voice") { voice(ctx, i, pdir, ::save, ::say) }
         BgTasks.checkpoint()
+        // pictures the author changed in the full editor stay until the voice is made anew
+        if (news && StudioEditStore.load(pdir)!!.blocks.none { it.ask == Retell.MARK }) RemakeLog.step(id, "pictures") { RemakeRetell.place(ctx, i) }
         if (soundless(i)) fetchSound(i, File(pdir, StudioEditStore.BASE), task, ::say)
 
         say(t("Монтирую…", "Editing…"))
@@ -429,7 +435,7 @@ object RemakeJob {
     /** The original should be heard in [i], but its video was downloaded without sound. */
     fun soundless(i: RItem): Boolean {
         // Instagram gives the video together with its sound: a silent one was silent there
-        if (i.opt.original <= 0 || i.project.isEmpty() || InstaLink.isLink(i.url)) return false
+        if (i.opt.original <= 0 || i.project.isEmpty() || i.opt.mode == Remake.BY_NEWS || InstaLink.isLink(i.url)) return false
         val base = File(StudioEditStore.dir(Lumen.app, i.project), StudioEditStore.BASE)
         return base.exists() && !BiteLoad.hasSound(base)
     }
@@ -517,6 +523,7 @@ object RemakeJob {
     }
 
     private fun analyseLines(i: RItem, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
+        if (i.opt.mode == Remake.BY_NEWS) return RemakeRetell.lines(i, save, say)
         // Instagram: Gemini does not see the video (its file would cost many tokens), a request has only text in it
         val blind = InstaLink.isLink(i.url)
         if (blind && i.opt.mode == Remake.BY_DUB) error(Remake.noDub())
@@ -717,7 +724,8 @@ object RemakeJob {
         if (idx.size < lines.size) RemakeLog.w(i.id, "no speech for lines ${lines.indices.filter { it !in idx }.map { it + 1 }}")
         RemakeLog.i(i.id, "placed: " + slots.joinToString(" ") { "${it.startMs}+${it.lenMs}×" + "%.2f".format(Locale.US, it.tempo) })
         var p = Remake.withoutClip(StudioEditStore.load(pdir)!!)
-        p = p.copy(blocks = p.blocks.filterNot { Remake.isVoice(it) })
+        // the pictures of a news follow the voice: they are placed again after it
+        p = p.copy(blocks = p.blocks.filterNot { Remake.isVoice(it) || it.ask == Retell.MARK })
         val words = ArrayList<SWord>()
         val done = lines.toMutableList()
         idx.forEachIndexed { n, li ->

@@ -481,6 +481,11 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
         RemakeActivity.open(this, it)
         return onDone()
     }
+    // a page that is not a video: its news can be retold
+    if (YtLink.classify(text).type == "unknown") Retell.link(text)?.let {
+        if (this is LinkActivity) Nav.show(this, RemakeActivity.retellIntent(this, it)) else startActivity(RemakeActivity.retellIntent(this, it))
+        return onDone()
+    }
     val link = YtLink.classify(text)
     var chosen = false
     val theme = if (isNight()) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert

@@ -26,6 +26,11 @@ internal class RemakeRetellUi(private val a: RemakeActivity) {
         }
         c.card {
             h2(t("3. Как", "3. How"))
+            button(t("📚 100 шаблонов пересказа", "📚 100 retelling templates"), style = BtnStyle.TONAL) { a.retellTemplates { a.redraw() } }
+            RetellTemplates.of(RetellPrefs.wish)?.let { r ->
+                muted(t("Выбран шаблон: ${r.emoji} ${r.ru}. Интонация шаблона: ${VoiceTone.label(VoiceTone.of(r.tone), true)}, ${r.say}. Её можно сменить ниже, в «Манере голоса».",
+                    "Template: ${r.emoji} ${r.en}. Its intonation: ${VoiceTone.label(VoiceTone.of(r.tone), false)}. You can change it below, in \"Manner of the voice\"."))
+            }
             edit(t("Пожелания: с юмором, для подростков… (необязательно)", "Wishes: with humour, for teenagers… (optional)"), RetellPrefs.wish, multiline = true).addTextChangedListener(a.changed { RetellPrefs.wish = it })
             edit(t("Призыв в конце (необязательно)", "Call at the end (optional)"), RetellPrefs.opt.tail, multiline = true).addTextChangedListener(a.changed { s -> RetellPrefs.opt = RetellPrefs.opt.copy(tail = s.trim()) })
             check(t("Заголовок и источник сверху", "Headline and source at the top"), RetellPrefs.opt.head) { RetellPrefs.opt = RetellPrefs.opt.copy(head = it) }

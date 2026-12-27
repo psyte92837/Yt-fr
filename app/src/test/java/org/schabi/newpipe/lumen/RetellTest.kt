@@ -105,7 +105,7 @@ class RetellTest {
         val again = Retell.dress(p, plan, art, false, 16_000)
         assertEquals(6, again.blocks.size)
         assertTrue(again.blocks.any { it.ask == Remake.VOICE })
-        assertEquals(again, StudioEdit.fromJson(StudioEdit.toJson(again)))
+        assertEquals(again, StudioEdit.fromJson(StudioEdit.toJson(again).toString()))
         val d = Remake.dress(again, ROptions(mode = Remake.BY_NEWS, original = 0), lines, emptyList(), emptyList())
         assertTrue(d.blocks.indexOfFirst { EditCaptions.isSub(it) } > d.blocks.indexOfLast { it.kind == "image" })
     }
@@ -132,5 +132,27 @@ class RetellTest {
         val pics = Retell.images(html, url)
         java.io.File(f.path + ".txt").writeText("$title\n${text.length}\n${text.take(600)}\n" + pics.joinToString("\n"))
         assertTrue(text.length >= News.MIN_TEXT && pics.isNotEmpty())
+    }
+
+    @Test
+    fun hundredWaysToRetell() {
+        val all = RetellTemplates.ALL
+        assertEquals(100, all.size)
+        for (key in listOf<(RtTemplate) -> String>({ it.id }, { it.ru }, { it.en }, { it.prompt })) assertEquals(100, all.map(key).toSet().size)
+        assertEquals(all.map { it.group }.toSet(), RetellTemplates.GROUPS.map { it.id }.toSet())
+        assertTrue(RetellTemplates.GROUPS.all { RetellTemplates.inGroup(it.id).size == 10 })
+        assertTrue(all.filter { r -> VoiceTone.ALL.none { it.id == r.tone } }.toString(), all.all { r -> VoiceTone.ALL.any { it.id == r.tone } })
+        // the note for the voice is one short phrase, the text is ready to use: nothing to fill in
+        assertTrue(all.all { it.say.length in 5..80 && ':' !in it.say && it.prompt.length in 60..300 })
+        assertTrue(all.none { Regex("[\\[\\]{}]").containsMatchIn(it.prompt + it.say) })
+        assertEquals("f_stress", RetellTemplates.search("подчеркнуть факты").first().id)
+        assertTrue(RetellTemplates.search("whisper").isNotEmpty() && RetellTemplates.search("щщщ").isEmpty())
+        val r = RetellTemplates.ALL.first { it.id == "f_stress" }
+        assertEquals(r, RetellTemplates.of(" ${r.prompt}\n"))
+        assertNull(RetellTemplates.of("с юмором"))
+        val style = Remake.voiceStyle(ROptions(tone = r.tone, wish = r.say), "", "ru")
+        assertTrue(style, "диктор новостей" in style && r.say in style)
+        val p = Retell.prompt(REMAKE_PROMPTS.getValue("remake_retell"), art, 30_000, "ru", r.prompt, "", "Русский")
+        assertTrue(p, r.prompt in p && "важнее правила 2" in p)
     }
 }

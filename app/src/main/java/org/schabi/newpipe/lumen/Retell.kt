@@ -134,7 +134,7 @@ object Retell {
             .replace("{tail}", if (tail.isBlank()) "" else "После твоего текста прозвучит концовка автора: «${tail.trim()}». Подведи к ней, но не повторяй её.\n")
             .replace("{pics}", if (a.pics.isEmpty()) "картинок нет, pic всегда 0" else a.pics.withIndex().joinToString("\n") { (i, p) -> "${i + 1}. ${p.alt.ifBlank { "без подписи" }}" })
             // the words of others go in last: braces in them stay as they are
-            .replace("{wish}", if (wish.isBlank()) "" else "ПОЖЕЛАНИЯ АВТОРА: ${wish.trim()}\n").replace("{source}", a.source.ifBlank { "—" }).replace("{title}", a.title.ifBlank { "—" }).replace("{text}", a.text)
+            .replace("{wish}", if (wish.isBlank()) "" else "ПОЖЕЛАНИЯ АВТОРА: ${wish.trim()}\nПорядок, акценты и тон рассказа из пожеланий важнее правила 2; длина, картинки и точность (правила 1, 3 и 5) остаются в силе.\n").replace("{source}", a.source.ifBlank { "—" }).replace("{title}", a.title.ifBlank { "—" }).replace("{text}", a.text)
     }
 
     val SCHEMA: JSONObject get() = JSONObject("""{"type":"OBJECT","properties":{"title":{"type":"STRING"},"lang":{"type":"STRING"},"summary":{"type":"STRING"},"bad":{"type":"ARRAY","items":{"type":"INTEGER"}},

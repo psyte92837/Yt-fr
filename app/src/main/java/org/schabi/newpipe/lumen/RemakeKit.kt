@@ -169,6 +169,42 @@ internal fun LumenBase.templates(typed: (() -> String)?, onPick: (String) -> Uni
     fill()
 }
 
+/** The 100 ways to retell a news. A tap puts the wishes and, when ticked, the intonation into [RetellPrefs]; then [onPick]. */
+internal fun LumenBase.retellTemplates(onPick: () -> Unit) = bottomSheet(t("📚 Шаблоны пересказа", "📚 Retelling templates")) { dismiss ->
+    muted(t("Нажмите на шаблон: текст попадёт в «Пожелания», там его можно поправить.", "Tap a template: its text goes to the wishes, where you can change it."))
+    check(t("Ставить и интонацию шаблона", "Set the template's intonation too"), Lumen.prefs.getBoolean("retell_tpl_tone", true)) { Lumen.prefs.edit().putBoolean("retell_tpl_tone", it).apply() }
+    val groups = RetellTemplates.GROUPS
+    var group = Lumen.prefs.getString("retell_tpl_group", null)?.takeIf { g -> groups.any { it.id == g } } ?: groups.first().id
+    val q = edit(t("🔍 Поиск: факты, шёпот, спорт…", "🔍 Search: facts, whisper, sport…"))
+    val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    fun fill() {
+        box.removeAllViews()
+        val query = q.text.toString().trim()
+        val list = if (query.isNotEmpty()) RetellTemplates.search(query) else RetellTemplates.inGroup(group)
+        for (r in list) box.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundBg(Palette.ACCENT_SOFT, 12f, ctx)
+            addView(text(ctx, r.emoji + " " + if (ru) r.ru else r.en, 15f, bold = true))
+            addView(text(ctx, r.prompt, 13f, color = Palette.MUTED))
+            addView(text(ctx, t("Интонация: ", "Intonation: ") + VoiceTone.label(VoiceTone.of(r.tone), ru) + ", " + r.say, 13f))
+            isClickable = true
+            setOnClickListener {
+                Lumen.prefs.edit().putString("retell_tpl_group", r.group).apply()
+                RetellPrefs.wish = r.prompt
+                if (Lumen.prefs.getBoolean("retell_tpl_tone", true)) RetellPrefs.opt = RetellPrefs.opt.copy(tone = r.tone, wish = r.say)
+                dismiss()
+                onPick()
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        if (list.isEmpty()) box.addView(text(ctx, t("Ничего не нашлось", "Nothing found"), 13f, color = Palette.MUTED))
+    }
+    add(choiceChips(ctx, groups.map { it.id to if (ru) it.ru else it.en }, group) { group = it; Lumen.prefs.edit().putString("retell_tpl_group", it).apply(); q.setText(""); fill() }, 4)
+    q.addTextChangedListener(typing { fill() })
+    add(box, 4)
+    fill()
+}
+
 /** The author's own templates ("⭐ Mine"). */
 private var myTemplates: List<RTemplate>
     get() = RemakeTemplates.mineFrom(Lumen.prefs.getString("remake_my_templates", "[]"))

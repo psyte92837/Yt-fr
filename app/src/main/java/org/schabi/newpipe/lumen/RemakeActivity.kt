@@ -158,7 +158,7 @@ class RemakeActivity : LumenBase() {
     }
 
     private fun take(i: Intent) {
-        i.getStringExtra("url")?.let { YtLink.extractUrl(it) ?: it }?.takeIf { it.isNotBlank() }?.let { url = it; shown = ""; areas = null; tab = 0 }
+        i.getStringExtra("url")?.let { InstaLink.url(it) ?: YtLink.extractUrl(it) ?: it }?.takeIf { it.isNotBlank() }?.let { url = it; shown = ""; areas = null; tab = 0 }
         i.getIntExtra("tab", -1).takeIf { it in TABS }?.let { tab = it; shown = ""; areas = null }
         i.getStringExtra("item")?.let { shown = it; areas = null }
     }
@@ -234,9 +234,11 @@ class RemakeActivity : LumenBase() {
                     "The prompt, language and choices are shared; every video gets its own lines and voice: Gemini watches each one."))
             } else {
                 h2(t("1. Видео", "1. Video"))
-                val u = edit(t("Ссылка на видео YouTube", "YouTube video link"), url)
+                val u = edit(t("Ссылка на видео YouTube или Instagram", "YouTube or Instagram video link"), url)
                 u.addTextChangedListener(changed { url = it.trim() })
                 YtQuery.videoIdFromUrl(url)?.let { id -> RemakeUsed.marks().let { m -> if (m.of(id) == RMark.USED) muted("✅ " + t("Это видео вы уже озвучивали", "You have already voiced this video") + usedDay(m.at(id))) } }
+                if (InstaLink.isLink(url)) muted(t("Instagram: Lumen скачает ролик и наложит озвучку сверху. Видео в Gemini не отправляется. Свой готовый текст прозвучит как есть, а «По смыслу видео» опирается только на подпись и ваш промпт.",
+                    "Instagram: Lumen downloads the video and voices over it. The video is not sent to Gemini. Your ready text is said as it is; \"By the video\" relies only on the caption and your prompt."))
                 h2(t("2. Что озвучить", "2. What to say"))
             }
             fun mode(m: String) = keepTyped { opt = opt.copy(mode = m); RemakePrefs.opt = opt; render() }
@@ -355,8 +357,8 @@ class RemakeActivity : LumenBase() {
     private fun start(batch: Boolean = false) {
         val text = promptEdit?.text?.toString()?.trim().orEmpty()
         prompt = text
-        val link0 = YtLink.extractUrl(url) ?: url
-        if (!batch && YtQuery.videoIdFromUrl(link0) == null) return toast(t("Вставьте ссылку на видео YouTube", "Paste a YouTube video link"))
+        val link0 = InstaLink.url(url) ?: YtLink.extractUrl(url) ?: url
+        if (!batch && !InstaLink.isLink(link0) && YtQuery.videoIdFromUrl(link0) == null) return toast(t("Вставьте ссылку на видео YouTube или Instagram", "Paste a YouTube or Instagram video link"))
         val link = if (batch) BATCH else link0
         if (text.none { it.isLetterOrDigit() }) return when (opt.mode) {
             Remake.BY_TEXT -> toast(t("Вставьте свой текст", "Paste your text"))

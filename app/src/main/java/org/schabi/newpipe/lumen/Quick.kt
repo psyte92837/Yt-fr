@@ -476,6 +476,11 @@ object QuickAnalysis {
  * A channel link offers the analysis or similar channels; a playlist (or a video opened from one) also offers its links and transcripts. [onDone] runs after a choice or cancel.
  */
 fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
+    // Instagram: a new video is the only thing Lumen makes from it
+    if (YtLink.classify(text).type == "unknown") InstaLink.url(text)?.let {
+        RemakeActivity.open(this, it)
+        return onDone()
+    }
     val link = YtLink.classify(text)
     var chosen = false
     val theme = if (isNight()) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert

@@ -143,12 +143,12 @@ object RemakeFind {
     }.getOrDefault(RSearch())
 
     /**
-     * The original of [i] downloaded before: the first other video of [items] with the same YouTube video and quality whose
+     * The original of [i] downloaded before: the first other video of [items] with the same video and quality whose
      * project (or unfinished download) still has the file. (that video, the file) or null.
      */
     fun reuse(items: List<RItem>, i: RItem, file: (RItem) -> File? = ::originalOf): Pair<RItem, File>? {
-        val vid = YtQuery.videoIdFromUrl(i.url) ?: return null
-        return items.asSequence().filter { it.id != i.id && it.opt.quality == i.opt.quality && YtQuery.videoIdFromUrl(it.url) == vid }
+        val vid = InstaLink.key(i.url) ?: return null
+        return items.asSequence().filter { it.id != i.id && it.opt.quality == i.opt.quality && InstaLink.key(it.url) == vid }
             .mapNotNull { o -> file(o)?.takeIf { it.length() > 0 }?.let { o to it } }.firstOrNull()
     }
 

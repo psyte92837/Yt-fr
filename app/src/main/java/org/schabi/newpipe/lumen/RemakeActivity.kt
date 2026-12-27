@@ -412,7 +412,7 @@ class RemakeActivity : LumenBase() {
             runCatching { requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1) }
         }
         tab = 2 // Back from the new video leads to the list
-        shown = RemakeJob.create(this, link, text, opt, ::ended).id
+        shown = RemakeJob.create(this, link, text, opt, onEnd = ::ended).id
         render()
     }
 

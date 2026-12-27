@@ -70,7 +70,8 @@ object Retell {
 
     // ---------- pictures of the page ----------
 
-    private val NOT_PHOTO = Regex("\\.(svg|gif|ico)([?#]|$)|(^|[/_.-])(logo|icons?|avatars?|pixel|counter|sprite|emoji|badge|placeholder|blank|spacer|1x1)([/_.-]|\\d|$)", RegexOption.IGNORE_CASE)
+    // "share/publication" — a card with the headline that Habr draws for social networks
+    private val NOT_PHOTO = Regex("/share/publication/|\\.(svg|gif|ico)([?#]|$)|(^|[/_.-])(logo|icons?|avatars?|pixel|counter|sprite|emoji|badge|placeholder|blank|spacer|1x1)([/_.-]|\\d|$)", RegexOption.IGNORE_CASE)
     private const val ASIDE = "script, style, nav, footer, aside, form, [class*=comment], [id*=comment], [class*=related], [class*=recommend], [class*=read-also], [class*=subscribe], " +
         "[class*=author], [class*=avatar], [class*=logo], [class*=banner], [class*=advert], [class*=sidebar], [class*=promo], [class*=widget], [class*=share], [class*=social]"
 
@@ -95,7 +96,7 @@ object Retell {
         fun put(src: String?, alt: String) {
             val s = src?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("data:") } ?: return
             val u = runCatching { URL(URL(base), s.replace(" ", "%20")).toString() }.getOrNull()?.takeIf { it.startsWith("http") } ?: return
-            if (NOT_PHOTO.containsMatchIn(u.substringAfter("://").substringAfter('/'))) return
+            if (NOT_PHOTO.containsMatchIn("/" + u.substringAfter("://").substringAfter('/'))) return
             val k = key(u)
             val had = out[k]
             if (had == null) out[k] = u to alt.replace(Regex("\\s+"), " ").trim().take(200) else if (had.second.isEmpty() && alt.isNotBlank()) out[k] = had.first to alt.trim().take(200)
@@ -126,7 +127,8 @@ object Retell {
     fun count(letters: Int): String = max(2, letters / 65).let { "от $it до ${max(it + 1, letters / 42)}" }
 
     fun prompt(template: String, a: RtArticle, durMs: Long, lang: String, wish: String, tail: String, ui: String): String {
-        val n = letters(durMs, tail)
+        // checked live 27.12.2026: Gemini writes 15–20 % more than it is asked for
+        val n = letters(durMs, tail) * 85 / 100
         return template.replace("{dur}", (durMs / 1000).toString()).replace("{chars}", n.toString()).replace("{count}", count(n))
             .replace("{lang}", if (lang.isBlank()) ui.lowercase() else Remake.langRu(lang).lowercase()).replace("{ui}", ui.lowercase())
             .replace("{tail}", if (tail.isBlank()) "" else "После твоего текста прозвучит концовка автора: «${tail.trim()}». Подведи к ней, но не повторяй её.\n")

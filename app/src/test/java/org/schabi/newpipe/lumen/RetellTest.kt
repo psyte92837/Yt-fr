@@ -119,4 +119,18 @@ class RetellTest {
         assertEquals(i.opt, b.opt)
         assertEquals(2, b.plan!!.lines[0].pic)
     }
+
+    /** What is taken from a real page: LUMEN_RETELL_PAGE=<saved HTML>, LUMEN_RETELL_URL=<its address>; skipped in normal builds. */
+    @Test
+    fun savedPage() {
+        val f = java.io.File(System.getenv("LUMEN_RETELL_PAGE").orEmpty())
+        org.junit.Assume.assumeTrue(f.isFile)
+        val url = System.getenv("LUMEN_RETELL_URL").orEmpty()
+        val html = f.readText()
+        assertNull(Retell.hop(html, url))
+        val (title, text, _) = News.article(html, url)
+        val pics = Retell.images(html, url)
+        java.io.File(f.path + ".txt").writeText("$title\n${text.length}\n${text.take(600)}\n" + pics.joinToString("\n"))
+        assertTrue(text.length >= News.MIN_TEXT && pics.isNotEmpty())
+    }
 }

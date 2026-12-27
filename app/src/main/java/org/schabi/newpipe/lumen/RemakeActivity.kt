@@ -451,8 +451,8 @@ class RemakeActivity : LumenBase() {
             "\"Never\" — the voice keeps its normal speed: a line that does not fit pushes the next one later. Also in \"⬛ Quick editor\" of a made video — no new request to Gemini."))
         muted(t("Gemini называет кадр каждой реплики, а Lumen ставит её на начало этого кадра — вместо секунд, которые модель часто ставит наугад. Выключите, чтобы брать время из ответа Gemini как есть.",
             "Gemini names the shot of every line and Lumen puts it on the start of that shot — instead of the seconds a model often guesses. Turn off to take Gemini's times as they are."))
-        check(t("🎯 Субтитры точно по голосу: телефон находит в озвучке каждое слово (без интернета)",
-            "🎯 Subtitles exactly by the voice: the phone finds every word in it (offline)"), RemakePrefs.voiceSync) { RemakePrefs.voiceSync = it }
+        check(t("🎯 Субтитры по каждому слову (опыт): телефон сам ищет слова в озвучке, без интернета. Если субтитры расходятся с голосом — выключите",
+            "🎯 Subtitles by every word (experimental): the phone finds the words in the voice, offline. Turn off if the subtitles drift from the voice"), RemakePrefs.voiceSync) { RemakePrefs.voiceSync = it }
         h2(t("✍ Вычитка", "✍ Proofreading"))
         val proofCol = Col(ctx, 0)
         val proofBox = proofCol.root
@@ -845,6 +845,14 @@ class RemakeActivity : LumenBase() {
                 h2(t("Чем сделано", "What made it"))
                 l.forEach { (k, v) -> p("$k: $v", 14f) }
                 muted(t("Имена ключам: Настройки → ИИ → Google Gemini → «Ещё ключи Gemini».", "Names of the keys: Settings → AI → Google Gemini → \"More Gemini keys\"."))
+            }
+        }
+        if (task == null && i.done && RemakeJob.soundless(i)) c.card {
+            h2("⚠ " + t("Ролик без звука оригинала", "The video is without the original sound"))
+            muted(t("YouTube не отдал звуковую дорожку (или в видео её нет). Озвучка и текст останутся прежними.", "YouTube did not give the sound track (or the video has none). The voice and the text stay as they are."))
+            button(t("🔊 Докачать звук и пересобрать", "🔊 Get the sound and build again"), style = BtnStyle.TONAL) {
+                RemakeJob.rebuild(this@RemakeActivity, i.id, i.opt, i.areas, ::ended)
+                render()
             }
         }
         // a spare voice model read the video: say so and offer the strong one

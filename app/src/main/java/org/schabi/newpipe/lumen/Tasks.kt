@@ -163,7 +163,11 @@ object BgTasks {
         val a = app as? Application ?: return
         hooked = true
         a.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: Activity) { started.incrementAndGet() }
+            override fun onActivityStarted(activity: Activity) {
+                started.incrementAndGet()
+                // work started in the background, where Android refused the service: now it is allowed
+                if (running().isNotEmpty()) TaskService.ensure(a)
+            }
             override fun onActivityStopped(activity: Activity) { if (started.decrementAndGet() < 0) started.set(0) }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
             override fun onActivityResumed(activity: Activity) { L.i("ui", "screen ${activity.javaClass.simpleName}") }
@@ -390,10 +394,19 @@ class TaskService : Service() {
         Lumen.init(this)
         Notify.channels(this)
         val n = build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        else startForeground(NOTIF_ID, n)
-        instance = this
         if (intent?.action == ACTION_CANCEL) BgTasks.cancelAll()
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            else startForeground(NOTIF_ID, n)
+        } catch (e: Exception) {
+            // Android 15+ refuses "dataSync" after a reboot (work started by a job before the app was opened) and when
+            // its daily time is spent: the work still runs, the service comes back when a screen is opened
+            L.w("tasks", "foreground: ${e.message}")
+            // only this start: a newer one still has to call startForeground
+            if (instance == null) stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        instance = this
         if (wake == null) {
             wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lumen:tasks").apply { acquire(2 * 60 * 60_000L) }

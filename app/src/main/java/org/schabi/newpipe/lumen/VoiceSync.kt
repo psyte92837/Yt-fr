@@ -32,6 +32,8 @@ object VoiceSync {
     private const val BANDS = 26
     private const val PASSES = 6
     private const val HOP_MS = 10
+    /** Directions read aloud take at least this long. */
+    private const val LEAD_MS = 1000L
     /** A longer grid (frames × states) is not worth the memory of a phone. */
     private const val MAX_CELLS = 70_000_000L
 
@@ -286,7 +288,10 @@ object VoiceSync {
         val per = c.scenes.map { Studio.tokens(says[it]) }
         val flat = per.flatten()
         val notes = if (style.isBlank()) emptyList() else Studio.tokens(GeminiVoice.script("", style))
-        val f = find(flat.map { said(it, lang) }, pcm, rate, notes) ?: return null
+        val own = flat.map { said(it, lang) }
+        val heard = find(own, pcm, rate, notes) ?: return null
+        // a breath or the first sound taken for the directions: nobody says them that fast
+        val f = if (heard.lead && heard.words.first().startMs < LEAD_MS) find(own, pcm, rate) ?: return null else heard
         val start = f.words.first().startMs
         // a breath before the first word stays
         val cut = if (f.lead) max(0L, start - 80) else 0L

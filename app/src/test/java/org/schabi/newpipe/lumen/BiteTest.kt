@@ -27,6 +27,16 @@ class BiteTest {
     }
 
     @Test
+    fun soundOfTheSmallestVideoWithSoundStandsIn() {
+        fun v(id: String, res: String, only: Boolean, f: org.schabi.newpipe.extractor.MediaFormat) = org.schabi.newpipe.extractor.stream.VideoStream.Builder()
+            .setId(id).setContent("https://example.com/$id", true).setIsVideoOnly(only).setMediaFormat(f).setResolution(res).build()
+        val mp4 = org.schabi.newpipe.extractor.MediaFormat.MPEG_4
+        val list = listOf(v("silent", "144p", true, mp4), v("webm", "240p", false, org.schabi.newpipe.extractor.MediaFormat.WEBM), v("a", "360p", false, mp4))
+        assertEquals("a", BiteLoad.pickMuxed(list)?.id)
+        assertEquals(null, BiteLoad.pickMuxed(list.take(2)))
+    }
+
+    @Test
     fun fileNames() {
         assertEquals("Lumen_Bite_Как_сделать_ролик_1m23s-1m35s.mp4", Bite.fileName("Как сделать ролик?!", 83_000, 95_000, false))
         assertEquals("Lumen_Bite_video_5s-1h00m00s.m4a", Bite.fileName("  ***  ", 5_000, 3_600_000, true))

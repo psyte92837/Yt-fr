@@ -580,7 +580,7 @@ object Remake {
     }
 
     /** [text] as the voice has to say it in [lang]: Tatar gets its figures in words. */
-    fun spoken(text: String, lang: String): String = VoiceSync.said(text, lang)
+    fun spoken(text: String, lang: String): String = if (lang == "tt") TatarSay.say(text) else text
 
     /** Languages whose figures a voice tends to read in Russian (Tatar is done by [spoken]). */
     private val SPELL = setOf("ba", "kk", "ky", "uz", "az", "tg", "cv")

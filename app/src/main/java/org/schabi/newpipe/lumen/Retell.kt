@@ -35,7 +35,7 @@ object Retell {
     val SECS = listOf(15, 30, 45, 60, 90)
     const val MAX_PICS = 9
     /** Letters a second of a Gemini voice whose long pauses are cut out ([RetellMotion.tight]). */
-    private const val PACE = 13.5
+    private const val PACE = 15.0
     private const val FADE_MS = 400L
 
     // ---------- links ----------
@@ -67,6 +67,47 @@ object Retell {
             ok(a.attr("href"))?.takeIf { !Regex("(gstatic|googleapis|youtube|schema|w3)\\.(com|org)").containsMatchIn(host(it)) }
         }
     }
+
+    /** An address that only leads further: short links and "Share" of Google. */
+    fun leads(url: String): Boolean = host(url).let { h -> google(h) || h in SHORT }
+    private val SHORT = setOf("t.co", "bit.ly", "clck.ru", "goo.su", "tinyurl.com", "vk.cc", "is.gd", "ow.ly", "buff.ly", "dlvr.it", "fb.me", "lnkd.in")
+
+    /** [url] without the marks of where it was shared. */
+    fun clean(url: String): String = runCatching {
+        val q = url.indexOf('?').takeIf { it >= 0 } ?: return url
+        val hash = url.indexOf('#', q).let { if (it < 0) "" else url.substring(it) }
+        val kept = url.substring(q + 1).removeSuffix(hash).split('&').filterNot { Regex("(shem|utm_[a-z]+|fbclid|gclid|yclid|ysclid|igshid)(=.*)?").matches(it) }
+        url.substring(0, q) + (if (kept.isEmpty()) "" else "?" + kept.joinToString("&")) + hash
+    }.getOrDefault(url)
+
+    // ---------- posts of X ----------
+
+    fun postId(url: String): String? = Regex("^https?://(?:www\\.|mobile\\.)?(?:x|twitter)\\.com/[^/]+/status(?:es)?/(\\d+)", RegexOption.IGNORE_CASE).find(url)?.groupValues?.get(1)
+
+    /** The post as JSON, from the service behind posts shown inside other sites (no key). */
+    fun postUrl(id: String): String = "https://cdn.syndication.twimg.com/tweet-result?id=$id&lang=ru&token=" +
+        ((id.toDoubleOrNull() ?: 0.0) / 1e15 * Math.PI).let { v -> (v.toLong().toString(36) + (v % 1).let { f -> var x = f; (1..8).joinToString("") { x *= 36; val d = x.toInt(); x -= d; d.toString(36) } }).replace("0", "") }
+
+    /** Text and pictures of the post in [json]; [RtPic.file] is still an address there. */
+    fun post(json: String, url: String): RtArticle? = runCatching {
+        val o = JSONObject(json)
+        fun body(x: JSONObject): String {
+            var s = x.optString("text")
+            // links to its own pictures at the end say nothing
+            s = s.replace(Regex("https://t\\.co/\\w+"), "")
+            return Jsoup.parse(s.replace("\n", "<br>")).wholeText().replace(Regex("[ \\t]+"), " ").trim()
+        }
+        fun photos(x: JSONObject): List<RtPic> {
+            val a = x.optJSONArray("mediaDetails") ?: return emptyList()
+            return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { m -> m.optString("media_url_https").takeIf { it.startsWith("http") }?.let { RtPic(it, m.optString("ext_alt_text"), 0, 0) } }
+        }
+        val own = body(o)
+        val quoted = o.optJSONObject("quoted_tweet")
+        val text = listOfNotNull(own, quoted?.let { q -> body(q).takeIf { it.isNotEmpty() }?.let { "Цитата, ${q.optJSONObject("user")?.optString("name").orEmpty()}: $it" } }).filter { it.isNotEmpty() }.joinToString("\n")
+        if (text.count { it.isLetter() } < 25) return null
+        val who = o.optJSONObject("user")?.optString("name").orEmpty()
+        RtArticle(text.lineSequence().first().take(120), text, if (who.isEmpty()) "x.com" else "$who · X", url, photos(o) + quoted?.let { photos(it) }.orEmpty())
+    }.getOrNull()
 
     // ---------- pictures of the page ----------
 
@@ -126,8 +167,19 @@ object Retell {
     fun letters(durMs: Long, tail: String): Int = max(60, ((durMs - Remake.tailMs(tail, durMs) - 700) / 1000.0 * PACE).toInt())
     fun count(letters: Int): String = max(2, letters / 65).let { "от $it до ${max(it + 1, letters / 42)}" }
 
+    /** Said apart from the prompt, which the author may have changed: without the lower limit a short playful text came out twice as short. */
+    fun lengthRule(durMs: Long, tail: String): String = letters(durMs, tail).let { n ->
+        "\n\nДЛИНА: все text вместе — от ${n * 75 / 100} до ${n * 90 / 100} знаков (это примерно ${n * 85 / 650} слов). Посчитай перед ответом: лишнее обрежется, а слишком короткий текст оставит ролик пустым. Если фактов в статье не хватает, оставь короче."
+    }
+
+    /** [got] letters are far fewer than fit, and an article of [source] letters has more to tell. */
+    fun poor(got: Int, durMs: Long, tail: String, source: Int): Boolean = letters(durMs, tail).let { got < it * 78 / 100 && source > it * 3 / 2 }
+
+    fun more(before: String, durMs: Long, tail: String): String = letters(durMs, tail).let { n ->
+        "\n\nПРОШЛЫЙ ВАРИАНТ ВЫШЕЛ КОРОТКИМ: ${before.length} знаков, а нужно ${n * 90 / 100}–$n. Напиши заново весь ответ: сохрани удачное и добавь факты из статьи, которых здесь ещё нет:\n$before"
+    }
+
     fun prompt(template: String, a: RtArticle, durMs: Long, lang: String, wish: String, tail: String, ui: String): String {
-        // checked live 27.12.2026: Gemini writes 15–20 % more than it is asked for
         val n = letters(durMs, tail) * 85 / 100
         return template.replace("{dur}", (durMs / 1000).toString()).replace("{chars}", n.toString()).replace("{count}", count(n))
             .replace("{lang}", if (lang.isBlank()) ui.lowercase() else Remake.langRu(lang).lowercase()).replace("{ui}", ui.lowercase())

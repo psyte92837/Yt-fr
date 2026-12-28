@@ -67,17 +67,22 @@ object RemakeRetell {
 
     // ---------- the article ----------
 
-    private fun noText() = t("Сайт не отдал текст новости. Скопируйте текст статьи и вставьте его вместо ссылки.", "The site did not give the text of the news. Copy the text of the article and paste it instead of the link.")
+    private fun noText(url: String = "") = t("Сайт ${Retell.source(url)} не отдал текст новости. ".replace("  ", " ") + "Скопируйте текст статьи и вставьте его вместо ссылки.", "The site ${Retell.source(url)} did not give the text of the news. ".replace("  ", " ") + "Copy the text of the article and paste it instead of the link.")
 
     fun read(i: RItem, say: (String) -> Unit): RtArticle {
         article(i.id)?.let { return it }
         val dir = RemakeJob.dir(i.id)
         val a = if (i.url.isBlank()) RtArticle(i.caption.lines().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(150), i.caption.trim().take(12_000), "", "") else {
             say(t("Читаю новость…", "Reading the news…"))
-            val (html, at) = page(i)
+            val link = RetellPage.follow(i.id, i.url)
+            post(i, link, dir)?.let { p ->
+                File(dir, ARTICLE).writeText(Retell.json(p))
+                return p
+            }
+            val (html, at) = page(i, link, say)
             val (title, text, _) = News.article(html, at)
             RemakeLog.i(i.id, "article $at: ${text.length} chars · $title")
-            if (text.length < News.MIN_TEXT) error(noText())
+            if (text.length < News.MIN_TEXT) error(noText(at))
             say(t("Беру картинки из статьи…", "Taking the pictures of the article…"))
             RtArticle(title, text, Retell.source(at), at, pictures(i.id, Retell.images(html, at), at, dir))
         }
@@ -86,29 +91,52 @@ object RemakeRetell {
     }
 
     /** The page of the article behind every "Share" link and redirect: its HTML and address. */
-    private fun page(i: RItem): Pair<String, String> {
-        var url = i.url
+    private fun page(i: RItem, link: String, say: (String) -> Unit): Pair<String, String> {
+        var url = link
         val seen = HashSet<String>()
         while (true) {
             val (html, at) = try {
-                RemakeNews.load(RemakeNews.open(url))
+                RetellPage.load(i.id, RemakeNews.open(url), say) { h, u -> Retell.hop(h, u) != null || News.article(h, u).second.length >= News.MIN_TEXT }
             } catch (e: Exception) {
                 if (e is CancellationException || e is InterruptedException) throw e
                 RemakeLog.w(i.id, "page ${url.take(150)}: ${e.message}")
-                throw IllegalStateException(noText() + " (${(e.message ?: e.javaClass.simpleName).take(80)})", e)
+                throw IllegalStateException(noText(url) + " (${(e.message ?: e.javaClass.simpleName).take(80)})", e)
             }
             seen += url
-            val next = Retell.hop(html, at)
+            val next = Retell.hop(html, at)?.let { Retell.clean(it) }
             if (next == null || next in seen || seen.size > 5) return html to at
             RemakeLog.i(i.id, "leads to $next")
             url = next
         }
     }
 
+    /** A post of X with its photos, from the service that shows posts inside other sites; null — not given. */
+    private fun post(i: RItem, url: String, dir: File): RtArticle? {
+        val n = Retell.postId(url) ?: return null
+        return try {
+            val (bytes, _) = RetellPage.get(Retell.postUrl(n))
+            val p = Retell.post(String(bytes, Charsets.UTF_8), url) ?: return null
+            RemakeLog.i(i.id, "post $url: ${p.text.length} chars · ${p.pics.size} pictures")
+            p.copy(pics = pictures(i.id, p.pics.map { it.file to it.alt }, url, dir))
+        } catch (e: Exception) {
+            if (e is CancellationException || e is InterruptedException) throw e
+            RemakeLog.w(i.id, "post $url: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
+    }
+
     private fun pictures(id: String, found: List<Pair<String, String>>, page: String, dir: File): List<RtPic> {
         val got = Par.map(found.take(Retell.MAX_PICS * 2), 4) { _, (u, _) ->
             BgTasks.checkpoint()
-            runCatching { decode(Jsoup.connect(u).userAgent(RemakeNews.UA).referrer(page).header("Accept", "image/webp,image/jpeg,image/png,image/*;q=0.8").timeout(20_000).maxBodySize(15_000_000).ignoreContentType(true).execute().bodyAsBytes()) }
+            runCatching {
+                val bytes = try {
+                    Jsoup.connect(u).userAgent(RemakeNews.UA).referrer(page).header("Accept", "image/webp,image/jpeg,image/png,image/*;q=0.8").timeout(10_000).maxBodySize(15_000_000).ignoreContentType(true).execute().bodyAsBytes()
+                } catch (e: java.io.IOException) {
+                    BgTasks.checkpoint()
+                    RetellPage.get(u).first
+                }
+                decode(bytes)
+            }
                 .onFailure { if (it is CancellationException) throw it; RemakeLog.w(id, "picture ${u.take(150)}: ${it.message}") }.getOrNull()
         }
         BgTasks.checkpoint()
@@ -192,6 +220,7 @@ object RemakeRetell {
         val auto = i.opt.voice && i.opt.tone == Remake.TONE_AUTO
         val cast = if (i.opt.voice) i.opt.cast else CastOpt()
         val text = Retell.prompt(Prompts.get("remake_retell"), a, i.durMs, i.opt.lang, i.prompt, i.opt.tail, if (Settings.lang == "ru") "Русский" else "Английский") +
+            Retell.lengthRule(i.durMs, i.opt.tail) +
             VoiceCast.comicRule(i.opt.cast.comic) + VoiceCast.rule(cast, false) + (if (auto) Remake.MANNER_RULE else "") +
             (if (i.opt.lively) Retell.EMOJI_RULE else "") + if (i.opt.music == RetellMusic.AUTO) RetellMusic.RULE else ""
         val schema = Retell.schema(i.opt.lively, i.opt.music == RetellMusic.AUTO)
@@ -199,9 +228,23 @@ object RemakeRetell {
         val pics = sheet(i.id, a)
         var by = ""
         val (r, plan) = RemakeJob.ask(i.id, "lines", RemakePrefs.models(i.opt.model, false), { by = it }) { m ->
-            val r = Llm.complete(Provider.GEMINI, m, "Ты редактор новостных Shorts. Отвечаешь только JSON.", text, json = true, maxTokens = 12_000, task = Retell.TASK, image = pics,
+            fun ask(text: String) = Llm.complete(Provider.GEMINI, m, "Ты редактор новостных Shorts. Отвечаешь только JSON.", text, json = true, maxTokens = 12_000, task = Retell.TASK, image = pics,
                 media = MediaOpts(thinkingLevel = "low"), neighbours = false, schema = VoiceCast.withCast(if (auto) Remake.withManner(schema) else schema, cast))
-            val p = Retell.parse(r.text, i.durMs, i.opt.tail, a.pics.size)
+            var r = ask(text)
+            var p = Retell.parse(r.text, i.durMs, i.opt.tail, a.pics.size)
+            // far too little for the chosen length, though the article has more to tell: asked once more
+            val got = p?.lines?.sumOf { it.text.length } ?: 0
+            if (p != null && Retell.poor(got, i.durMs, i.opt.tail, a.text.length)) {
+                RemakeLog.i(i.id, "only $got letters, asked for more")
+                try {
+                    val r2 = ask(text + Retell.more(p.lines.joinToString("\n") { it.text }, i.durMs, i.opt.tail))
+                    val p2 = Retell.parse(r2.text, i.durMs, i.opt.tail, a.pics.size)
+                    if (p2 != null && p2.lines.sumOf { it.text.length } > got) { r = r2; p = p2 }
+                } catch (e: Exception) {
+                    if (e !is LlmException && e !is java.io.IOException) throw e
+                    RemakeLog.w(i.id, "the longer text did not come: ${e.message}")
+                }
+            }
             if (p == null) RemakeLog.w(i.id, "no lines in the answer of $m (${r.text.length} chars): ${r.text.take(1500)}")
             r to (p?.let { Remake.cast(it, i.opt) } ?: throw LlmException(t("Gemini не прислал текст. Нажмите «Продолжить».", "Gemini sent no text. Tap \"Continue\"."), code = 500))
         }

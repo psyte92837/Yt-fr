@@ -72,9 +72,9 @@ object RemakeNews {
 
     // ---------- the net ----------
 
-    internal fun load(url: String, lang: String = "", body: String? = null, ua: String = UA): Pair<String, String> {
+    internal fun load(url: String, lang: String = "", body: String? = null, ua: String = UA, wait: Int = 20_000): Pair<String, String> {
         BgTasks.checkpoint()
-        val c = Jsoup.connect(url).userAgent(ua).timeout(20_000).maxBodySize(5_000_000).ignoreContentType(true).ignoreHttpErrors(true)
+        val c = Jsoup.connect(url).userAgent(ua).timeout(wait).maxBodySize(5_000_000).ignoreContentType(true).ignoreHttpErrors(true)
             // without them Europe gets the page about cookies
             .header("Cookie", "SOCS=CAI; CONSENT=YES+")
         if (lang.isNotEmpty()) c.header("Accept-Language", if (lang == "en") "en" else "$lang,en;q=0.5")

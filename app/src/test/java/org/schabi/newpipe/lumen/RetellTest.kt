@@ -57,7 +57,7 @@ class RetellTest {
         val clean = Retell.prompt(REMAKE_PROMPTS.getValue("remake_retell"), RtArticle("T", "текст", "", ""), 30_000, "tt", "", "", "Русский")
         assertFalse(clean, Regex("\\{[a-z]+\\}").containsMatchIn(clean))
         assertTrue("татарский" in clean)
-        assertTrue(Retell.letters(30_000, "") in 370..420)
+        assertTrue(Retell.letters(30_000, "") in 420..460)
         assertTrue(Retell.letters(30_000, "Подписывайтесь на канал!") < Retell.letters(30_000, ""))
     }
 
@@ -248,5 +248,38 @@ class RetellTest {
         // a video made before all this is not changed by a new build
         val old = Remake.itemJson(RItem("r1", page, 1, "", o)).apply { remove("lively"); remove("music") }
         assertTrue(Remake.itemFrom(old)!!.opt.let { !it.lively && it.music.isEmpty() })
+    }
+
+    @Test
+    fun linksOfSharesAndPosts() {
+        assertTrue(Retell.leads("https://share.google/qmC5viNZJmQQX2vYn") && Retell.leads("https://www.google.com/share.google?q=x") && Retell.leads("https://t.co/abc"))
+        assertFalse(Retell.leads("https://t-j.ru/a/"))
+        assertEquals("https://t-j.ru/dizain/", Retell.clean("https://t-j.ru/dizain/?shem=dsdf,sharefoc,,sh/x/discover/m1/4"))
+        assertEquals("https://a.b/c?id=5&p=2#x", Retell.clean("https://a.b/c?id=5&utm_source=g&p=2#x"))
+        assertEquals("https://a.b/c", Retell.clean("https://a.b/c"))
+        assertEquals("2137115742944338230", Retell.postId("https://x.com/rozetked/status/2137115742944338230?shem=dsdf"))
+        assertNull(Retell.postId("https://x.com/rozetked"))
+        assertTrue(Regex("https://cdn\\.syndication\\.twimg\\.com/tweet-result\\?id=2137115742944338230&lang=ru&token=[1-9a-z]{4,}").matches(Retell.postUrl("2137115742944338230")))
+    }
+
+    @Test
+    fun postBecomesAnArticle() {
+        val p = Retell.post("""{"text":"Представлен новый телефон &amp; часы.\nЦена — 500 долларов https://t.co/AbC","user":{"name":"Rozetked"},
+            "mediaDetails":[{"media_url_https":"https://pbs.twimg.com/media/a.jpg","type":"photo"}],"quoted_tweet":{"text":"Первое фото","user":{"name":"Кто-то"}}}""", "https://x.com/a/status/1")!!
+        assertEquals("Представлен новый телефон & часы.\nЦена — 500 долларов\nЦитата, Кто-то: Первое фото", p.text)
+        assertEquals("Представлен новый телефон & часы.", p.title)
+        assertEquals("Rozetked · X", p.source)
+        assertEquals(listOf("https://pbs.twimg.com/media/a.jpg"), p.pics.map { it.file })
+        assertNull(Retell.post("{}", "u"))
+        assertNull(Retell.post("<html>", "u"))
+    }
+
+    @Test
+    fun shortTextIsAskedAgain() {
+        // the retelling of 28.12.2026: 265 letters for 30 s, 17 s of voice
+        assertTrue(Retell.poor(265, 30_000, "", 1599))
+        assertFalse(Retell.poor(400, 30_000, "", 1599))
+        assertFalse(Retell.poor(200, 30_000, "", 280))
+        assertTrue("265" !in Retell.lengthRule(30_000, "") && Retell.more("abc", 30_000, "").endsWith("abc"))
     }
 }

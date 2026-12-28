@@ -259,7 +259,7 @@ object Retell {
         }
         if (emoji) p.getJSONObject("lines").getJSONObject("items").getJSONObject("properties").put("emoji", JSONObject("""{"type":"STRING"}"""))
         if (music) {
-            p.put("music", JSONObject().put("type", "STRING").put("enum", JSONArray(RetellMusic.ALL.map { it.id })))
+            p.put("music", JSONObject().put("type", "STRING").put("enum", JSONArray(RetellTunes.GROUPS.map { it.id })))
             getJSONArray("propertyOrdering").put("music")
         }
     }

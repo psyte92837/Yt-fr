@@ -222,8 +222,24 @@ class RetellTest {
         assertEquals("sad", RetellMusic.pick(RetellMusic.AUTO, "Sad", "excited")!!.id)
         assertEquals("energy", RetellMusic.pick(RetellMusic.AUTO, "?", "excited")!!.id)
         assertTrue(VoiceTone.ALL.all { RetellMusic.pick(RetellMusic.AUTO, "", it.id) != null })
-        for (m in RetellMusic.ALL) {
-            val rate = 22_050
+        val all = RetellMusic.ALL
+        assertEquals(100, all.size)
+        assertTrue(RetellTunes.GROUPS.size == 10 && RetellTunes.GROUPS.all { g -> RetellTunes.inGroup(g.id).let { it.size == 10 && it.first().id == g.id } })
+        for (key in listOf<(RetellMusic.Mood) -> Any>({ it.id }, { it.ru }, { it.en }, { it.copy(id = "", group = "", emoji = "", ru = "", en = "") })) assertEquals(100, all.map(key).toSet().size)
+        for (m in all) {
+            assertTrue(m.id, m.chords.size == 4 && m.chords.all { c -> c.size in 3..4 && c.all { it in 46..73 } })
+            assertTrue(m.id, m.arp.length == 8 && m.bass.length == 8 && m.inst in RetellMusic.INSTS && m.order in RetellMusic.ORDERS)
+            assertTrue(m.id, m.drums in listOf("none", "light", "full") || m.drums in RetellMusic.KITS)
+            assertTrue(m.id, m.lead.isEmpty() == m.melody.isEmpty() && (m.lead.isEmpty() || m.lead in RetellMusic.INSTS && m.melody.length == 16 && m.melody.all { it in ".01234" }))
+        }
+        assertTrue(RetellMusic.KITS.values.all { k -> k.toList().all { it.isEmpty() || it.length == 16 } })
+        assertTrue(RetellTunes.search("пианино").size > 8 && RetellTunes.search("rain").isNotEmpty())
+        // the title picks one of the ten of the mood
+        assertEquals("tech", RetellMusic.pick(RetellMusic.AUTO, "tech", "")!!.id)
+        assertTrue((1..60).map { RetellMusic.pick(RetellMusic.AUTO, "sad", "", "Новость $it")!! }.let { l -> l.all { it.group == "sad" } && l.toSet().size >= 7 })
+        assertEquals("fun_3", RetellMusic.pick("fun_3", "sad", "", "T")!!.id)
+        val rate = 22_050
+        val said = all.parallelStream().map { m ->
             val l = RetellMusic.loop(m, rate)
             assertEquals(60.0 / m.bpm * 32, l.size.toDouble() / rate, 0.01)
             // heard all the time, and the end of the loop runs into its beginning without a click
@@ -231,9 +247,11 @@ class RetellTest {
             assertTrue("${m.id} ${rms.min()} ${rms.max()}", rms.min() > 600 && rms.max() < 16_000)
             val jump = l.toList().zipWithNext().maxOf { (a, b) -> Math.abs(a - b) }
             assertTrue("${m.id} seam", Math.abs(l.first() - l.last()) <= jump)
-            assertEquals(rate * 3, RetellMusic.render(m, 3000, rate).size)
-            System.getenv("LUMEN_RETELL_PAGE")?.let { println("music ${m.id}: rms ${rms.average().toInt()} of ${rms.min().toInt()}..${rms.max().toInt()}") }
-        }
+            if (m.id == m.group) assertEquals(rate * 3, RetellMusic.render(m, 3000, rate).size)
+            System.getenv("LUMEN_TUNES")?.let { d -> RemakeRetell.wav(java.io.File(d, m.id + ".wav"), l, rate) }
+            "music ${m.id}: rms ${rms.average().toInt()} of ${rms.min().toInt()}..${rms.max().toInt()}"
+        }.toList()
+        System.getenv("LUMEN_RETELL_PAGE")?.let { println(said.joinToString("\n")) }
     }
 
     @Test

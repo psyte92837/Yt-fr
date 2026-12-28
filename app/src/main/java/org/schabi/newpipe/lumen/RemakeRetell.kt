@@ -383,7 +383,7 @@ object RemakeRetell {
         StudioEditStore.save(ctx, Retell.dress(p, plan, a, i.opt.head, end, i.opt.lively, i.opt.subY >= 0.5f, i.opt.headStyle, i.opt.headSrc, mood(i, i.opt)))
     }
 
-    private fun mood(i: RItem, opt: ROptions): String = RetellMusic.pick(RetellMusic.AUTO, i.plan?.sound.orEmpty(), opt.tone)?.id.orEmpty()
+    private fun mood(i: RItem, opt: ROptions): String = RetellMusic.pick(RetellMusic.AUTO, i.plan?.sound.orEmpty(), opt.tone)?.group.orEmpty()
 
     /** Another headline ([opt]) for the made video [i]; its pictures and everything done in the editor stay. */
     fun rehead(ctx: Context, i: RItem, opt: ROptions) {
@@ -437,10 +437,10 @@ object RemakeRetell {
         val total = EditTrack.total(EditTrack.of(p))
         if (i.opt.musicVol <= 0 || i.opt.music.isEmpty() || total < 1000) return out
         val f = File(pdir, "retell_music")
-        val mood = RetellMusic.pick(i.opt.music, i.plan?.sound.orEmpty(), i.opt.tone)
+        val mood = RetellMusic.pick(i.opt.music, i.plan?.sound.orEmpty(), i.opt.tone, i.plan?.title.orEmpty())
         val (name, ms) = if (mood != null) {
             wav(f, RetellMusic.render(mood, total), RetellMusic.RATE)
-            t(mood.ru, mood.en) + t(" музыка", " music") to total
+            t("Музыка: ", "Music: ") + t(mood.ru, mood.en) to total
         } else {
             // the file this video was made with stays when the author's one is gone
             if (i.opt.music == RetellMusic.OWN && ownMusic.exists()) ownMusic.copyTo(f, overwrite = true)

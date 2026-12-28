@@ -175,6 +175,8 @@ object HeadStyles {
             "calm", "sad" -> "calm"
             "mystery", "drama" -> "drama"
             "fun" -> "fun"
+            "tech" -> "tech"
+            "lounge" -> "luxe"
             else -> "news"
         }
         return inArea("h_$k").let { it[Math.floorMod(title.trim().hashCode(), it.size)] }

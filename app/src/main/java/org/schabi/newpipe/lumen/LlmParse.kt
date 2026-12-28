@@ -83,7 +83,13 @@ object LlmParse {
         // thinking is billed as output but is not part of candidatesTokenCount
         val thoughts = u?.optInt("thoughtsTokenCount") ?: 0
         return LlmReply(sb.toString(), u?.optInt("promptTokenCount") ?: 0, (u?.optInt("candidatesTokenCount") ?: 0) + thoughts, model,
-            cands?.optJSONObject(0)?.optString("finishReason") == "MAX_TOKENS", thoughts, u?.optInt("cachedContentTokenCount") ?: 0)
+            cands?.optJSONObject(0)?.optString("finishReason") == "MAX_TOKENS", thoughts, u?.optInt("cachedContentTokenCount") ?: 0, opened(cands?.optJSONObject(0)))
+    }
+
+    /** Did Gemini get any of the links it was given? Null — it opened nothing at all. */
+    private fun opened(cand: JSONObject?): Boolean? {
+        val a = cand?.optJSONObject("urlContextMetadata")?.optJSONArray("urlMetadata")?.takeIf { it.length() > 0 } ?: return null
+        return (0 until a.length()).any { a.optJSONObject(it)?.optString("urlRetrievalStatus") == "URL_RETRIEVAL_STATUS_SUCCESS" }
     }
 
     /** Model list: Gemini {models:[{name, supportedGenerationMethods}]}, others {data:[{id}]}. */

@@ -75,7 +75,9 @@ enum class Provider(
 data class LlmReply(
     val text: String, val inTokens: Int, val outTokens: Int, val model: String, val truncated: Boolean = false,
     /** Hidden reasoning tokens (already counted in [outTokens]) and prompt tokens served from the provider's cache. */
-    val thoughtTokens: Int = 0, val cachedTokens: Int = 0
+    val thoughtTokens: Int = 0, val cachedTokens: Int = 0,
+    /** With [MediaOpts.web]: did Gemini open at least one link (null — it did not try). */
+    val opened: Boolean? = null
 )
 
 /** [raw] keeps the provider response body (shown in the AI journal). */
@@ -424,6 +426,7 @@ object Llm {
                     .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
                     .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
                     .put("generationConfig", gen)
+                if (media?.web == true) body.put("tools", JSONArray().put(JSONObject().put("url_context", JSONObject())))
                 LlmParse.gemini(http("${p.base}/models/$model:generateContent", "POST", headers, body.toString()).also(onRaw), model)
             }
         }

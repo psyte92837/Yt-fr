@@ -282,4 +282,20 @@ class RetellTest {
         assertFalse(Retell.poor(200, 30_000, "", 280))
         assertTrue("265" !in Retell.lengthRule(30_000, "") && Retell.more("abc", 30_000, "").endsWith("abc"))
     }
+
+    @Test
+    fun geminiReadsTheLinkItself() {
+        val u = "https://t-j.ru/dizain/"
+        val s = Retell.prompt(REMAKE_PROMPTS.getValue("remake_retell"), RtArticle("", Retell.byLink(u), "t-j.ru", u), 30_000, "", "", "", "Русский") + Retell.linkRule(true)
+        assertTrue(s, u in s && "интересно" in s && "read: false" in s)
+        assertFalse("Перескажи статью интересно" in Retell.linkRule(false))
+        val j = Retell.schema(true, true, link = true)
+        assertTrue("read" in j.getJSONArray("required").toString() && j.getJSONArray("propertyOrdering").getString(0) == "read")
+        assertTrue(Retell.unread("""{"read":false,"lines":[]}"""))
+        assertFalse(Retell.unread("""{"read":true}""") || Retell.unread("""{"lines":[]}""") || Retell.unread("x"))
+        fun reply(status: String) = LlmParse.gemini("""{"candidates":[{"content":{"parts":[{"text":"{}"}]}$status}]}""", "m").opened
+        assertNull(reply(""))
+        assertEquals(true, reply(""","urlContextMetadata":{"urlMetadata":[{"retrievedUrl":"$u","urlRetrievalStatus":"URL_RETRIEVAL_STATUS_ERROR"},{"urlRetrievalStatus":"URL_RETRIEVAL_STATUS_SUCCESS"}]}"""))
+        assertEquals(false, reply(""","urlContextMetadata":{"urlMetadata":[{"urlRetrievalStatus":"URL_RETRIEVAL_STATUS_ERROR"}]}"""))
+    }
 }

@@ -23,6 +23,7 @@ import org.jsoup.Jsoup
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CancellationException
+import java.util.concurrent.FutureTask
 
 /** Choices of the section "Retelling of a news", apart from those of the other videos. */
 object RetellPrefs {
@@ -79,16 +80,30 @@ object RemakeRetell {
                 File(dir, ARTICLE).writeText(Retell.json(p))
                 return p
             }
-            val (html, at) = page(i, link, say)
-            val (title, text, _) = News.article(html, at)
-            RemakeLog.i(i.id, "article $at: ${text.length} chars · $title")
-            if (text.length < News.MIN_TEXT) error(noText(at))
-            say(t("Беру картинки из статьи…", "Taking the pictures of the article…"))
-            RtArticle(title, text, Retell.source(at), at, pictures(i.id, Retell.images(html, at), at, dir))
+            // Gemini reads the page by itself, see [lines]
+            return RtArticle("", "", Retell.source(link), link)
         }
         File(dir, ARTICLE).writeText(Retell.json(a))
         return a
     }
+
+    /** The page loaded by the phone: its pictures, and its text for when Gemini cannot open the link. */
+    private fun fromPage(i: RItem, link: String): RtArticle {
+        val (html, at) = page(i, link) {}
+        val (title, text, _) = News.article(html, at)
+        RemakeLog.i(i.id, "article $at: ${text.length} chars · $title")
+        return RtArticle(title, text, Retell.source(at), at, pictures(i.id, Retell.images(html, at), at, RemakeJob.dir(i.id)))
+    }
+
+    /** What [f] gives within [ms], null when it is late or failed. */
+    private fun <T> within(f: FutureTask<T>, ms: Long): T? {
+        val end = System.currentTimeMillis() + ms
+        while (!f.isDone && System.currentTimeMillis() < end) { BgTasks.checkpoint(); Thread.sleep(150) }
+        return if (f.isDone && !f.isCancelled) runCatching { f.get() }.getOrNull() else null
+    }
+
+    /** The link was not opened by Gemini: another model would not open it either. */
+    private class NotRead : RuntimeException("Gemini did not open the link")
 
     /** The page of the article behind every "Share" link and redirect: its HTML and address. */
     private fun page(i: RItem, link: String, say: (String) -> Unit): Pair<String, String> {
@@ -213,33 +228,68 @@ object RemakeRetell {
         return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
     }
 
+    /** The retelling: Gemini opens the link itself; the phone meanwhile gets the pictures of the page, which Gemini cannot give. */
     fun lines(i: RItem, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
-        val a = article(i.id) ?: error(noText())
+        val a = article(i.id) ?: read(i, say)
         if (Llm.geminiKey() == null) error(t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini.", "A Gemini key is needed: Settings → AI → Google Gemini."))
-        say(t("Gemini пересказывает новость…", "Gemini is retelling the news…"))
+        if (a.text.isNotBlank()) return retell(i, a, false, save, say)
+        val owner = BgTasks.current()
+        val load = FutureTask { BgTasks.adopt(owner); fromPage(i, a.url) }
+        Thread(load, "lumen-retell-page").apply { isDaemon = true; start() }
+        try {
+            say(t("Беру картинки из статьи…", "Taking the pictures of the article…"))
+            val early = within(load, PICS_MS)
+            RemakeLog.i(i.id, "the link goes to Gemini: ${a.url} · pictures ${early?.pics?.size ?: "later"}")
+            val made = try {
+                retell(i, a.copy(pics = early?.pics.orEmpty()), true, save, say)
+            } catch (e: NotRead) {
+                RemakeLog.w(i.id, "Gemini did not open ${a.url}")
+                say(t("Gemini не открыл ссылку, читаю страницу сам…", "Gemini did not open the link, reading the page here…"))
+                val own = within(load, 70_000)?.takeIf { it.text.length >= News.MIN_TEXT } ?: error(noText(a.url))
+                File(RemakeJob.dir(i.id), ARTICLE).writeText(Retell.json(own))
+                return retell(i, own, false, save, say)
+            }
+            // the pictures that came while Gemini was writing go in their order
+            val pics = early?.pics ?: within(load, LATE_MS)?.pics.orEmpty()
+            val plan = made.plan!!.let { p -> if (early != null) p else Retell.share(p.lines.map { -1 }, pics.size, emptySet()).let { s -> p.copy(lines = p.lines.mapIndexed { n, l -> l.copy(pic = s[n]) }) } }
+            File(RemakeJob.dir(i.id), ARTICLE).writeText(Retell.json(a.copy(title = plan.title, pics = pics)))
+            if (pics.isEmpty()) RemakeLog.w(i.id, "no pictures: the site did not give them")
+            return save { it.copy(plan = plan, srcTitle = it.srcTitle.ifBlank { plan.title }) }
+        } finally {
+            load.cancel(true)
+        }
+    }
+    /** How long the pictures are waited for before Gemini is asked, and after it has answered. */
+    private const val PICS_MS = 10_000L
+    private const val LATE_MS = 30_000L
+
+    private fun retell(i: RItem, a: RtArticle, link: Boolean, save: ((RItem) -> RItem) -> RItem, say: (String) -> Unit): RItem {
+        say(if (link) t("Gemini читает статью по ссылке и пересказывает…", "Gemini is reading the article by its link and retelling it…") else t("Gemini пересказывает новость…", "Gemini is retelling the news…"))
         val auto = i.opt.voice && i.opt.tone == Remake.TONE_AUTO
         val cast = if (i.opt.voice) i.opt.cast else CastOpt()
-        val text = Retell.prompt(Prompts.get("remake_retell"), a, i.durMs, i.opt.lang, i.prompt, i.opt.tail, if (Settings.lang == "ru") "Русский" else "Английский") +
-            Retell.lengthRule(i.durMs, i.opt.tail) +
+        val text = Retell.prompt(Prompts.get("remake_retell"), if (link) a.copy(text = Retell.byLink(a.url)) else a, i.durMs, i.opt.lang, i.prompt, i.opt.tail, if (Settings.lang == "ru") "Русский" else "Английский") +
+            Retell.lengthRule(i.durMs, i.opt.tail) + (if (link) Retell.linkRule(i.prompt.isBlank()) else "") +
             VoiceCast.comicRule(i.opt.cast.comic) + VoiceCast.rule(cast, false) + (if (auto) Remake.MANNER_RULE else "") +
             (if (i.opt.lively) Retell.EMOJI_RULE else "") + if (i.opt.music == RetellMusic.AUTO) RetellMusic.RULE else ""
-        val schema = Retell.schema(i.opt.lively, i.opt.music == RetellMusic.AUTO)
+        val schema = Retell.schema(i.opt.lively, i.opt.music == RetellMusic.AUTO, link)
         save { it.copy(sent = text) }
         val pics = sheet(i.id, a)
         var by = ""
         val (r, plan) = RemakeJob.ask(i.id, "lines", RemakePrefs.models(i.opt.model, false), { by = it }) { m ->
             fun ask(text: String) = Llm.complete(Provider.GEMINI, m, "Ты редактор новостных Shorts. Отвечаешь только JSON.", text, json = true, maxTokens = 12_000, task = Retell.TASK, image = pics,
-                media = MediaOpts(thinkingLevel = "low"), neighbours = false, schema = VoiceCast.withCast(if (auto) Remake.withManner(schema) else schema, cast))
+                media = MediaOpts(thinkingLevel = "low", web = link), neighbours = false, schema = VoiceCast.withCast(if (auto) Remake.withManner(schema) else schema, cast))
             var r = ask(text)
+            // without the page open its words would be made up
+            if (link && (r.opened != true || Retell.unread(r.text))) throw NotRead()
             var p = Retell.parse(r.text, i.durMs, i.opt.tail, a.pics.size)
             // far too little for the chosen length, though the article has more to tell: asked once more
             val got = p?.lines?.sumOf { it.text.length } ?: 0
-            if (p != null && Retell.poor(got, i.durMs, i.opt.tail, a.text.length)) {
+            if (p != null && Retell.poor(got, i.durMs, i.opt.tail, if (link) 5000 else a.text.length)) {
                 RemakeLog.i(i.id, "only $got letters, asked for more")
                 try {
                     val r2 = ask(text + Retell.more(p.lines.joinToString("\n") { it.text }, i.durMs, i.opt.tail))
                     val p2 = Retell.parse(r2.text, i.durMs, i.opt.tail, a.pics.size)
-                    if (p2 != null && p2.lines.sumOf { it.text.length } > got) { r = r2; p = p2 }
+                    if (p2 != null && !(link && (r2.opened == false || Retell.unread(r2.text))) && p2.lines.sumOf { it.text.length } > got) { r = r2; p = p2 }
                 } catch (e: Exception) {
                     if (e !is LlmException && e !is java.io.IOException) throw e
                     RemakeLog.w(i.id, "the longer text did not come: ${e.message}")

@@ -167,6 +167,16 @@ object Retell {
     fun letters(durMs: Long, tail: String): Int = max(60, ((durMs - Remake.tailMs(tail, durMs) - 700) / 1000.0 * PACE).toInt())
     fun count(letters: Int): String = max(2, letters / 65).let { "от $it до ${max(it + 1, letters / 42)}" }
 
+    /** Instead of the text of the article: Gemini opens the page by itself. */
+    fun byLink(url: String): String = "Открой страницу по ссылке и прочитай статью целиком: $url"
+
+    /** Added when Gemini reads the page itself; [plain] — the author gave no wishes. */
+    fun linkRule(plain: Boolean): String = (if (plain) "\n\nПерескажи статью интересно: так, чтобы её хотелось дослушать до конца, живо и на конкретных фактах." else "") +
+        "\n\nССЫЛКА: read — true, только если страница открылась и на ней есть сама статья. Не открылась, просит войти или проверить, что ты не робот, — read: false и пустой lines. По адресу и заголовку ничего не додумывай."
+
+    /** The answer says that there was no article behind the link. */
+    fun unread(answer: String): Boolean = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { it.has("read") && !it.optBoolean("read", true) } ?: false
+
     /** Said apart from the prompt, which the author may have changed: without the lower limit a short playful text came out twice as short. */
     fun lengthRule(durMs: Long, tail: String): String = letters(durMs, tail).let { n ->
         "\n\nДЛИНА: все text вместе — от ${n * 75 / 100} до ${n * 90 / 100} знаков (это примерно ${n * 85 / 650} слов). Посчитай перед ответом: лишнее обрежется, а слишком короткий текст оставит ролик пустым. Если фактов в статье не хватает, оставь короче."
@@ -236,8 +246,13 @@ object Retell {
         "Числа в text пиши цифрами («40%», «25 000 долларов»): они появятся крупно."
 
     /** [SCHEMA] with the emoji of the lines and the mood of the music. */
-    fun schema(emoji: Boolean, music: Boolean): JSONObject = SCHEMA.apply {
+    fun schema(emoji: Boolean, music: Boolean, link: Boolean = false): JSONObject = SCHEMA.apply {
         val p = getJSONObject("properties")
+        if (link) {
+            p.put("read", JSONObject().put("type", "BOOLEAN"))
+            getJSONArray("required").put("read")
+            put("propertyOrdering", JSONArray(listOf("read") + getJSONArray("propertyOrdering").let { a -> (0 until a.length()).map { a.getString(it) } }))
+        }
         if (emoji) p.getJSONObject("lines").getJSONObject("items").getJSONObject("properties").put("emoji", JSONObject("""{"type":"STRING"}"""))
         if (music) {
             p.put("music", JSONObject().put("type", "STRING").put("enum", JSONArray(RetellMusic.ALL.map { it.id })))

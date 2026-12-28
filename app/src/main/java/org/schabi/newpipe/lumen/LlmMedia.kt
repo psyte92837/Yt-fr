@@ -21,7 +21,9 @@ data class MediaOpts(
     /** Turn the model's thinking down as far as it allows. */
     val noThinking: Boolean = false,
     /** Thinking level for Gemini 3+ ("low", "high"…; "" = the model's own); [noThinking] wins over it. */
-    val thinkingLevel: String = ""
+    val thinkingLevel: String = "",
+    /** Gemini opens the web links of the message by itself (url_context); [LlmReply.opened] says whether it managed. */
+    val web: Boolean = false
 ) {
     companion object {
         /** Links of a request: one per line (the journal, the send review and another AI by hand show them as they are). */

@@ -10,8 +10,8 @@ internal class RemakeRetellUi(private val a: RemakeActivity) {
     var input = ""
 
     fun main(c: Col) {
-        c.muted(t("Lumen читает новость по ссылке, Gemini коротко пересказывает её, а видеоряд собирается из картинок самой статьи. Получается вертикальный ролик с озвучкой и субтитрами.",
-            "Lumen reads the news by its link, Gemini retells it briefly, and the pictures come from the article itself. The result is a vertical video with a voice and subtitles."))
+        c.muted(t("Gemini сам открывает ссылку, читает статью и интересно её пересказывает, а видеоряд собирается из картинок самой статьи. Получается вертикальный ролик с озвучкой и субтитрами.",
+            "Gemini opens the link itself, reads the article and retells it, and the pictures come from the article itself. The result is a vertical video with a voice and subtitles."))
         c.card {
             h2(t("1. Новость", "1. The news"))
             edit(t("Ссылка на статью или её текст", "A link to the article or its text"), input, multiline = true).apply { maxLines = 6 }.addTextChangedListener(a.changed { input = it })

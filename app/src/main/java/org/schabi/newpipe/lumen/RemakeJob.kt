@@ -264,6 +264,9 @@ object RemakeJob {
         val again = pl != null && opt.voice && opt.maxTempo != i.opt.maxTempo && i.project.isNotEmpty() &&
             File(StudioEditStore.dir(ctx, i.project), VOICE_SRC).exists()
         put(i.copy(opt = opt, areas = areas, state = "video", error = "", plan = if (again) Remake.unvoiced(pl) else pl))
+        // another motion: the pictures are put anew
+        if (i.opt.mode == Remake.BY_NEWS && opt.lively != i.opt.lively && i.project.isNotEmpty())
+            StudioEditStore.load(StudioEditStore.dir(ctx, i.project))?.let { p -> StudioEditStore.save(ctx, p.copy(blocks = p.blocks.filter { it.ask != Retell.MARK })) }
         go(ctx, id, onEnd)
     }
 
@@ -410,7 +413,7 @@ object RemakeJob {
         val words = StudioEditStore.words(ctx, i.project)
         val clipMs = if (withClip) StudioEditRender.probe(clip).durMs else 0
         RemakeLog.i(id, "edit · clip ${if (withClip) "${i.opt.clip} $clipMs ms" else "none"} · areas ${i.areas.size} · words ${words.size} · subs ${i.opt.subs} · original ${i.opt.original}%")
-        val p = Remake.dress(StudioEditStore.load(pdir)!!, i.opt, i.plan!!.lines, words, i.areas, clipMs)
+        val p = Remake.dress(StudioEditStore.load(pdir)!!, i.opt, i.plan!!.lines, words, i.areas, clipMs).let { if (news) RemakeRetell.music(i, it, pdir) else it }
         StudioEditStore.save(ctx, p)
         if (!withClip) clip.delete()
 
@@ -715,10 +718,14 @@ object RemakeJob {
             (if (sync != null) Remake.cut(sync, rate) else Remake.cut(texts, c, pcm, rate, spoken)).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
         }
         val idx = lines.indices.filter { (pieces[it]?.pcm?.size ?: 0) > 0 }
+        val news = i.opt.mode == Remake.BY_NEWS
         if (idx.isEmpty()) error(t("Gemini не вернул речь. Попробуйте другой голос.", "Gemini returned no speech. Try another voice."))
         if (kept == null) keepVoice(pdir, texts, pieces, rate)
         val total = i.durMs
-        val slots = Remake.place(idx.map { lines[it] }, idx.map { Studio.durationMs(pieces[it]!!.pcm.size, rate) }, total, i.opt.maxTempo)
+        // a retelling has no shots to wait for: no long pauses inside the lines or between them
+        if (news) idx.forEach { pieces[it] = RetellMotion.tight(pieces[it]!!, rate) }
+        val lens = idx.map { Studio.durationMs(pieces[it]!!.pcm.size, rate) }
+        val slots = if (news) RetellMotion.pack(lens, total, i.opt.maxTempo) else Remake.place(idx.map { lines[it] }, lens, total, i.opt.maxTempo)
         lines.forEachIndexed { n, l -> RemakeLog.i(i.id, "line ${n + 1}: ${l.text}" + if (spoken[n] != l.text) " ⇒ said as: ${spoken[n]}" else "") }
         slots.lastOrNull()?.let { if (it.startMs + it.lenMs > total) RemakeLog.w(i.id, "the voice is ${it.startMs + it.lenMs - total} ms longer than the video: its last picture stands still") }
         if (idx.size < lines.size) RemakeLog.w(i.id, "no speech for lines ${lines.indices.filter { it !in idx }.map { it + 1 }}")

@@ -37,6 +37,7 @@ import java.util.Locale
 class RemakeActivity : LumenBase() {
     companion object {
         private const val REQ_CLIP = 7461
+        private const val REQ_MUSIC = 7462
         private const val MANNER = "Как подать:"
         /** The link of [start] for a batch: the ticked videos go instead. */
         private const val BATCH = "batch"
@@ -329,6 +330,10 @@ class RemakeActivity : LumenBase() {
         if (full) manner(this, o, true) { set(o.copy(tone = it.tone, wish = it.wish)) }
         if (full && section) check(t("✍ Вычитка текста вторым запросом", "✍ Proofread the text with a second request"), o.proof) { set(o.copy(proof = it)) }
         val news = o.mode == Remake.BY_NEWS
+        if (news) {
+            check(t("🎞 Динамичная картинка: камера, вылеты, числа и эмодзи", "🎞 Lively picture: camera, flying cards, numbers and emoji"), o.lively) { set(o.copy(lively = it)) }
+            musicOptions(this, o) { set(o.copy(music = it.music, musicVol = it.musicVol)) }
+        }
         if (o.voice || full) spinner(t("Ускорять озвучку, чтобы фраза уложилась в свой кадр", "Speed the voice up so a line fits its shot"), tempoChoices(), o.maxTempo.toString()) {
             set(o.copy(maxTempo = it.toDoubleOrNull() ?: Remake.TEMPO))
         }
@@ -362,6 +367,53 @@ class RemakeActivity : LumenBase() {
         }
     }
 
+
+    /** Background music of a retelling: composed by mood on the phone, or the author's own file. */
+    private fun musicOptions(c: Col, start: ROptions, onChange: (ROptions) -> Unit) = with(c) {
+        var o = start
+        fun set(n: ROptions) { o = n; onChange(n) }
+        val own = RemakeRetell.ownMusic.exists()
+        spinner(t("Музыка в фоне", "Background music"), listOf(RetellMusic.AUTO to t("✨ Авто: по настроению новости", "✨ Auto: by the mood of the news"), RetellMusic.NONE to t("Без музыки", "None")) +
+            RetellMusic.ALL.map { it.id to it.emoji + " " + if (ru) it.ru else it.en } +
+            (if (own || o.music == RetellMusic.OWN) listOf(RetellMusic.OWN to "📎 " + RemakeRetell.ownName.ifEmpty { t("Своя", "Own") }.take(40)) else emptyList()), o.music) { set(o.copy(music = it)) }
+        val lvl = text(ctx, "", 14f, bold = true)
+        fun show(v: Int) { lvl.text = t("Громкость музыки: ", "Loudness of the music: ") + "$v%" }
+        show(o.musicVol)
+        add(lvl, 8)
+        add(bar(100, o.musicVol, lvl.text.toString()) { v, up -> show(v); if (up) set(o.copy(musicVol = v)) }, 4)
+        row(
+            btn(ctx, t("▶ Послушать", "▶ Listen"), style = BtnStyle.TEXT) { tryMusic(o) },
+            btn(ctx, t("📎 Свой файл", "📎 Own file"), style = BtnStyle.TEXT) {
+                musicDone = { set(o.copy(music = RetellMusic.OWN)) }
+                @Suppress("DEPRECATION")
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), REQ_MUSIC)
+            }
+        )
+        muted(t("Мелодии Lumen сочиняет сам на телефоне: они ничьи, жалоб на авторские права не будет. За права на свой файл отвечаете вы.",
+            "Lumen composes the tunes itself on the phone: nobody owns them. The rights to your own file are up to you."))
+    }
+
+    private var musicDone: (() -> Unit)? = null
+
+    /** The chosen music alone; a second tap stops it. */
+    private fun tryMusic(o: ROptions) {
+        if (runCatching { player?.isPlaying }.getOrNull() == true) { player?.release(); player = null; return }
+        if (o.music.isEmpty()) return toast(t("Выберите музыку", "Choose the music"))
+        if (o.music == RetellMusic.AUTO) toast(t("Для примера: новостная. В ролике настроение выберет Gemini.", "As an example: the news tune. Gemini picks the mood for the video."))
+        Lumen.async({
+            if (o.music == RetellMusic.OWN) RemakeRetell.ownMusic else File(cacheDir, "retell_try.wav").also { f ->
+                RemakeRetell.wav(f, RetellMusic.render(RetellMusic.pick(o.music, "", "") ?: RetellMusic.ALL.first(), 20_000), RetellMusic.RATE)
+            }
+        }, ::err) { f ->
+            if (isDestroyed) return@async
+            player?.release()
+            player = android.media.MediaPlayer().apply {
+                setDataSource(f.absolutePath)
+                setOnPreparedListener { it.start() }
+                prepareAsync()
+            }
+        }
+    }
 
     private fun places() = listOf("end" to t("В конец", "At the end"), "start" to t("В начало", "At the start"), "at" to t("В момент…", "At a moment…"))
     private fun styleLabel(id: String) = t("🎨 Стиль субтитров: ", "🎨 Subtitle style: ") + (TextStyles.of(id)?.let { TextStyles.name(it, ru) } ?: "—")
@@ -578,6 +630,23 @@ class RemakeActivity : LumenBase() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
+        if (requestCode == REQ_MUSIC && resultCode == RESULT_OK && uri != null) {
+            val then = musicDone
+            musicDone = null
+            toast(t("Копирую…", "Copying…"))
+            return Lumen.async({
+                val name = runCatching {
+                    contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0) else null }
+                }.getOrNull().orEmpty()
+                RemakeRetell.setMusic(applicationContext, uri, name)
+            }, { err(it) }) {
+                if (isDestroyed) return@async
+                // after a restart of the screen nobody waits: the retelling form takes it
+                if (then != null) then() else RetellPrefs.opt = RetellPrefs.opt.copy(music = RetellMusic.OWN)
+                toast(t("Музыка добавлена: ", "Music added: ") + RemakeRetell.ownName)
+                if (tab == TAB_RETELL && shown.isEmpty()) redraw()
+            }
+        }
         if (requestCode != REQ_CLIP || resultCode != RESULT_OK || uri == null) return
         val done = clipDone
         clipDone = null
@@ -906,7 +975,8 @@ class RemakeActivity : LumenBase() {
         c.row(
             if (i.opt.mode == Remake.BY_NEWS) btn(this, t("↻ Пересказать ещё раз", "↻ Retell again"), style = BtnStyle.OUTLINED) {
                 retell.input = i.url.ifBlank { i.caption }
-                RetellPrefs.opt = i.opt
+                // the motion and the music stay as chosen now: an earlier video may be older than they are
+                RetellPrefs.opt = RetellPrefs.opt.let { now -> i.opt.copy(lively = now.lively, music = now.music, musicVol = now.musicVol) }
                 RetellPrefs.sec = Math.round(i.durMs / 1000f)
                 RetellPrefs.wish = i.prompt
                 shown = ""

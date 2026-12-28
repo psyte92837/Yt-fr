@@ -57,7 +57,7 @@ class RetellTest {
         val clean = Retell.prompt(REMAKE_PROMPTS.getValue("remake_retell"), RtArticle("T", "текст", "", ""), 30_000, "tt", "", "", "Русский")
         assertFalse(clean, Regex("\\{[a-z]+\\}").containsMatchIn(clean))
         assertTrue("татарский" in clean)
-        assertTrue(Retell.letters(30_000, "") in 330..380)
+        assertTrue(Retell.letters(30_000, "") in 370..420)
         assertTrue(Retell.letters(30_000, "Подписывайтесь на канал!") < Retell.letters(30_000, ""))
     }
 
@@ -154,5 +154,99 @@ class RetellTest {
         assertTrue(style, "диктор новостей" in style && r.say in style)
         val p = Retell.prompt(REMAKE_PROMPTS.getValue("remake_retell"), art, 30_000, "ru", r.prompt, "", "Русский")
         assertTrue(p, r.prompt in p && "важнее правила 2" in p)
+    }
+
+    // ---------- motion, tight voice, music ----------
+
+    private val said = listOf(RLine(0, 0, "Пикап за 25 000 долларов уже в продаже", atMs = 0, lenMs = 5200, pic = 0, emoji = "🚗"),
+        RLine(0, 0, "В 2026 году спрос вырос на 40%", atMs = 5250, lenMs = 4000, pic = 1), RLine(0, 0, "Очередь огромная", atMs = 9300, lenMs = 3000, pic = 0, emoji = "😮"))
+
+    @Test
+    fun livelyPicturesKeepMoving() {
+        val plan = RPlan("Заголовок", "ru", "", false, "", emptyList(), said)
+        val p = Retell.dress(EProject("e", "", 720, 1280, 13_000), plan, art, true, 12_800, lively = true)
+        val shots = p.blocks.filter { it.kind == "image" && it.file.startsWith("retell_") && "back" !in it.file && it.file != RetellMotion.BAR }
+        assertTrue(shots.size in 6..8)
+        val starts = shots.map { it.startMs }.sorted() + 12_800L
+        assertEquals(0, starts.first())
+        assertTrue(starts.zipWithNext().all { (a, b) -> b - a in 900..3000 })
+        assertEquals(12_800, shots.maxOf { it.endMs })
+        // something on the screen moves at every moment
+        for (t in 0L..12_600L step 100) assertTrue("$t", shots.any { b -> t >= b.startMs && t + 100 <= b.endMs && EditKeys.at(b, t).let { a -> EditKeys.at(b, t + 100).let { z -> a.x != z.x || a.y != z.y || a.w != z.w } } })
+        // a photo over the whole frame never shows its edge while it runs
+        for (b in shots.filter { it.look == "plain" }) for (t in b.startMs..b.endMs step 50) EditKeys.at(b, t).let { k ->
+            assertTrue("${b.file} $t", k.x - k.w / 2 <= 0.001f && k.x + k.w / 2 >= 0.999f && k.y - k.w * b.ratio * 9 / 16 / 2 <= 0.001f && k.y + k.w * b.ratio * 9 / 16 / 2 >= 0.999f)
+        }
+        assertEquals(listOf("25 000 долларов", "40%"), p.blocks.filter { it.look == "accent" }.map { it.text })
+        assertEquals(listOf("🚗", "😮"), p.blocks.filter { it.kind == "emoji" }.map { it.text })
+        assertTrue(p.blocks.all { it.endMs <= 12_800 && it.durMs >= StudioEdit.MIN_MS })
+        assertEquals(p, StudioEdit.fromJson(StudioEdit.toJson(p).toString()))
+        assertEquals(p, Retell.dress(p, plan, art, true, 12_800, lively = true))
+        System.getenv("LUMEN_RETELL_PAGE")?.let { java.io.File(java.io.File(it).parentFile, "blocks.json").writeText(StudioEdit.toJson(p).toString()) }
+    }
+
+    @Test
+    fun numbersWorthShowing() {
+        assertEquals("1 500 рублей", RetellMotion.number("В 2025 году это стоило 1 500 рублей")!!.first)
+        assertEquals("3,5 млн", RetellMotion.number("Почти 3,5 млн человек")!!.first)
+        assertEquals("120", RetellMotion.number("Осталось 120 машин")!!.first)
+        assertNull(RetellMotion.number("Это случилось в 2026 году, 5 мая"))
+        assertNull(RetellMotion.number("Без чисел"))
+    }
+
+    @Test
+    fun voiceHasNoLongPauses() {
+        val rate = 24_000
+        fun talk(ms: Int) = ShortArray(rate * ms / 1000) { (9000 * Math.sin(it * 0.06)).toInt().toShort() }
+        fun hush(ms: Int) = ShortArray(rate * ms / 1000)
+        val pcm = talk(600) + hush(900) + talk(500) + hush(120) + talk(400)
+        val p = RetellMotion.tight(Remake.Piece(pcm, listOf(SWord("a", 0, 600), SWord("b", 1500, 2000), SWord("c", 2120, 2520))), rate)
+        val ms = p.pcm.size * 1000L / rate
+        assertTrue("$ms", ms in 1760L..1860L)
+        assertTrue(p.words.toString(), p.words[1].startMs in 740L..820L && p.words[1].endMs - p.words[1].startMs in 480L..520L && p.words[2].endMs <= ms + 20)
+        val same = Remake.Piece(talk(600), emptyList())
+        assertTrue(RetellMotion.tight(same, rate) === same)
+        // shorter than asked: usual speed, no waiting; longer: all lines equally faster
+        val s = RetellMotion.pack(listOf(3000, 4000, 2000), 30_000, 1.1)
+        assertEquals(listOf(0L, 3040L, 7080L), s.map { it.startMs })
+        assertTrue(s.all { it.tempo == 1.0 })
+        val f = RetellMotion.pack(listOf(6000, 6000), 11_500, 1.1)
+        assertTrue(f.all { it.tempo > 1.05 && it.tempo <= 1.1 } && f.last().let { it.startMs + it.lenMs } <= 11_500)
+        assertTrue(RetellMotion.pack(listOf(9000, 9000), 10_000, 1.0).all { it.tempo == 1.0 })
+    }
+
+    @Test
+    fun musicIsComposed() {
+        assertNull(RetellMusic.pick(RetellMusic.NONE, "news", ""))
+        assertNull(RetellMusic.pick(RetellMusic.OWN, "news", ""))
+        assertEquals("sad", RetellMusic.pick(RetellMusic.AUTO, "Sad", "excited")!!.id)
+        assertEquals("energy", RetellMusic.pick(RetellMusic.AUTO, "?", "excited")!!.id)
+        assertTrue(VoiceTone.ALL.all { RetellMusic.pick(RetellMusic.AUTO, "", it.id) != null })
+        for (m in RetellMusic.ALL) {
+            val rate = 22_050
+            val l = RetellMusic.loop(m, rate)
+            assertEquals(60.0 / m.bpm * 32, l.size.toDouble() / rate, 0.01)
+            // heard all the time, and the end of the loop runs into its beginning without a click
+            val rms = l.toList().chunked(rate / 2).map { c -> Math.sqrt(c.sumOf { it.toDouble() * it } / c.size) }
+            assertTrue("${m.id} ${rms.min()} ${rms.max()}", rms.min() > 600 && rms.max() < 16_000)
+            val jump = l.toList().zipWithNext().maxOf { (a, b) -> Math.abs(a - b) }
+            assertTrue("${m.id} seam", Math.abs(l.first() - l.last()) <= jump)
+            assertEquals(rate * 3, RetellMusic.render(m, 3000, rate).size)
+            System.getenv("LUMEN_RETELL_PAGE")?.let { println("music ${m.id}: rms ${rms.average().toInt()} of ${rms.min().toInt()}..${rms.max().toInt()}") }
+        }
+    }
+
+    @Test
+    fun answerHasEmojiAndMusic() {
+        val p = Retell.parse("""{"title":"T","lang":"ru","summary":"","bad":[],"music":"drama","lines":[{"text":"Один","tr":"","pic":1,"emoji":"🔥"},{"text":"Два","tr":"","pic":1,"emoji":"огонь"}]}""", 30_000, "", 1)!!
+        assertEquals("drama", p.sound)
+        assertEquals(listOf("🔥", ""), p.lines.map { it.emoji })
+        assertTrue("emoji" in Retell.schema(true, true).toString() && "drama" in Retell.schema(true, true).toString())
+        assertEquals(Retell.SCHEMA.toString(), Retell.schema(false, false).toString())
+        val o = ROptions(mode = Remake.BY_NEWS, lively = false, music = "calm", musicVol = 40)
+        assertEquals(o, Remake.itemFrom(Remake.itemJson(RItem("r1", page, 1, "", o)))!!.opt)
+        // a video made before all this is not changed by a new build
+        val old = Remake.itemJson(RItem("r1", page, 1, "", o)).apply { remove("lively"); remove("music") }
+        assertTrue(Remake.itemFrom(old)!!.opt.let { !it.lively && it.music.isEmpty() })
     }
 }

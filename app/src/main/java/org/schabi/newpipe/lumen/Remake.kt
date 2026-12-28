@@ -169,7 +169,9 @@ data class RLine(val fromMs: Long, val toMs: Long, val text: String, val tr: Str
                  /** The role that says it ([RPlan.roles], "" — the voice of the video) and its intonation ([VoiceCast.mark]). */
                  val who: String = "", val say: String = "",
                  /** The picture of the article shown with the line ([BY_NEWS][Remake.BY_NEWS]), from 0; -1 — none of its own. */
-                 val pic: Int = -1) {
+                 val pic: Int = -1,
+                 /** An emoji that jumps out over the picture meanwhile ("" — none). */
+                 val emoji: String = "") {
     val startMs: Long get() = if (atMs >= 0 && lenMs > 0) atMs else fromMs
     val endMs: Long get() = if (atMs >= 0 && lenMs > 0) atMs + lenMs else toMs
 }
@@ -227,7 +229,12 @@ data class ROptions(
     /** Several voices, intonations of the lines and a joking style. */
     val cast: CastOpt = CastOpt(),
     /** Retelling of a news: the headline and the source at the top of the frame. */
-    val head: Boolean = true
+    val head: Boolean = true,
+    /** Retelling of a news: moving camera, flying cards, numbers and emoji ([RetellMotion]); off — slow slides. */
+    val lively: Boolean = true,
+    /** Retelling of a news: a mood of [RetellMusic], "auto", "own" (the author's file) or "" — none; its loudness in percent. */
+    val music: String = RetellMusic.AUTO,
+    val musicVol: Int = RetellMusic.VOLUME
 ) {
     /** Lines go by shots in this variant. */
     val shots: Boolean get() = byShot && (mode == Remake.BY_VIDEO || byShotOwn)
@@ -1105,21 +1112,21 @@ object Remake {
         .put("roles", JSONArray().apply { p.roles.forEach { put(JSONObject().put("name", it.name).put("gender", it.gender).put("about", it.about).put("voice", it.voice)) } }).put("lang", p.lang).put("summary", p.summary).put("speech", p.speech).put("sound", p.sound)
         .put("scenes", JSONArray().apply { p.scenes.forEach { put(JSONObject().put("from", it.fromMs).put("to", it.toMs).put("what", it.what).put("text", it.onScreen)) } })
         .put("lines", JSONArray().apply {
-            p.lines.forEach { put(JSONObject().put("from", it.fromMs).put("to", it.toMs).put("text", it.text).put("tr", it.tr).put("at", it.atMs).put("len", it.lenMs).put("detail", it.detail).put("who", it.who).put("say", it.say).put("pic", it.pic)) }
+            p.lines.forEach { put(JSONObject().put("from", it.fromMs).put("to", it.toMs).put("text", it.text).put("tr", it.tr).put("at", it.atMs).put("len", it.lenMs).put("detail", it.detail).put("who", it.who).put("say", it.say).put("pic", it.pic).put("emoji", it.emoji)) }
         })
 
     private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
 
     private fun planFrom(o: JSONObject) = RPlan(o.optString("title"), o.optString("lang"), o.optString("summary"), o.optBoolean("speech"), o.optString("sound"),
         objects(o.optJSONArray("scenes")).map { RScene(it.optLong("from"), it.optLong("to"), it.optString("what"), it.optString("text")) },
-        objects(o.optJSONArray("lines")).map { RLine(it.optLong("from"), it.optLong("to"), it.optString("text"), it.optString("tr"), it.optLong("at", -1), it.optLong("len"), it.optString("detail"), it.optString("who"), it.optString("say"), it.optInt("pic", -1)) }, o.optString("manner"),
+        objects(o.optJSONArray("lines")).map { RLine(it.optLong("from"), it.optLong("to"), it.optString("text"), it.optString("tr"), it.optLong("at", -1), it.optLong("len"), it.optString("detail"), it.optString("who"), it.optString("say"), it.optInt("pic", -1), it.optString("emoji")) }, o.optString("manner"),
         objects(o.optJSONArray("roles")).map { CastRole(it.optString("name"), it.optString("gender"), it.optString("about"), it.optString("voice")) })
 
     fun itemJson(i: RItem): JSONObject = JSONObject().put("id", i.id).put("url", i.url).put("at", i.at).put("prompt", i.prompt)
         .put("lang", i.opt.lang).put("quality", i.opt.quality).put("voice", i.opt.voice).put("voiceName", i.opt.voiceName).put("voiceModel", i.opt.voiceModel)
         .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit).put("proofSec", i.opt.proofSec)
         .put("byShot", i.opt.byShot).put("shift", i.opt.shiftMs).put("tail", i.opt.tail).put("maxTempo", i.opt.maxTempo).put("byShotOwn", i.opt.byShotOwn)
-        .put("clipTrans", i.opt.clipTrans).put("clipTransMs", i.opt.clipTransMs).put("tone", i.opt.tone).put("wish", i.opt.wish).put("cast", i.opt.cast.json()).put("head", i.opt.head).put("voiceUsed", i.voiceUsed).put("wishOff", i.wishOff).put("by", JSONObject(i.by))
+        .put("clipTrans", i.opt.clipTrans).put("clipTransMs", i.opt.clipTransMs).put("tone", i.opt.tone).put("wish", i.opt.wish).put("cast", i.opt.cast.json()).put("head", i.opt.head).put("lively", i.opt.lively).put("music", i.opt.music).put("musicVol", i.opt.musicVol).put("voiceUsed", i.voiceUsed).put("wishOff", i.wishOff).put("by", JSONObject(i.by))
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
         .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs).put("batch", i.batch).put("caption", i.caption)
@@ -1136,7 +1143,9 @@ object Remake {
                 o.optInt("original", d.original).coerceIn(0, 100), o.optString("subs"), o.optString("style", d.style), o.optDouble("subY", d.subY.toDouble()).toFloat(), o.optString("model", MODEL),
                 o.optString("clip"), o.optLong("clipAt"), o.optBoolean("proof", true), o.optString("mode", BY_VIDEO), o.optBoolean("fit"), o.optInt("proofSec", PROOF_SEC),
                 o.optBoolean("byShot", false), o.optLong("shift"), o.optString("tail"), o.optDouble("maxTempo", 2.0), o.optBoolean("byShotOwn", false),
-                o.optString("clipTrans", ""), o.optLong("clipTransMs", 500), o.optString("tone"), o.optString("wish"), CastOpt.from(o.optJSONObject("cast")), o.optBoolean("head", true)),
+                o.optString("clipTrans", ""), o.optLong("clipTransMs", 500), o.optString("tone"), o.optString("wish"), CastOpt.from(o.optJSONObject("cast")), o.optBoolean("head", true),
+                // videos made before the motion and the music stay as they were
+                o.optBoolean("lively", false), o.optString("music"), o.optInt("musicVol", RetellMusic.VOLUME).coerceIn(0, 100)),
             o.optString("state", "error"), o.optString("error"), o.optString("srcTitle"), o.optString("channel"), o.optLong("dur"),
             o.optString("sent"), o.optString("usedModel"), o.optInt("inTok"), o.optInt("outTok"), o.optJSONObject("plan")?.let { planFrom(it) },
             o.optString("project"), o.optString("file"), o.optString("saved"), o.optInt("w"), o.optInt("h"), o.optLong("bytes"), o.optLong("took"),
@@ -1203,7 +1212,7 @@ object Remake {
         if (i.w > 0) line(t("Файл", "File"), "${i.w}×${i.h} · " + "%.1f".format(i.bytes / 1_048_576.0) + t(" МБ", " MB") + if (i.saved.isNotBlank()) " · ${i.saved}" else "")
         i.plan?.let { p ->
             line(t("Что в видео", "What is in the video"), p.summary)
-            line(t("Звук исходника", "Sound of the source"), p.sound)
+            line(if (i.opt.mode == BY_NEWS) t("Музыка по настроению", "Mood of the music") else t("Звук исходника", "Sound of the source"), p.sound)
             append('\n').append(t("РЕПЛИКИ", "LINES")).append('\n')
             p.lines.forEach { append(StudioEdit.clock(it.startMs)).append("–").append(StudioEdit.clock(it.endMs)).append("  ").append(if (it.who.isEmpty()) "" else it.who + ": ").append(if (it.say.isEmpty()) "" else "[${it.say}] ").append(it.text).append(if (it.tr.isBlank()) "" else "\n    " + it.tr).append('\n') }
             append('\n').append(t("КАДРЫ", "SHOTS")).append('\n')

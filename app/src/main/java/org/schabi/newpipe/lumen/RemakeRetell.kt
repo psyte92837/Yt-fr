@@ -15,6 +15,8 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Bundle
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -35,7 +37,10 @@ object RetellPrefs {
         set(v) = p.edit().putString("retell_wish", v).apply()
 
     var opt: ROptions
-        get() = (p.getString("retell_opt", null)?.let { s -> runCatching { Remake.itemFrom(JSONObject(s)) }.getOrNull()?.opt } ?: RemakePrefs.opt.copy(lang = "", tail = "", subs = "voice", voice = true))
+        get() = (p.getString("retell_opt", null)?.let { s -> runCatching { Remake.itemFrom(JSONObject(s).apply {
+            // kept before there was motion and music: the new things are on
+            if (!has("lively")) put("lively", true).put("music", RetellMusic.AUTO)
+        }) }.getOrNull()?.opt } ?: RemakePrefs.opt.copy(lang = "", tail = "", subs = "voice", voice = true))
             .copy(mode = Remake.BY_NEWS, original = 0)
         set(v) = p.edit().putString("retell_opt", Remake.itemJson(RItem("x", "", 0, "", v)).toString()).apply()
 }
@@ -187,13 +192,15 @@ object RemakeRetell {
         val auto = i.opt.voice && i.opt.tone == Remake.TONE_AUTO
         val cast = if (i.opt.voice) i.opt.cast else CastOpt()
         val text = Retell.prompt(Prompts.get("remake_retell"), a, i.durMs, i.opt.lang, i.prompt, i.opt.tail, if (Settings.lang == "ru") "Русский" else "Английский") +
-            VoiceCast.comicRule(i.opt.cast.comic) + VoiceCast.rule(cast, false) + if (auto) Remake.MANNER_RULE else ""
+            VoiceCast.comicRule(i.opt.cast.comic) + VoiceCast.rule(cast, false) + (if (auto) Remake.MANNER_RULE else "") +
+            (if (i.opt.lively) Retell.EMOJI_RULE else "") + if (i.opt.music == RetellMusic.AUTO) RetellMusic.RULE else ""
+        val schema = Retell.schema(i.opt.lively, i.opt.music == RetellMusic.AUTO)
         save { it.copy(sent = text) }
         val pics = sheet(i.id, a)
         var by = ""
         val (r, plan) = RemakeJob.ask(i.id, "lines", RemakePrefs.models(i.opt.model, false), { by = it }) { m ->
             val r = Llm.complete(Provider.GEMINI, m, "Ты редактор новостных Shorts. Отвечаешь только JSON.", text, json = true, maxTokens = 12_000, task = Retell.TASK, image = pics,
-                media = MediaOpts(thinkingLevel = "low"), neighbours = false, schema = VoiceCast.withCast(if (auto) Remake.withManner(Retell.SCHEMA) else Retell.SCHEMA, cast))
+                media = MediaOpts(thinkingLevel = "low"), neighbours = false, schema = VoiceCast.withCast(if (auto) Remake.withManner(schema) else schema, cast))
             val p = Retell.parse(r.text, i.durMs, i.opt.tail, a.pics.size)
             if (p == null) RemakeLog.w(i.id, "no lines in the answer of $m (${r.text.length} chars): ${r.text.take(1500)}")
             r to (p?.let { Remake.cast(it, i.opt) } ?: throw LlmException(t("Gemini не прислал текст. Нажмите «Продолжить».", "Gemini sent no text. Tap \"Continue\"."), code = 500))
@@ -252,7 +259,7 @@ object RemakeRetell {
         val a = article(i.id) ?: return
         val plan = i.plan ?: return
         val pdir = StudioEditStore.dir(ctx, i.project)
-        val p = Remake.withoutHold(Remake.withoutClip(StudioEditStore.load(pdir)!!))
+        var p = Remake.withoutHold(Remake.withoutClip(StudioEditStore.load(pdir)!!))
         a.pics.forEachIndexed { n, x ->
             val f = File(pdir, x.file)
             if (!f.exists()) File(RemakeJob.dir(i.id), x.file).copyTo(f)
@@ -265,8 +272,87 @@ object RemakeRetell {
             }
         }
         val spoken = if (i.opt.voice) plan.lines.maxOfOrNull { it.endMs } ?: 0L else 0L
-        val end = maxOf(p.durMs, if (spoken > p.durMs) maxOf(p.durMs + EditTrack.MIN_MS, spoken + Remake.TAIL_MS) else 0L)
-        StudioEditStore.save(ctx, Retell.dress(p, plan, a, i.opt.head, end))
+        // a voice shorter than was asked: the video ends with it instead of standing silent
+        val cut = if (spoken > 0 && spoken + END_MS < p.durMs) spoken + END_MS else 0L
+        if (p.clips.all { it.src.isEmpty() }) p = p.copy(clips = if (cut > 0) listOf(VClip("c0", 0, cut)) else emptyList())
+        val filmed = EditTrack.total(EditTrack.of(p))
+        val end = maxOf(filmed, if (spoken > filmed) maxOf(filmed + EditTrack.MIN_MS, spoken + Remake.TAIL_MS) else 0L)
+        if (i.opt.lively) File(pdir, RetellMotion.BAR).let { f ->
+            if (!f.exists()) Bitmap.createBitmap(200, 10, Bitmap.Config.ARGB_8888).let { b ->
+                b.eraseColor(StudioPrefs.accent or 0xFF000000.toInt())
+                f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                b.recycle()
+            }
+        }
+        RemakeLog.i(i.id, "pictures: ${if (i.opt.lively) "lively" else "slow"} · voice to $spoken ms · video $end ms")
+        StudioEditStore.save(ctx, Retell.dress(p, plan, a, i.opt.head, end, i.opt.lively, i.opt.subY >= 0.5f))
+    }
+    private const val END_MS = 500L
+
+    // ---------- music ----------
+
+    /** [EBlock.ask] of the music put under the voice. */
+    const val MUSIC = "retell_music"
+    val ownMusic: File get() = File(RemakeJob.root, "music_own")
+    var ownName: String
+        get() = Lumen.prefs.getString("retell_music_name", "") ?: ""
+        private set(v) = Lumen.prefs.edit().putString("retell_music_name", v).apply()
+
+    private fun soundMs(f: File): Long = MediaMetadataRetriever().let { r ->
+        try {
+            r.setDataSource(f.path)
+            if (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != "yes") 0L else r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } catch (e: RuntimeException) { 0L } finally { r.release() }
+    }
+
+    /** Keeps the author's music file (worker thread). */
+    fun setMusic(ctx: Context, uri: Uri, name: String) {
+        val tmp = File(RemakeJob.root, "music_own.part")
+        try {
+            (ctx.contentResolver.openInputStream(uri) ?: error(t("Файл не открывается", "The file cannot be opened"))).use { a -> tmp.outputStream().use { a.copyTo(it) } }
+            if (soundMs(tmp) < 1000) error(t("В этом файле нет музыки", "There is no music in this file"))
+            tmp.copyTo(ownMusic, overwrite = true)
+            ownName = name
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    fun wav(f: File, pcm: ShortArray, rate: Int) {
+        val b = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.asShortBuffer().put(pcm)
+        f.outputStream().use { it.write(Studio.wavHeader(pcm.size * 2, rate)); it.write(b.array()) }
+    }
+
+    /** [p] with the music of [i] under it, from the beginning to the end; what was put here before is replaced. */
+    fun music(i: RItem, p: EProject, pdir: File): EProject {
+        val rest = p.blocks.filter { it.ask != MUSIC }
+        val out = p.copy(blocks = rest)
+        val total = EditTrack.total(EditTrack.of(p))
+        if (i.opt.musicVol <= 0 || i.opt.music.isEmpty() || total < 1000) return out
+        val f = File(pdir, "retell_music")
+        val mood = RetellMusic.pick(i.opt.music, i.plan?.sound.orEmpty(), i.opt.tone)
+        val (name, ms) = if (mood != null) {
+            wav(f, RetellMusic.render(mood, total), RetellMusic.RATE)
+            t(mood.ru, mood.en) + t(" музыка", " music") to total
+        } else {
+            // the file this video was made with stays when the author's one is gone
+            if (i.opt.music == RetellMusic.OWN && ownMusic.exists()) ownMusic.copyTo(f, overwrite = true)
+            if (!f.exists()) return out
+            ownName.ifEmpty { t("Музыка", "Music") } to soundMs(f)
+        }
+        RemakeLog.i(i.id, "music: $name · ${i.opt.musicVol}% · $ms ms")
+        if (ms < 1000) return out
+        // a short track goes round
+        val list = ArrayList<EBlock>()
+        var at = 0L
+        while (at < total && total - at >= StudioEdit.MIN_MS) {
+            val len = minOf(ms, total - at)
+            list += EBlock(StudioEdit.nextId(rest + list), EditMusic.KIND, at, len, volume = i.opt.musicVol / 100f, animIn = "none",
+                animOut = if (at + len >= total) "fade" else "none", text = name, file = f.name, ask = MUSIC)
+            at += len
+        }
+        return p.copy(blocks = rest + list)
     }
 }
 

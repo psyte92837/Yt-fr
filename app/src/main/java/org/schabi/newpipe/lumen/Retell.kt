@@ -34,8 +34,8 @@ object Retell {
     const val MAX_SEC = 180
     val SECS = listOf(15, 30, 45, 60, 90)
     const val MAX_PICS = 9
-    /** Letters a second of a calm Gemini voice together with its pauses. */
-    private const val PACE = 12.5
+    /** Letters a second of a Gemini voice whose long pauses are cut out ([RetellMotion.tight]). */
+    private const val PACE = 13.5
     private const val FADE_MS = 400L
 
     // ---------- links ----------
@@ -164,7 +164,7 @@ object Retell {
         val room = durMs - Remake.tailMs(tail, durMs)
         val got = objects(o.optJSONArray("lines")).mapNotNull { l ->
             val text = Remake.oneScript(l.optString("text")).replace(Regex("\\s+"), " ").trim()
-            if (text.none { it.isLetterOrDigit() }) null else RLine(0, 0, text, l.optString("tr").trim(), who = l.optString("who").trim(), say = VoiceCast.mark(l.optString("say")), pic = l.optInt("pic") - 1)
+            if (text.none { it.isLetterOrDigit() }) null else RLine(0, 0, text, l.optString("tr").trim(), who = l.optString("who").trim(), say = VoiceCast.mark(l.optString("say")), pic = l.optInt("pic") - 1, emoji = emoji(l.optString("emoji")))
         }.toMutableList()
         // a text far longer than asked: the least needed lines are those before the last one
         while (got.size > 3 && Remake.speechMs(got.joinToString(" ") { it.text }) > room * 1.25) got.removeAt(got.size - 2)
@@ -173,8 +173,24 @@ object Retell {
         val shown = share(got.map { it.pic }, pics, bad)
         val at = Remake.layOut(got.map { it.text }, room).lines
         val lines = got.mapIndexed { k, l -> l.copy(fromMs = at[k].fromMs, toMs = at[k].toMs, pic = shown[k]) }
-        return RPlan(o.optString("title").trim(), o.optString("lang").trim().lowercase().substringBefore('-'), o.optString("summary").trim(), false, "", emptyList(), lines,
+        return RPlan(o.optString("title").trim(), o.optString("lang").trim().lowercase().substringBefore('-'), o.optString("summary").trim(), false, o.optString("music").trim(), emptyList(), lines,
             o.optString("manner").trim(), VoiceCast.roles(o.optJSONArray("roles"), lines.map { it.who }))
+    }
+
+    /** One emoji of the answer; words and signs are not taken. */
+    private fun emoji(s: String): String = s.trim().takeIf { x -> x.isNotEmpty() && x.length <= 12 && x.none { it.isLetterOrDigit() || it.isWhitespace() || it.code < 128 } }.orEmpty()
+
+    const val EMOJI_RULE = "\n\nАНИМАЦИЯ: у каждой реплики emoji — один эмодзи по её смыслу, он выпрыгнет на экран. Если новость о смерти, беде или болезни, оставь emoji пустым. " +
+        "Числа в text пиши цифрами («40%», «25 000 долларов»): они появятся крупно."
+
+    /** [SCHEMA] with the emoji of the lines and the mood of the music. */
+    fun schema(emoji: Boolean, music: Boolean): JSONObject = SCHEMA.apply {
+        val p = getJSONObject("properties")
+        if (emoji) p.getJSONObject("lines").getJSONObject("items").getJSONObject("properties").put("emoji", JSONObject("""{"type":"STRING"}"""))
+        if (music) {
+            p.put("music", JSONObject().put("type", "STRING").put("enum", JSONArray(RetellMusic.ALL.map { it.id })))
+            getJSONArray("propertyOrdering").put("music")
+        }
     }
 
     // ---------- the pictures on the timeline ----------
@@ -198,13 +214,13 @@ object Retell {
     fun backFile(n: Int) = "retell_back_$n.jpg"
 
     /** Project [p] with the pictures under everything and the headline over them; what this section put there before is replaced. */
-    fun dress(p: EProject, plan: RPlan, a: RtArticle, head: Boolean, endMs: Long): EProject {
+    fun dress(p: EProject, plan: RPlan, a: RtArticle, head: Boolean, endMs: Long, lively: Boolean = false, low: Boolean = true): EProject {
         val fr = p.h.toFloat() / p.w
         val rest = p.blocks.filter { it.ask != MARK }
         val mine = ArrayList<EBlock>()
         fun add(b: EBlock) { mine += b.copy(id = StudioEdit.nextId(rest + mine), ask = MARK) }
         val s = slides(plan.lines, endMs)
-        s.forEachIndexed { k, x ->
+        if (lively) RetellMotion.pictures(s, a, fr).forEach { add(it) } else s.forEachIndexed { k, x ->
             val pic = a.pics.getOrNull(x.pic) ?: return@forEachIndexed
             // the old picture stays under the new one while that is coming in
             val len = (if (k < s.lastIndex) x.toMs + FADE_MS else x.toMs) - x.fromMs
@@ -231,9 +247,14 @@ object Retell {
             }
         }
         val pics = mine.size
+        if (lively) {
+            RetellMotion.accents(plan.lines, endMs, low).forEach { add(it) }
+            add(RetellMotion.bar(endMs))
+        }
+        val come = if (lively) "drop" else "none"
         if (head) {
-            if (plan.title.isNotBlank()) add(EBlock("", "text", 0, endMs, 0.5f, 0.115f, 0.9f, 0.24f, animIn = "none", animOut = "none", look = "plate", text = plan.title))
-            if (a.source.isNotBlank()) add(EBlock("", "text", 0, endMs, 0.5f, 0.205f, 0.6f, 0.08f, animIn = "none", animOut = "none", look = "shadow", text = a.source))
+            if (plan.title.isNotBlank()) add(EBlock("", "text", 0, endMs, 0.5f, 0.115f, 0.9f, 0.24f, animIn = come, animOut = "none", look = "plate", text = plan.title))
+            if (a.source.isNotBlank()) add(EBlock("", "text", 0, endMs, 0.5f, 0.205f, 0.6f, 0.08f, animIn = come, animOut = "none", look = "shadow", text = a.source))
         }
         return p.copy(blocks = mine.take(pics) + rest + mine.drop(pics))
     }

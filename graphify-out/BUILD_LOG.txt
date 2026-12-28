@@ -1,6 +1,6 @@
 # graphify build log
 Name: graphifyy
-Version: 0.9.134
+Version: 0.9.137
 Summary: AI coding assistant skill (Claude Code, CodeBuddy, Codex, OpenCode, Kilo Code, Cursor, Gemini CLI, Aider, OpenClaw, Factory Droid, Trae, Hermes, Kiro, Pi, Devin CLI, Google Antigravity) - turn any folder of code, docs, papers, images, or videos into a queryable knowledge graph
 Usage: graphify <command>
 
@@ -48,48 +48,48 @@ Commands:
     --force                 overwrite graph.json even if the rebuild has fewer nodes
                             (also: GRAPHIFY_FORCE=1 env var; use after refactors that delete code)
     --no-cluster            skip clustering, write raw extraction only
-  cluster-only <path>     rerun clustering on an existing graph.json and regenerate report
-    --no-viz                skip graph.html generation (useful for >5000 node graphs / CI)
-    --graph <path>          path to graph.json (default <path>/graphify-out/graph.json)
-    --no-label              keep 'Community N' placeholders (skip LLM community naming)
-    --backend=<name>        backend to use for community naming (default: auto-detect)
-    --model=<name>          model to use for community naming (claude-cli also reads GRAPHIFY_CLAUDE_CLI_MODEL)
-    --max-concurrency=N     parallel community-labeling LLM calls (default 4; forced to 1 for ollama/claude-cli)
-    --batch-size=N          communities per labeling LLM call (default 100, sized for ~16k context; use 40 for 8k)
-  label <path>            (re)name communities with the configured LLM backend, regenerate report
-    --missing-only         keep existing labels and only name missing/placeholder communities
-    --backend=<name>        backend to use (default: auto-detect from API keys)
-    --model=<name>          model to use for community naming (claude-cli also reads GRAPHIFY_CLAUDE_CLI_MODEL)
-    --max-concurrency=N     parallel labeling LLM calls (default 4; forced to 1 for ollama/claude-cli)
-    --batch-size=N          communities per labeling LLM call (default 100)
+    --history               also fold the rebuilt graph into the bitemporal
+                            history sidecar (graphify-out/history.json)
+  history <subcommand>    query the bitemporal history (valid/tx/commit axes, never deletes)
+    stats                   live vs tombstoned fact counts
+    timeline <selector>     version history of a node id/label or edge
+    as-of <ISO> [--tx ISO]  materialize the graph as of a valid/transaction time
+    at-commit <sha>         materialize the graph exactly as it was at a git commit
+    cite <selector>         show the source lines backing a fact (git-accurate)
+                            [--at-commit SHA | --as-of ISO] [--repo PATH] [--context N]
+    neighbors <node-id>     the edges/nodes incident to a node in a chosen view
+                            [--at-commit SHA | --as-of ISO] [--store DB]
+    export-sqlite <db>      write history to an indexed sqlite store (streamed queries)
+    as-of/at-commit --store <db>   answer from the sqlite store, not the JSON blob
+    ingest <graph.json>     fold a graph into history with a conflict policy
 [graphify extract] scanning /home/runner/work/_temp/src
-[graphify extract] found 359 code, 0 docs, 0 papers, 0 images
-[graphify extract] AST extraction on 359 code files...
-  AST cache: 0/359 files served from cache (0%); 359 to extract
-  AST extraction: 100/359 uncached files (27%) [4 workers]
-  AST extraction: 200/359 uncached files (55%) [4 workers]
-  AST extraction: 300/359 uncached files (83%) [4 workers]
-  AST extraction: 359/359 uncached files (100%) [4 workers]
+[graphify extract] found 361 code, 0 docs, 0 papers, 0 images
+[graphify extract] AST extraction on 361 code files...
+  AST cache: 0/361 files served from cache (0%); 361 to extract
+  AST extraction: 100/361 uncached files (27%) [4 workers]
+  AST extraction: 200/361 uncached files (55%) [4 workers]
+  AST extraction: 300/361 uncached files (83%) [4 workers]
+  AST extraction: 361/361 uncached files (100%) [4 workers]
   warning: 20 file(s) had syntax errors and may be partially extracted: app/src/main/java/org/schabi/newpipe/lumen/AudioEditorActivity.kt (error region at line 1, 64 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/AudioEngine.kt (error region at line 397, 48 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/Board.kt (error region at line 116, 36 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/BoardActivity.kt (error region at line 1, 63 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/ChannelActivity.kt (error region at line 15, 6 symbol(s) extracted) (+15 more)
-[graphify extract] wrote /home/runner/work/_temp/src/graphify-out/graph.json: 10103 nodes, 36045 edges, 274 communities
+[graphify extract] wrote /home/runner/work/_temp/src/graphify-out/graph.json: 10138 nodes, 36186 edges, 278 communities
 [graphify extract] wrote /home/runner/work/_temp/src/graphify-out/.graphify_analysis.json
 [graphify extract] next: run `graphify cluster-only /home/runner/work/_temp/src` to generate GRAPH_REPORT.md and name communities
 exit=0
 Loading existing graph...
-Graph: 10103 nodes, 36045 edges
+Graph: 10138 nodes, 36186 edges
 Re-clustering...
-Done - 274 communities. GRAPH_REPORT.md and graph.json updated (--no-viz; graph.html removed).
+Done - 278 communities. GRAPH_REPORT.md and graph.json updated (--no-viz; graph.html removed).
 cluster exit=0
-graph_map: 274 communities named, 359 files mapped
+graph_map: 278 communities named, 361 files mapped
 map exit=0
-total 21900
-drwxr-xr-x 3 runner runner     4096 Dec 27 14:52 .
-drwxr-xr-x 4 runner runner     4096 Dec 27 14:52 ..
--rw-r--r-- 1 runner runner   845659 Dec 27 14:52 .graphify_analysis.json
--rw-r--r-- 1 runner runner   767135 Dec 27 14:52 .graphify_partition_cache.json
--rw-r--r-- 1 runner runner       27 Dec 27 14:52 .graphify_root
--rw-r--r-- 1 runner runner     6871 Dec 27 14:52 BUILD_LOG.txt
--rw-r--r-- 1 runner runner    98880 Dec 27 14:52 GRAPH_REPORT.md
-drwxr-xr-x 3 runner runner     4096 Dec 27 14:52 cache
--rw-r--r-- 1 runner runner 20589514 Dec 27 14:52 graph.json
--rw-r--r-- 1 runner runner    87228 Dec 27 14:52 manifest.json
+total 21980
+drwxr-xr-x 3 runner runner     4096 Dec 28 07:16 .
+drwxr-xr-x 4 runner runner     4096 Dec 28 07:15 ..
+-rw-r--r-- 1 runner runner   849066 Dec 28 07:16 .graphify_analysis.json
+-rw-r--r-- 1 runner runner   769854 Dec 28 07:16 .graphify_partition_cache.json
+-rw-r--r-- 1 runner runner       27 Dec 28 07:16 .graphify_root
+-rw-r--r-- 1 runner runner     6628 Dec 28 07:16 BUILD_LOG.txt
+-rw-r--r-- 1 runner runner   101623 Dec 28 07:16 GRAPH_REPORT.md
+drwxr-xr-x 3 runner runner     4096 Dec 28 07:16 cache
+-rw-r--r-- 1 runner runner 20668041 Dec 28 07:16 graph.json
+-rw-r--r-- 1 runner runner    87682 Dec 28 07:16 manifest.json

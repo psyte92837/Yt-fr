@@ -168,6 +168,44 @@ object TplPicker {
         }
     }
 
+    /** The 100 plates of a headline ([HeadStyles]) by groups; [onPick] gets an id, "auto" or "" (the plain one). */
+    fun heads(host: LumenBase, dir: File, styleDir: File, selected: String, onPick: (String) -> Unit) {
+        val ctx: Context = host
+        val prefs = Lumen.prefs
+        var area = TextStyles.of(selected)?.area?.takeIf { x -> HeadStyles.AREAS.any { it.id == x } } ?: prefs.getString("tpl_head_area", null)?.takeIf { x -> HeadStyles.AREAS.any { it.id == x } }
+            ?: HeadStyles.AREAS.first().id
+        host.bottomSheet(t("🏷 100 плашек для названия", "🏷 100 headline plates")) { dismiss ->
+            fun pick(id: String) { dismiss(); onPick(id) }
+            button(t("✨ Подбирать автоматически по новости", "✨ Pick automatically by the news"), primary = selected == HeadStyles.AUTO) { pick(HeadStyles.AUTO) }
+            button(t("Обычная тёмная плашка", "The plain dark plate"), style = BtnStyle.TEXT) { pick(HeadStyles.PLAIN) }
+            val q = edit(t("🔍 Поиск: красная, неон, золото…", "🔍 Search: red, neon, gold…"))
+            val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            fun fill() {
+                val query = q.text.toString().trim()
+                val list = if (query.isNotEmpty()) HeadStyles.search(query).take(24) else HeadStyles.inArea(area)
+                grid(ctx, box, list.map { st ->
+                    val pv = TplPreview(ctx, dir, styleDir, TEXT_LOOP) { w, h -> textBlock(st, w, h, t("Главная новость этого дня", "The main news of the day")) }
+                    card(ctx, pv, 84, TextStyles.name(st, ru), "", st.id == selected) {
+                        prefs.edit().putString("tpl_head_area", st.area).apply()
+                        pick(st.id)
+                    }
+                })
+            }
+            add(choiceChips(ctx, HeadStyles.AREAS.map { it.id to HeadStyles.areaName(it.id, ru) }, area) {
+                area = it
+                q.setText("")
+                fill()
+            }, 4)
+            q.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) = fill()
+            })
+            add(box, 4)
+            fill()
+        }
+    }
+
     /** «📚 Готовые схемы»: 100 scheme templates of known frameworks by field with a search; a tap picks one. */
     fun schemes(host: LumenBase, dir: File, styleDir: File, look: String? = null, onPick: (SchemeTpl) -> Unit) {
         val ctx: Context = host

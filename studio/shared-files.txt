@@ -28,6 +28,7 @@ FreeAi.kt
 FreeAiActivity.kt
 FreeAiStore.kt
 GeminiVoice.kt
+HeadStyles.kt
 MyVoices.kt
 VoiceCast.kt
 VoiceCastUi.kt

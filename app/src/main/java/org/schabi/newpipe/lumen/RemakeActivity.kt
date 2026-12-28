@@ -332,6 +332,8 @@ class RemakeActivity : LumenBase() {
         val news = o.mode == Remake.BY_NEWS
         if (news) {
             check(t("🎞 Динамичная картинка: камера, вылеты, числа и эмодзи", "🎞 Lively picture: camera, flying cards, numbers and emoji"), o.lively) { set(o.copy(lively = it)) }
+            // in the form of a retelling the headline has a card of its own
+            if (!full) headOptions(this, o) { set(o.copy(head = it.head, headStyle = it.headStyle, headSrc = it.headSrc)) }
             musicOptions(this, o) { set(o.copy(music = it.music, musicVol = it.musicVol)) }
         }
         if (o.voice || full) spinner(t("Ускорять озвучку, чтобы фраза уложилась в свой кадр", "Speed the voice up so a line fits its shot"), tempoChoices(), o.maxTempo.toString()) {
@@ -367,6 +369,24 @@ class RemakeActivity : LumenBase() {
         }
     }
 
+
+    /** The headline at the top of a retelling: shown or not, its plate picked by the news or one of 100. */
+    internal fun headOptions(c: Col, start: ROptions, onChange: (ROptions) -> Unit) = with(c) {
+        var o = start
+        fun set(n: ROptions) { o = n; onChange(n) }
+        fun label() = t("🏷 Вид плашки: ", "🏷 Plate: ") + when (o.headStyle) {
+            HeadStyles.AUTO -> t("✨ авто по новости", "✨ auto by the news")
+            else -> TextStyles.of(o.headStyle)?.let { TextStyles.name(it, ru) } ?: t("обычная", "plain")
+        }
+        val b = btn(ctx, label(), style = BtnStyle.OUTLINED) {}
+        check(t("Название новости сверху", "Headline at the top"), o.head) { set(o.copy(head = it)); b.visibility = if (it) View.VISIBLE else View.GONE }
+        b.setOnClickListener {
+            TplPicker.heads(this@RemakeActivity, cacheDir, StudioEditStore.styleDir(this@RemakeActivity), o.headStyle) { id -> set(o.copy(headStyle = id)); b.text = label() }
+        }
+        b.visibility = if (o.head) View.VISIBLE else View.GONE
+        add(b, 4)
+        check(t("Название сайта", "Name of the site"), o.headSrc) { set(o.copy(headSrc = it)) }
+    }
 
     /** Background music of a retelling: composed by mood on the phone, or the author's own file. */
     private fun musicOptions(c: Col, start: ROptions, onChange: (ROptions) -> Unit) = with(c) {
@@ -976,7 +996,7 @@ class RemakeActivity : LumenBase() {
             if (i.opt.mode == Remake.BY_NEWS) btn(this, t("↻ Пересказать ещё раз", "↻ Retell again"), style = BtnStyle.OUTLINED) {
                 retell.input = i.url.ifBlank { i.caption }
                 // the motion and the music stay as chosen now: an earlier video may be older than they are
-                RetellPrefs.opt = RetellPrefs.opt.let { now -> i.opt.copy(lively = now.lively, music = now.music, musicVol = now.musicVol) }
+                RetellPrefs.opt = RetellPrefs.opt.let { now -> i.opt.copy(lively = now.lively, music = now.music, musicVol = now.musicVol, head = now.head, headStyle = now.headStyle, headSrc = now.headSrc) }
                 RetellPrefs.sec = Math.round(i.durMs / 1000f)
                 RetellPrefs.wish = i.prompt
                 shown = ""

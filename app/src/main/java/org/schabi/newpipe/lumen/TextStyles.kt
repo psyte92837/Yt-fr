@@ -579,7 +579,7 @@ object TextStyles {
             hot = c(0xFFFFF3A0), motion = "zoom", anim = "fade", words = 3)
     )
 
-    private val byId: Map<String, TextStyle> by lazy { ALL.associateBy { it.id } }
+    private val byId: Map<String, TextStyle> by lazy { (ALL + HeadStyles.ALL).associateBy { it.id } }
 
     fun of(id: String): TextStyle? = byId[id]
 

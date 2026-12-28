@@ -236,7 +236,7 @@ object Retell {
         val at = Remake.layOut(got.map { it.text }, room).lines
         val lines = got.mapIndexed { k, l -> l.copy(fromMs = at[k].fromMs, toMs = at[k].toMs, pic = shown[k]) }
         return RPlan(o.optString("title").trim(), o.optString("lang").trim().lowercase().substringBefore('-'), o.optString("summary").trim(), false, o.optString("music").trim(), emptyList(), lines,
-            o.optString("manner").trim(), VoiceCast.roles(o.optJSONArray("roles"), lines.map { it.who }))
+            o.optString("manner").trim(), VoiceCast.roles(o.optJSONArray("roles"), lines.map { it.who }), o.optString("plate").trim())
     }
 
     /** One emoji of the answer; words and signs are not taken. */
@@ -246,8 +246,12 @@ object Retell {
         "Числа в text пиши цифрами («40%», «25 000 долларов»): они появятся крупно."
 
     /** [SCHEMA] with the emoji of the lines and the mood of the music. */
-    fun schema(emoji: Boolean, music: Boolean, link: Boolean = false): JSONObject = SCHEMA.apply {
+    fun schema(emoji: Boolean, music: Boolean, link: Boolean = false, plate: Boolean = false): JSONObject = SCHEMA.apply {
         val p = getJSONObject("properties")
+        if (plate) {
+            p.put("plate", JSONObject().put("type", "STRING").put("enum", JSONArray(HeadStyles.KINDS)))
+            getJSONArray("propertyOrdering").put("plate")
+        }
         if (link) {
             p.put("read", JSONObject().put("type", "BOOLEAN"))
             getJSONArray("required").put("read")
@@ -280,8 +284,34 @@ object Retell {
     fun picFile(n: Int) = "retell_$n.jpg"
     fun backFile(n: Int) = "retell_back_$n.jpg"
 
+    /** The headline and the name of the site at the top. */
+    fun heads(plan: RPlan, a: RtArticle, head: Boolean, style: String, src: Boolean, endMs: Long, mood: String, lively: Boolean): List<EBlock> {
+        val st = if (style == HeadStyles.AUTO) HeadStyles.pick(plan.plate, mood, plan.title) else TextStyles.of(style)
+        val come = if (lively) "drop" else "none"
+        val shown = head && plan.title.isNotBlank()
+        // letters the font does not have come from one that does
+        val font = if (st == null) "" else Remake.fontFor(plan.title, st.id)
+        return listOfNotNull(
+            if (!shown) null else EBlock("", "text", 0, endMs, 0.5f, 0.115f, if (st?.plate == "band") 1f else 0.92f, if (st?.plate == "band") 0.23f else 0.25f,
+                animIn = if (st == null || !lively) come else st.anim, animOut = "none", look = st?.look ?: "plate", text = plan.title, over = if (font.isEmpty()) null else BlockLook(font = font)),
+            if (!src || a.source.isBlank()) null else EBlock("", "text", 0, endMs, 0.5f, if (shown) 0.21f else 0.07f, 0.6f, 0.08f, animIn = come, animOut = "none", look = "shadow", text = a.source))
+    }
+
+    /** Is [b] the headline or the source? The numbers said by the voice are the accent texts. */
+    fun isHead(b: EBlock): Boolean = b.ask == MARK && b.kind == "text" && b.look != "accent"
+
+    /** [p] with another headline and nothing else changed. */
+    fun rehead(p: EProject, heads: List<EBlock>): EProject {
+        val at = p.blocks.indexOfFirst { isHead(it) }.let { k -> if (k >= 0) k else p.blocks.indexOfLast { it.ask == MARK } + 1 }
+        val rest = p.blocks.filterNot { isHead(it) }
+        val mine = ArrayList<EBlock>()
+        heads.forEach { mine += it.copy(id = StudioEdit.nextId(p.blocks + mine), ask = MARK) }
+        return p.copy(blocks = rest.take(at) + mine + rest.drop(at))
+    }
+
     /** Project [p] with the pictures under everything and the headline over them; what this section put there before is replaced. */
-    fun dress(p: EProject, plan: RPlan, a: RtArticle, head: Boolean, endMs: Long, lively: Boolean = false, low: Boolean = true): EProject {
+    fun dress(p: EProject, plan: RPlan, a: RtArticle, head: Boolean, endMs: Long, lively: Boolean = false, low: Boolean = true,
+              style: String = HeadStyles.PLAIN, src: Boolean = head, mood: String = ""): EProject {
         val fr = p.h.toFloat() / p.w
         val rest = p.blocks.filter { it.ask != MARK }
         val mine = ArrayList<EBlock>()
@@ -318,11 +348,7 @@ object Retell {
             RetellMotion.accents(plan.lines, endMs, low).forEach { add(it) }
             add(RetellMotion.bar(endMs))
         }
-        val come = if (lively) "drop" else "none"
-        if (head) {
-            if (plan.title.isNotBlank()) add(EBlock("", "text", 0, endMs, 0.5f, 0.115f, 0.9f, 0.24f, animIn = come, animOut = "none", look = "plate", text = plan.title))
-            if (a.source.isNotBlank()) add(EBlock("", "text", 0, endMs, 0.5f, 0.205f, 0.6f, 0.08f, animIn = come, animOut = "none", look = "shadow", text = a.source))
-        }
+        heads(plan, a, head, style, src, endMs, mood, lively).forEach { add(it) }
         return p.copy(blocks = mine.take(pics) + rest + mine.drop(pics))
     }
     private const val PIC_Y = 0.45f

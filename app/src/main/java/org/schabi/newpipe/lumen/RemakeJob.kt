@@ -267,6 +267,8 @@ object RemakeJob {
         // another motion: the pictures are put anew
         if (i.opt.mode == Remake.BY_NEWS && opt.lively != i.opt.lively && i.project.isNotEmpty())
             StudioEditStore.load(StudioEditStore.dir(ctx, i.project))?.let { p -> StudioEditStore.save(ctx, p.copy(blocks = p.blocks.filter { it.ask != Retell.MARK })) }
+        else if (i.opt.mode == Remake.BY_NEWS && i.project.isNotEmpty() && (opt.head != i.opt.head || opt.headStyle != i.opt.headStyle || opt.headSrc != i.opt.headSrc))
+            RemakeRetell.rehead(ctx, i, opt)
         go(ctx, id, onEnd)
     }
 

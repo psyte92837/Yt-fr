@@ -41,6 +41,7 @@ object RetellPrefs {
         get() = (p.getString("retell_opt", null)?.let { s -> runCatching { Remake.itemFrom(JSONObject(s).apply {
             // kept before there was motion and music: the new things are on
             if (!has("lively")) put("lively", true).put("music", RetellMusic.AUTO)
+            if (!has("headStyle")) put("headStyle", HeadStyles.AUTO)
         }) }.getOrNull()?.opt } ?: RemakePrefs.opt.copy(lang = "", tail = "", subs = "voice", voice = true))
             .copy(mode = Remake.BY_NEWS, original = 0)
         set(v) = p.edit().putString("retell_opt", Remake.itemJson(RItem("x", "", 0, "", v)).toString()).apply()
@@ -267,11 +268,12 @@ object RemakeRetell {
         say(if (link) t("Gemini читает статью по ссылке и пересказывает…", "Gemini is reading the article by its link and retelling it…") else t("Gemini пересказывает новость…", "Gemini is retelling the news…"))
         val auto = i.opt.voice && i.opt.tone == Remake.TONE_AUTO
         val cast = if (i.opt.voice) i.opt.cast else CastOpt()
+        val plate = i.opt.head && i.opt.headStyle == HeadStyles.AUTO
         val text = Retell.prompt(Prompts.get("remake_retell"), if (link) a.copy(text = Retell.byLink(a.url)) else a, i.durMs, i.opt.lang, i.prompt, i.opt.tail, if (Settings.lang == "ru") "Русский" else "Английский") +
             Retell.lengthRule(i.durMs, i.opt.tail) + (if (link) Retell.linkRule(i.prompt.isBlank()) else "") +
             VoiceCast.comicRule(i.opt.cast.comic) + VoiceCast.rule(cast, false) + (if (auto) Remake.MANNER_RULE else "") +
-            (if (i.opt.lively) Retell.EMOJI_RULE else "") + if (i.opt.music == RetellMusic.AUTO) RetellMusic.RULE else ""
-        val schema = Retell.schema(i.opt.lively, i.opt.music == RetellMusic.AUTO, link)
+            (if (i.opt.lively) Retell.EMOJI_RULE else "") + (if (i.opt.music == RetellMusic.AUTO) RetellMusic.RULE else "") + if (plate) HeadStyles.RULE else ""
+        val schema = Retell.schema(i.opt.lively, i.opt.music == RetellMusic.AUTO, link, plate)
         save { it.copy(sent = text) }
         val pics = sheet(i.id, a)
         var by = ""
@@ -378,7 +380,18 @@ object RemakeRetell {
             }
         }
         RemakeLog.i(i.id, "pictures: ${if (i.opt.lively) "lively" else "slow"} · voice to $spoken ms · video $end ms")
-        StudioEditStore.save(ctx, Retell.dress(p, plan, a, i.opt.head, end, i.opt.lively, i.opt.subY >= 0.5f))
+        StudioEditStore.save(ctx, Retell.dress(p, plan, a, i.opt.head, end, i.opt.lively, i.opt.subY >= 0.5f, i.opt.headStyle, i.opt.headSrc, mood(i, i.opt)))
+    }
+
+    private fun mood(i: RItem, opt: ROptions): String = RetellMusic.pick(RetellMusic.AUTO, i.plan?.sound.orEmpty(), opt.tone)?.id.orEmpty()
+
+    /** Another headline ([opt]) for the made video [i]; its pictures and everything done in the editor stay. */
+    fun rehead(ctx: Context, i: RItem, opt: ROptions) {
+        val a = article(i.id) ?: return
+        val plan = i.plan ?: return
+        val p = StudioEditStore.load(StudioEditStore.dir(ctx, i.project)) ?: return
+        val end = p.blocks.filter { it.ask == Retell.MARK }.maxOfOrNull { it.endMs } ?: EditTrack.total(EditTrack.of(p))
+        StudioEditStore.save(ctx, Retell.rehead(p, Retell.heads(plan, a, opt.head, opt.headStyle, opt.headSrc, end, mood(i, opt), opt.lively)))
     }
     private const val END_MS = 500L
 

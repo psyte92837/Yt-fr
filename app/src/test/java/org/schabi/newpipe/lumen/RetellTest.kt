@@ -298,4 +298,48 @@ class RetellTest {
         assertEquals(true, reply(""","urlContextMetadata":{"urlMetadata":[{"retrievedUrl":"$u","urlRetrievalStatus":"URL_RETRIEVAL_STATUS_ERROR"},{"urlRetrievalStatus":"URL_RETRIEVAL_STATUS_SUCCESS"}]}"""))
         assertEquals(false, reply(""","urlContextMetadata":{"urlMetadata":[{"urlRetrievalStatus":"URL_RETRIEVAL_STATUS_ERROR"}]}"""))
     }
+
+    @Test
+    fun hundredHeadlinePlates() {
+        val all = HeadStyles.ALL
+        assertEquals(100, all.size)
+        assertEquals(100, all.map { it.id }.toSet().size)
+        assertEquals(100, all.map { it.name }.toSet().size)
+        assertEquals(100, all.map { it.nameEn }.toSet().size)
+        assertEquals(100, all.map { it.copy(id = "", name = "", nameEn = "", area = "") }.toSet().size)
+        assertTrue(HeadStyles.AREAS.all { HeadStyles.inArea(it.id).size == 10 })
+        // the same rules of reading as for the subtitles; the groups are their own
+        val bad = all.associate { it.id to TextStyles.problems(it).filterNot { p -> p.startsWith("area") } }.filterValues { it.isNotEmpty() }
+        assertTrue(bad.toString(), bad.isEmpty())
+        assertTrue(all.all { TextStyles.ofLook(it.look) == it } && TextStyles.ALL.none { it in all })
+        assertTrue(HeadStyles.search("неон").isNotEmpty() && HeadStyles.search("gold").size >= 3)
+    }
+
+    @Test
+    fun plateIsOptionalAndPicked() {
+        assertEquals("h_tech", HeadStyles.pick("Tech", "sad", "T").area)
+        assertEquals("h_drama", HeadStyles.pick("?", "mystery", "T").area)
+        assertEquals(HeadStyles.pick("news", "", "Один"), HeadStyles.pick("news", "", " Один"))
+        assertTrue((1..60).map { HeadStyles.pick("news", "", "Новость $it").id }.toSet().size >= 7)
+        assertTrue(HeadStyles.KINDS.all { "$it — " in HeadStyles.RULE })
+        val plan = RPlan("Заголовок", "ru", "", false, "", emptyList(), said, plate = "biz")
+        val base = EProject("e", "", 720, 1280, 13_000)
+        fun top(head: Boolean, style: String, src: Boolean) = Retell.dress(base, plan, art, head, 12_800, true, true, style, src).blocks.filter { Retell.isHead(it) }
+        assertEquals(emptyList<EBlock>(), top(false, HeadStyles.AUTO, false))
+        assertEquals(listOf("news.example"), top(false, HeadStyles.AUTO, true).map { it.text })
+        assertEquals("plate", top(true, HeadStyles.PLAIN, false).single().look)
+        assertEquals("ts:h_luxe_1", top(true, "h_luxe_1", false).single().look)
+        assertTrue(top(true, HeadStyles.AUTO, true).first().look.startsWith("ts:h_biz_"))
+        // another plate on a made video: only the headline changes
+        val p = Retell.dress(base, plan, art, true, 12_800, true, true, "h_luxe_1", true)
+        val q = Retell.rehead(p, Retell.heads(plan, art, true, "h_fun_1", false, 12_800, "", true))
+        assertEquals(p.blocks.filterNot { Retell.isHead(it) }, q.blocks.filterNot { Retell.isHead(it) })
+        assertEquals(listOf("ts:h_fun_1"), q.blocks.filter { Retell.isHead(it) }.map { it.look })
+        assertEquals(q.blocks.size, q.blocks.map { it.id }.toSet().size)
+        val none = Retell.rehead(q, emptyList())
+        assertEquals(2, Retell.rehead(none, Retell.heads(plan, art, true, HeadStyles.AUTO, true, 12_800, "", true)).blocks.count { Retell.isHead(it) })
+        assertEquals("biz", Remake.itemFrom(Remake.itemJson(RItem("r1", page, 1, "", ROptions(headStyle = "h_fun_2", headSrc = false), plan = plan)))!!.let { assertEquals("h_fun_2", it.opt.headStyle); assertFalse(it.opt.headSrc); it.plan!!.plate })
+        assertTrue("luxe" in Retell.schema(false, false, plate = true).toString())
+        assertEquals("tech", Retell.parse("""{"title":"T","plate":"tech","lines":[{"text":"Один","pic":0}]}""", 30_000, "", 0)!!.plate)
+    }
 }

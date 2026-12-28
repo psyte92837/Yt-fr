@@ -182,7 +182,9 @@ data class RPlan(
     /** How the lines are to be read, by Gemini ([ROptions.tone] "auto"). */
     val manner: String = "",
     /** Who speaks, with their voices ([ROptions.cast]). */
-    val roles: List<CastRole> = emptyList()
+    val roles: List<CastRole> = emptyList(),
+    /** Which kind of headline plate suits the news, by Gemini ([HeadStyles.KINDS]). */
+    val plate: String = ""
 )
 
 /** A blurred area of the frame (fractions, left-top-right-bottom) from [fromMs] to [toMs]. */
@@ -228,13 +230,16 @@ data class ROptions(
     val wish: String = "",
     /** Several voices, intonations of the lines and a joking style. */
     val cast: CastOpt = CastOpt(),
-    /** Retelling of a news: the headline and the source at the top of the frame. */
+    /** Retelling of a news: the headline at the top of the frame. */
     val head: Boolean = true,
     /** Retelling of a news: moving camera, flying cards, numbers and emoji ([RetellMotion]); off — slow slides. */
     val lively: Boolean = true,
     /** Retelling of a news: a mood of [RetellMusic], "auto", "own" (the author's file) or "" — none; its loudness in percent. */
     val music: String = RetellMusic.AUTO,
-    val musicVol: Int = RetellMusic.VOLUME
+    val musicVol: Int = RetellMusic.VOLUME,
+    /** The plate of the headline: [HeadStyles.AUTO], an id of [HeadStyles] or "" — the plain one; and the name of the site under it. */
+    val headStyle: String = HeadStyles.AUTO,
+    val headSrc: Boolean = true
 ) {
     /** Lines go by shots in this variant. */
     val shots: Boolean get() = byShot && (mode == Remake.BY_VIDEO || byShotOwn)
@@ -1108,7 +1113,7 @@ object Remake {
 
     // ---------- history ----------
 
-    private fun planJson(p: RPlan) = JSONObject().put("title", p.title).put("manner", p.manner)
+    private fun planJson(p: RPlan) = JSONObject().put("title", p.title).put("manner", p.manner).put("plate", p.plate)
         .put("roles", JSONArray().apply { p.roles.forEach { put(JSONObject().put("name", it.name).put("gender", it.gender).put("about", it.about).put("voice", it.voice)) } }).put("lang", p.lang).put("summary", p.summary).put("speech", p.speech).put("sound", p.sound)
         .put("scenes", JSONArray().apply { p.scenes.forEach { put(JSONObject().put("from", it.fromMs).put("to", it.toMs).put("what", it.what).put("text", it.onScreen)) } })
         .put("lines", JSONArray().apply {
@@ -1120,13 +1125,13 @@ object Remake {
     private fun planFrom(o: JSONObject) = RPlan(o.optString("title"), o.optString("lang"), o.optString("summary"), o.optBoolean("speech"), o.optString("sound"),
         objects(o.optJSONArray("scenes")).map { RScene(it.optLong("from"), it.optLong("to"), it.optString("what"), it.optString("text")) },
         objects(o.optJSONArray("lines")).map { RLine(it.optLong("from"), it.optLong("to"), it.optString("text"), it.optString("tr"), it.optLong("at", -1), it.optLong("len"), it.optString("detail"), it.optString("who"), it.optString("say"), it.optInt("pic", -1), it.optString("emoji")) }, o.optString("manner"),
-        objects(o.optJSONArray("roles")).map { CastRole(it.optString("name"), it.optString("gender"), it.optString("about"), it.optString("voice")) })
+        objects(o.optJSONArray("roles")).map { CastRole(it.optString("name"), it.optString("gender"), it.optString("about"), it.optString("voice")) }, o.optString("plate"))
 
     fun itemJson(i: RItem): JSONObject = JSONObject().put("id", i.id).put("url", i.url).put("at", i.at).put("prompt", i.prompt)
         .put("lang", i.opt.lang).put("quality", i.opt.quality).put("voice", i.opt.voice).put("voiceName", i.opt.voiceName).put("voiceModel", i.opt.voiceModel)
         .put("original", i.opt.original).put("subs", i.opt.subs).put("style", i.opt.style).put("subY", i.opt.subY.toDouble()).put("model", i.opt.model).put("clip", i.opt.clip).put("clipAt", i.opt.clipAtMs).put("proof", i.opt.proof).put("mode", i.opt.mode).put("fit", i.opt.fit).put("proofSec", i.opt.proofSec)
         .put("byShot", i.opt.byShot).put("shift", i.opt.shiftMs).put("tail", i.opt.tail).put("maxTempo", i.opt.maxTempo).put("byShotOwn", i.opt.byShotOwn)
-        .put("clipTrans", i.opt.clipTrans).put("clipTransMs", i.opt.clipTransMs).put("tone", i.opt.tone).put("wish", i.opt.wish).put("cast", i.opt.cast.json()).put("head", i.opt.head).put("lively", i.opt.lively).put("music", i.opt.music).put("musicVol", i.opt.musicVol).put("voiceUsed", i.voiceUsed).put("wishOff", i.wishOff).put("by", JSONObject(i.by))
+        .put("clipTrans", i.opt.clipTrans).put("clipTransMs", i.opt.clipTransMs).put("tone", i.opt.tone).put("wish", i.opt.wish).put("cast", i.opt.cast.json()).put("head", i.opt.head).put("lively", i.opt.lively).put("music", i.opt.music).put("musicVol", i.opt.musicVol).put("headStyle", i.opt.headStyle).put("headSrc", i.opt.headSrc).put("voiceUsed", i.voiceUsed).put("wishOff", i.wishOff).put("by", JSONObject(i.by))
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
         .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs).put("batch", i.batch).put("caption", i.caption)
@@ -1145,7 +1150,7 @@ object Remake {
                 o.optBoolean("byShot", false), o.optLong("shift"), o.optString("tail"), o.optDouble("maxTempo", 2.0), o.optBoolean("byShotOwn", false),
                 o.optString("clipTrans", ""), o.optLong("clipTransMs", 500), o.optString("tone"), o.optString("wish"), CastOpt.from(o.optJSONObject("cast")), o.optBoolean("head", true),
                 // videos made before the motion and the music stay as they were
-                o.optBoolean("lively", false), o.optString("music"), o.optInt("musicVol", RetellMusic.VOLUME).coerceIn(0, 100)),
+                o.optBoolean("lively", false), o.optString("music"), o.optInt("musicVol", RetellMusic.VOLUME).coerceIn(0, 100), o.optString("headStyle"), o.optBoolean("headSrc", o.optBoolean("head", true))),
             o.optString("state", "error"), o.optString("error"), o.optString("srcTitle"), o.optString("channel"), o.optLong("dur"),
             o.optString("sent"), o.optString("usedModel"), o.optInt("inTok"), o.optInt("outTok"), o.optJSONObject("plan")?.let { planFrom(it) },
             o.optString("project"), o.optString("file"), o.optString("saved"), o.optInt("w"), o.optInt("h"), o.optLong("bytes"), o.optLong("took"),

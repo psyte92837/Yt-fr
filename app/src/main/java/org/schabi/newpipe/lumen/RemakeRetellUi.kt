@@ -25,7 +25,11 @@ internal class RemakeRetellUi(private val a: RemakeActivity) {
             add(choiceChips(ctx, Retell.SECS.map { it to t("$it с", "$it s") }, RetellPrefs.sec) { own.setText(it.toString()) }, 4)
         }
         c.card {
-            h2(t("3. Как", "3. How"))
+            h2(t("3. Плашка с названием", "3. Headline plate"))
+            a.headOptions(this, RetellPrefs.opt) { o -> RetellPrefs.opt = RetellPrefs.opt.copy(head = o.head, headStyle = o.headStyle, headSrc = o.headSrc) }
+        }
+        c.card {
+            h2(t("4. Как", "4. How"))
             button(t("📚 100 шаблонов пересказа", "📚 100 retelling templates"), style = BtnStyle.TONAL) { a.retellTemplates { a.redraw() } }
             RetellTemplates.of(RetellPrefs.wish)?.let { r ->
                 muted(t("Выбран шаблон: ${r.emoji} ${r.ru}. Интонация шаблона: ${VoiceTone.label(VoiceTone.of(r.tone), true)}, ${r.say}. Её можно сменить ниже, в «Манере голоса».",
@@ -33,8 +37,7 @@ internal class RemakeRetellUi(private val a: RemakeActivity) {
             }
             edit(t("Пожелания: с юмором, для подростков… (необязательно)", "Wishes: with humour, for teenagers… (optional)"), RetellPrefs.wish, multiline = true).addTextChangedListener(a.changed { RetellPrefs.wish = it })
             edit(t("Призыв в конце (необязательно)", "Call at the end (optional)"), RetellPrefs.opt.tail, multiline = true).addTextChangedListener(a.changed { s -> RetellPrefs.opt = RetellPrefs.opt.copy(tail = s.trim()) })
-            check(t("Заголовок и источник сверху", "Headline and source at the top"), RetellPrefs.opt.head) { RetellPrefs.opt = RetellPrefs.opt.copy(head = it) }
-            with(a) { options(RetellPrefs.opt, full = true, section = false) { o -> RetellPrefs.opt.let { now -> RetellPrefs.opt = o.copy(tail = now.tail, head = now.head) } } }
+            with(a) { options(RetellPrefs.opt, full = true, section = false) { o -> RetellPrefs.opt.let { now -> RetellPrefs.opt = o.copy(tail = now.tail, head = now.head, headStyle = now.headStyle, headSrc = now.headSrc) } } }
         }
         c.button(t("🗞 Пересказать новость", "🗞 Retell the news"), primary = true) { start() }
     }

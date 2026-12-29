@@ -33,11 +33,15 @@ HtmlActivity.kt
 HtmlFilm.kt
 HtmlHost.kt
 HtmlJob.kt
+HtmlLog.kt
+HtmlScript.kt
 HtmlShow.kt
 HtmlStore.kt
+HtmlSubs.kt
 HtmlVoice.kt
 MyVoices.kt
 VoiceCast.kt
+VoiceLangs.kt
 VoiceCastUi.kt
 VoiceTone.kt
 AzureSpeech.kt

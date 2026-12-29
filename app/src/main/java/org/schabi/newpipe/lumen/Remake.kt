@@ -360,17 +360,9 @@ object Remake {
     fun nextModel(code: Int): Boolean = code == 429 || code == 404 || code in 500..599
 
     /** Languages offered (code, Russian name, English name); "" = as the prompt says. */
-    val LANGS = listOf(
-        Triple("", "По промпту", "As in the prompt"),
-        Triple("ru", "Русский", "Russian"), Triple("tt", "Татарский", "Tatar"), Triple("en", "Английский", "English"), Triple("ba", "Башкирский", "Bashkir"),
-        Triple("kk", "Казахский", "Kazakh"), Triple("ky", "Киргизский", "Kyrgyz"), Triple("uz", "Узбекский", "Uzbek"), Triple("tg", "Таджикский", "Tajik"),
-        Triple("az", "Азербайджанский", "Azerbaijani"), Triple("tr", "Турецкий", "Turkish"), Triple("uk", "Украинский", "Ukrainian"), Triple("be", "Белорусский", "Belarusian"),
-        Triple("hy", "Армянский", "Armenian"), Triple("ka", "Грузинский", "Georgian"), Triple("de", "Немецкий", "German"), Triple("fr", "Французский", "French"),
-        Triple("es", "Испанский", "Spanish"), Triple("it", "Итальянский", "Italian"), Triple("pt", "Португальский", "Portuguese"), Triple("pl", "Польский", "Polish"),
-        Triple("ar", "Арабский", "Arabic"), Triple("hi", "Хинди", "Hindi"), Triple("zh", "Китайский", "Chinese"), Triple("ja", "Японский", "Japanese"), Triple("ko", "Корейский", "Korean")
-    )
+    val LANGS = VoiceLangs.ALL
 
-    fun langRu(code: String): String = LANGS.firstOrNull { it.first == code && code.isNotEmpty() }?.second ?: code
+    fun langRu(code: String): String = VoiceLangs.ru(code)
 
     // ---------- request ----------
 
@@ -646,14 +638,7 @@ object Remake {
     /** [text] as the voice has to say it in [lang]: Tatar gets its figures in words. */
     fun spoken(text: String, lang: String): String = if (lang == "tt") TatarSay.say(text) else text
 
-    /** Languages whose figures a voice tends to read in Russian (Tatar is done by [spoken]). */
-    private val SPELL = setOf("ba", "kk", "ky", "uz", "az", "tg", "cv")
-
-    /** Added to the request: the text in one language only, whatever the request itself is written in. */
-    fun langRule(lang: String): String = if (lang.isBlank()) "" else
-        "\n\nЯЗЫК: title и text всех реплик целиком на языке: ${langRu(lang).lowercase()}. Запрос может быть на другом языке — это задание, а не готовые фразы: " +
-            "примеры и слова из него переводи. Слов и оборотов другого языка в text быть не должно, кроме имён и марок; единицы и сокращения («л.с.», «км/ч») — словами этого языка." +
-            (if (lang in SPELL) " Числа в text пиши словами." else "")
+    fun langRule(lang: String): String = VoiceLangs.rule(lang)
 
     // ---------- the manner of the voice ----------
 

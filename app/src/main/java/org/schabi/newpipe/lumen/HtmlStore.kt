@@ -22,12 +22,16 @@ data class HtmlEpisode(
     val pageMs: Long = 0,
     val created: Long = 0, val saved: String = "",
     /** Who reads the paragraphs and how, for several voices. */
-    val given: CutsCast? = null
+    val given: CutsCast? = null,
+    /** Moments of the page the paragraphs belong to, by the script of the AI. */
+    val marks: List<Long> = emptyList(),
+    /** Title, description and tags for the post. */
+    val post: String = ""
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("topic", topic).put("text", text).put("voiced", voiced)
         .put("words", JSONArray().apply { words.forEach { put(JSONArray().put(it.text).put(it.startMs).put(it.endMs)) } })
         .put("voiceMs", voiceMs).put("voiceBy", voiceBy).put("fit", fit.name).put("pageMs", pageMs).put("created", created).put("saved", saved)
-        .apply { given?.let { put("given", it.json()) } }
+        .put("marks", HtmlScript.marksJson(marks)).put("post", post).apply { given?.let { put("given", it.json()) } }
 
     companion object {
         fun of(o: JSONObject): HtmlEpisode? {
@@ -37,7 +41,8 @@ data class HtmlEpisode(
                 (0 until w.length()).mapNotNull { w.optJSONArray(it) }.map { SWord(it.optString(0), it.optLong(1), it.optLong(2)) },
                 o.optLong("voiceMs"), o.optString("voiceBy"), HtmlShow.Fit.entries.firstOrNull { it.name == o.optString("fit") } ?: HtmlShow.Fit.AUTO,
                 o.optLong("pageMs"), o.optLong("created"), o.optString("saved"),
-                CutsCast.from(o.optJSONObject("given")?.toString()))
+                CutsCast.from(o.optJSONObject("given")?.toString()),
+                o.optJSONArray("marks")?.let { a -> (0 until a.length()).map { a.optLong(it) } }.orEmpty(), o.optString("post"))
         }
     }
 }
@@ -49,12 +54,20 @@ data class HtmlProject(
     /** Several voices and intonations of the series. */
     val cast: CastOpt = CastOpt(),
     /** Heroes who already have a voice: it stays the same in every video. */
-    val roles: List<CastRole> = emptyList()
+    val roles: List<CastRole> = emptyList(),
+    /** Language of the voice-over ([VoiceLangs]), "" — that of the page. */
+    val lang: String = "",
+    /** Subtitles drawn over the page: "" or a style of [HtmlSubs]; [subY] — their height in the frame. */
+    val subs: String = "", val subY: Double = 0.78,
+    /** The author's words at the very end of every script. */
+    val tail: String = "",
+    /** The script is read once more by an editor. */
+    val proof: Boolean = true
 ) {
     val template: HtmlEpisode? get() = episodes.firstOrNull { it.id == templateId } ?: episodes.firstOrNull()
 
     fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("aspect", aspect.id).put("template", templateId).put("updated", updated)
-        .put("cast", cast.json()).put("roles", CutsCast("", roles, emptyList(), emptyList()).json())
+        .put("lang", lang).put("subs", subs).put("subY", subY).put("tail", tail).put("proof", proof).put("cast", cast.json()).put("roles", CutsCast("", roles, emptyList(), emptyList()).json())
         .put("episodes", JSONArray().apply { episodes.forEach { put(it.json()) } })
 
     companion object {
@@ -63,7 +76,8 @@ data class HtmlProject(
             val e = o.optJSONArray("episodes") ?: JSONArray()
             return HtmlProject(id, o.optString("name"), StudioAspect.entries.firstOrNull { it.id == o.optString("aspect") } ?: StudioAspect.PORTRAIT,
                 (0 until e.length()).mapNotNull { e.optJSONObject(it) }.mapNotNull { HtmlEpisode.of(it) }, o.optString("template"), o.optLong("updated"),
-                CastOpt.from(o.optJSONObject("cast")), CutsCast.from(o.optJSONObject("roles")?.toString())?.roles.orEmpty())
+                CastOpt.from(o.optJSONObject("cast")), CutsCast.from(o.optJSONObject("roles")?.toString())?.roles.orEmpty(),
+                o.optString("lang"), o.optString("subs"), o.optDouble("subY", 0.78), o.optString("tail"), o.optBoolean("proof", true))
         }
     }
 }
@@ -75,6 +89,8 @@ class HtmlStore(private val root: File) {
     fun htmlFile(pid: String, eid: String) = File(dir(pid), "ep_$eid.html")
     fun voiceFile(pid: String, eid: String) = File(dir(pid), "ep_$eid.wav")
     fun videoFile(pid: String, eid: String) = File(dir(pid), "ep_$eid.mp4")
+
+    fun logFile(pid: String, eid: String) = File(dir(pid), "ep_$eid.log")
 
     fun list(): List<HtmlProject> = root.listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { get(it.name) }.sortedByDescending { it.updated }
 
@@ -101,7 +117,7 @@ class HtmlStore(private val root: File) {
     }
 
     fun create(name: String, aspect: StudioAspect, now: Long): HtmlProject =
-        put(HtmlProject(freeId(now) { dir(it).exists() }, name.trim().ifEmpty { "HTML5" }, aspect, updated = now))
+        put(HtmlProject(freeId(now) { dir(it).exists() }, name.trim().ifEmpty { "HTML5" }, aspect, updated = now, cast = HtmlScript.CAST))
 
     fun edit(pid: String, now: Long, change: (HtmlProject) -> HtmlProject): HtmlProject? = synchronized(LOCK) { get(pid)?.let { put(change(it).copy(id = pid, updated = now)) } }
 
@@ -124,11 +140,15 @@ class HtmlStore(private val root: File) {
         val old = HtmlShow.textOf(HtmlShow.info(html(pid, eid)))
         htmlFile(pid, eid).writeText(html)
         val new = HtmlShow.textOf(HtmlShow.info(html))
-        return editEpisode(pid, eid, now) { e -> e.copy(text = if (new.isNotBlank() && (e.text.isBlank() || e.text.trim() == old.trim())) new else e.text) }
+        return editEpisode(pid, eid, now) { e ->
+            // the moments belonged to the old page
+            val x = e.copy(marks = emptyList())
+            if (new.isNotBlank() && (e.text.isBlank() || e.text.trim() == old.trim())) x.copy(text = new, given = null) else x
+        }
     }
 
     fun removeEpisode(pid: String, eid: String, now: Long): HtmlProject? = edit(pid, now) { p ->
-        listOf(htmlFile(pid, eid), voiceFile(pid, eid), videoFile(pid, eid)).forEach { it.delete() }
+        listOf(htmlFile(pid, eid), voiceFile(pid, eid), videoFile(pid, eid), logFile(pid, eid)).forEach { it.delete() }
         val left = p.episodes.filter { it.id != eid }
         p.copy(episodes = left, templateId = if (p.templateId == eid) left.firstOrNull()?.id.orEmpty() else p.templateId)
     }

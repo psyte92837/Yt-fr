@@ -166,9 +166,20 @@ function paint(){
   D.documentElement.appendChild(strip)}
  cells.forEach(function(c,i){var on=i===0||i===31||(i>1&&i<16&&(mark>>(i-2)&1))||(i>15&&i<30&&!(mark>>(i-16)&1));c.style.setProperty('background',on?'#fff':again&&!on?'#010101':'#000','important')});
 }
-W.__lv={step:step,cost:function(){return steps?spent/steps:0},
+var sub=null,subs=null;
+function cap(g,k){
+ if(!subs)return;
+ if(!sub){sub=D.createElement('div');D.documentElement.appendChild(sub)}
+ var w=g<0?null:subs.g[g],vw=W.innerWidth,fs=Math.min(vw,ih())*0.068,pl=subs.style==='plate';
+ css(sub,{position:'fixed',left:'5%',right:'5%',width:'90%',top:(ih()*subs.y)+'px',margin:'0',padding:'0',transform:'translateY(-50%)','text-align':'center','z-index':'2147483600','pointer-events':'none',visibility:w?'visible':'hidden',
+  font:'800 '+fs+'px/1.25 sans-serif','letter-spacing':'normal','text-transform':'none',color:'#fff','text-shadow':pl?'none':'0 0 '+fs*0.12+'px #000,0 '+fs*0.05+'px '+fs*0.1+'px #000,0 0 '+fs*0.3+'px rgba(0,0,0,.7)'});
+ sub.textContent='';if(!w)return;
+ var b=D.createElement('span');css(b,{display:'inline-block',visibility:'visible',padding:pl?fs*0.2+'px '+fs*0.45+'px':'0',background:pl?'rgba(0,0,0,.72)':'transparent','border-radius':fs*0.35+'px'});sub.appendChild(b);
+ w.forEach(function(x,i){if(i)b.appendChild(D.createTextNode(' '));var s=D.createElement('span');s.textContent=x;css(s,{visibility:'visible',color:i===k?(subs.style==='green'?'#4dff88':'#ffe135'):'#fff'});b.appendChild(s)});
+}
+W.__lv={step:step,subs:function(o){subs=o;return 'OK'},cost:function(){return steps?spent/steps:0},
 run:function(l){spent=steps=0;for(var i=0;i<l.length;i++){var r=step(l[i]);if(r!=='OK')return r}return 'OK'},
-go:function(ms,n){var r=step(ms);mark=n&16383;paint();return r},
+go:function(ms,n,g,k){var r=step(ms);cap(g===undefined?-1:g,k);mark=n&16383;paint();return r},
 again:function(){again=again?0:1;paint()},start:function(){var a=step(0);if(a!=='OK')return a;return fit()},ready:function(){return (!D.fonts||D.fonts.status==='loaded')?W.innerWidth+'x'+D.documentElement.clientHeight:''}};
 })();
 """.trim()
@@ -273,14 +284,6 @@ again:function(){again=again?0:1;paint()},start:function(){var a=step(0);if(a!==
 
     /** Paragraphs of the text: one per scene. */
     fun paragraphs(text: String): List<String> = text.replace("\r\n", "\n").split(Regex("\n\\s*\n")).map { it.trim().replace(Regex("\\s*\n\\s*"), " ") }.filter { Studio.tokens(it).isNotEmpty() }
-
-    /** Lines of the answer to "studio_html_text"; [count] of them, 0 — any number. Null when the answer does not fit. */
-    fun lines(answer: String, count: Int): List<String>? {
-        val a = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("lines") ?: return null
-        val l = (0 until a.length()).map { i -> (a.optJSONObject(i)?.let { it.optString("say").ifBlank { it.optString("text") } } ?: a.optString(i)).trim().replace(Regex("\\s+"), " ") }
-            .filter { Studio.tokens(it).isNotEmpty() }
-        return l.takeIf { it.isNotEmpty() && (count == 0 || it.size == count) }
-    }
 
     fun textOf(info: Info): String = info.scenes.map { it.say }.filter { it.isNotBlank() }.joinToString("\n\n")
 

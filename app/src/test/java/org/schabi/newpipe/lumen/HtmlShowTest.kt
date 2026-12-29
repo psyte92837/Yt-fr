@@ -193,11 +193,82 @@ class HtmlShowTest {
     }
 
     @Test
-    fun linesOfTheText() {
-        assertEquals(listOf("Раз.", "Два."), HtmlShow.lines("```json\n{\"lines\":[\"Раз.\",{\"say\":\"Два.\"}]}\n```", 2))
-        assertNull(HtmlShow.lines("{\"lines\":[\"Раз.\"]}", 2))
-        assertEquals(1, HtmlShow.lines("{\"lines\":[\"Раз.\",\" \"]}", 0)!!.size)
+    fun scriptOfTheAi() {
+        val none = HtmlShow.info("<html><script>const DURATION = 52;</script></html>")
+        val a = """{"seconds":52,"roles":[{"name":"Шурале","gender":"m","about":"леший","voice":"Puck"},{"name":"Батыр","gender":"m","about":"парень"}],
+            "lines":[{"t":0,"who":"Батыр","say":"scared","text":"Кто здесь?"},{"t":6.5,"who":"шурале","say":"Laughing!","text":"Я, Шурале!"},{"t":5,"who":"Батыр","say":"","text":"Не боюсь."},{"t":9,"text":" "}]}"""
+        val s = HtmlScript.parse(a, HtmlScript.CAST, none)!!
+        assertEquals(listOf("Кто здесь?", "Я, Шурале!", "Не боюсь."), s.lines)
+        assertEquals(listOf(0L, 6500L, 6500L), s.marks)
+        assertEquals(listOf("Батыр", "Шурале", "Батыр"), s.who)
+        assertEquals("scared", s.how[0])
+        assertEquals(52_000L, s.pageMs)
+        // the answer of an older prompt: words only
+        val old = HtmlScript.parse("```json\n{\"lines\":[\"Раз.\",\"Два.\"]}\n```", CastOpt(), none)!!
+        assertEquals(listOf("Раз.", "Два."), old.lines)
+        assertTrue(old.marks.isEmpty())
+        assertNull(HtmlScript.parse("{\"lines\":[]}", CastOpt(), none))
+        // a scene without words
+        val two = none.copy(scenes = listOf(HtmlShow.Scene("a", 0, 5000, ""), HtmlShow.Scene("b", 5000, 9000, "")))
+        assertNull(HtmlScript.parse("{\"lines\":[{\"t\":0,\"text\":\"Раз\"},{\"t\":1,\"text\":\"Два\"}]}", CastOpt(), two))
+        assertEquals(listOf("Раз Два", "Три"), HtmlScript.joined(listOf("Раз", "Два", "Три"), HtmlScript.groups(listOf(0, 1000, 5000), two.scenes)))
         assertTrue(STUDIO_PROMPTS["studio_html_text"]!!.contains("{html}"))
+        assertTrue(HtmlScript.code("<img src=\"data:image/png;base64," + "A".repeat(500) + "\">").length < 40)
+    }
+
+    @Test
+    fun linesHoldTheMomentsOfThePage() {
+        fun at(vararg s: Long) = s.mapIndexed { i, x -> Span(x, s.getOrElse(i + 1) { 20_000 }) }
+        assertEquals(listOf(0, 1, 2), HtmlScript.ties(listOf(0, 5000, 10_000), at(0, 4000, 11_000), 20_000, 20_000))
+        // two lines at one moment, then a jump
+        assertEquals(listOf(0, 1), HtmlScript.ties(listOf(0, 5000, 5000), at(0, 4000, 11_000), 20_000, 20_000))
+        // nothing is left of the page for the last words
+        assertEquals(listOf(0, 1), HtmlScript.ties(listOf(0, 5000, 19_500), at(0, 4000, 11_000), 20_000, 20_000))
+        assertTrue(HtmlScript.ties(listOf(0), emptyList(), 1000, 1000).isEmpty())
+        val st = HtmlStore(tmp.root)
+        val p = st.create("М", StudioAspect.SQUARE, 1)
+        assertTrue(p.cast.on && p.cast.emote)
+        val e = st.add(p.id, doc(), "", 2)!!
+        st.editEpisode(p.id, e.id, 3) { it.copy(marks = listOf(0, 700)) }
+        assertEquals(listOf(0L, 700L), st.get(p.id)!!.episodes[0].marks)
+    }
+
+    @Test
+    fun directionsInTheVoiceAreHeard() {
+        val text = "Кто здесь? Я Шурале, хозяин леса!"
+        assertFalse(HtmlVoice.leaked("Кто здесь? Я Шурале, хозяин леса.", "Прочитай по-русски, ровно и уверенно", "scared", text))
+        assertFalse(HtmlVoice.leaked("[laughing loudly] Кто здесь?", "", "laughing", text))
+        assertTrue(HtmlVoice.leaked("Director's notes, never spoken. Кто здесь?", "Прочитай по-русски", "", text))
+        assertTrue(HtmlVoice.leaked("Прочитай по-русски ровно и уверенно. Кто здесь?", "Прочитай по-русски, ровно и уверенно", "", text))
+        assertTrue(HtmlVoice.leaked("Scared whispering. Кто здесь?", "", "scared, whispering", text))
+    }
+
+    @Test
+    fun languageOfThePage() {
+        assertEquals("ru", VoiceLangs.page("<html lang=\"en\"><script>const subtitles = ['Привет, это большой лес', 'Кто здесь живёт?'];</script>"))
+        assertEquals("tt", VoiceLangs.page("<html><script>say('Шүрәле урманда яши, бик көчле һәм көлкеле')</script>"))
+        assertEquals("de", VoiceLangs.page("<html lang=\"de\"><body>Hallo</body>"))
+        assertFalse(VoiceLangs.fits("Who is there in the forest?", "ru"))
+        assertTrue(VoiceLangs.fits("Кто там, YouTube?", "ru"))
+        assertNull(HtmlScript.parse("{\"lines\":[{\"t\":0,\"text\":\"Who is there in the forest\"}]}", CastOpt(), HtmlShow.info("<html></html>"), "ru"))
+        assertTrue(VoiceLangs.rule("tt").contains("татарский"))
+    }
+
+    @Test
+    fun endingAndSubtitles() {
+        val s = HtmlScript.Script(listOf("Раз.", "Два."), listOf(0, 4000), emptyList(), listOf("А", "Б"), listOf("sad", ""), 0)
+        val x = HtmlScript.withTail(s, " Подпишись! ", 10_000)
+        assertEquals(listOf("Раз.", "Два.", "Подпишись!"), x.lines)
+        assertEquals("Б", x.who.last())
+        assertTrue(x.marks.last() in 9000..10_000)
+        assertEquals(2, HtmlScript.withTail(s, "", 10_000).lines.size)
+        assertNull(HtmlScript.proofread("{\"lines\":[\"Раз\"]}", 2, "ru"))
+        val w = listOf(SWord("Кто", 0, 300), SWord("здесь?", 350, 800), SWord("Я", 900, 1000), SWord("Шурале", 1050, 1600), SWord("дальше", 3000, 3400))
+        val g = HtmlSubs.groups(w)
+        assertEquals(listOf(0..1, 2..3, 4..4), g)
+        assertEquals(0 to 1, HtmlSubs.at(w, g, 500))
+        assertEquals(1 to 0, HtmlSubs.at(w, g, 950))
+        assertNull(HtmlSubs.at(w, g, 2500))
     }
 
     @Test

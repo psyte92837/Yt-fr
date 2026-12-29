@@ -279,7 +279,7 @@ internal object HtmlFilm {
      * The video is cut into parts drawn at once by pages of their own; every page is still led through all the frames before
      * its part, so a page that counts its steps shows the same as in one pass.
      */
-    fun film(ctx: Context, html: String, times: List<Double>, w: Int, h: Int, fps: Int, audio: Pair<MediaFormat, List<StudioAudio.Sample>>?, out: File, alive: () -> Unit, progress: (Int) -> Unit) {
+    fun film(ctx: Context, html: String, times: List<Double>, w: Int, h: Int, fps: Int, audio: Pair<MediaFormat, List<StudioAudio.Sample>>?, out: File, caps: HtmlCaptions?, alive: () -> Unit, progress: (Int) -> Unit) {
         val task = BgTasks.current()
         val done = AtomicInteger(0)
         val broken = AtomicReference<Throwable?>(null)
@@ -300,14 +300,15 @@ internal object HtmlFilm {
                     HtmlHost(ctx, w, h, cam, ::ok).use { host ->
                         host.load(html)
                         host.run(times.subList(0, from))
-                        host.ask(times[from])
+                        if (caps != null) host.subs(caps.data)
+                        host.ask(times[from], caps?.at?.invoke(from))
                         var f = from
                         while (f < ends.getValue(k)) {
                             ok()
                             host.waitFrame()
                             if (f == from + TRIAL && trial != null) trial(f, host.cost())
                             // the page draws the next frame while this one, already caught, goes to the encoder
-                            if (f + 1 < ends.getValue(k)) host.ask(times[f + 1])
+                            if (f + 1 < ends.getValue(k)) host.ask(times[f + 1], caps?.at?.invoke(f + 1))
                             cam.put(Studio.frameTimeUs(f - from, fps))
                             piece.drain(false, ::ok)
                             f++
@@ -327,7 +328,7 @@ internal object HtmlFilm {
             try {
                 lane(0, 0) { f, cost ->
                     val n = lanes(times.size, cost, most(ctx))
-                    L.i("studio", "html5: %d frames %dx%d, a step takes %.1f ms, %d at once".format(java.util.Locale.US, times.size, w, h, cost, n))
+                    L.i("html5", "%d frames %dx%d, a step takes %.1f ms, %d at once".format(java.util.Locale.US, times.size, w, h, cost, n))
                     val cuts = cuts(f + 1, times.size, n)
                     for (k in 1 until n) {
                         starts[k] = cuts[k - 1]

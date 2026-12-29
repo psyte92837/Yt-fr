@@ -70,7 +70,7 @@ object HtmlVoice {
      * Chunks already voiced come from [cache], so a repeat costs no requests (worker thread).
      */
     fun gemini(says: List<String>, voices: List<String>, marks: List<String>, model: String, order: List<String>, note: String, lang: String,
-               cache: File, progress: (String) -> Unit): Take {
+               cache: File, log: (String) -> Unit = {}, progress: (String) -> Unit): Take {
         val said = says.mapIndexed { i, s -> VoiceCast.marked(VoiceSync.said(s, lang), marks.getOrElse(i) { "" }) }
         val chunks = VoiceCast.chunks(says, voices)
         if (chunks.isEmpty()) error(t("Нет текста озвучки", "There is no voice-over text"))
@@ -79,24 +79,47 @@ object HtmlVoice {
         val done = arrayOfNulls<Take>(says.size)
         var rate = 24_000
         val models = order.joinToString(",").ifEmpty { model }
+        // nothing that must not be spoken goes with the text once more: neither the directions nor the marks
+        val plain = says.map { VoiceSync.said(it, lang) }
         chunks.forEachIndexed { k, c ->
             BgTasks.checkpoint()
             progress(t("Gemini озвучивает ${k + 1}/${chunks.size}…", "Gemini is voicing ${k + 1}/${chunks.size}…"))
             val text = GeminiVoice.text(said, c)
-            val f = File(cache, "html" + StudioTtsCache.key("$models\n$note\n$text", TtsOptions(c.voice)) + ".wav")
-            fun ask(style: String) = GeminiVoice.audio(Llm.speech(text, c.voice, model, style, "studio_html_voice", "studio", careful = true, order = order))
+            val f = File(cache, "html2" + StudioTtsCache.key("$models\n$note\n$text", TtsOptions(c.voice)) + ".wav")
+            fun ask(style: String, s: String = text) = GeminiVoice.audio(Llm.speech(s, c.voice, model, style, "studio_html_voice", "studio", careful = true, order = order))
             fun sync(a: Pair<ShortArray, Int>) = VoiceSync.chunk(says, c, a.first, a.second, lang, note)
             var got = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }
-            if (got == null) {
-                got = ask(note)
-                // much longer than its text: the direction was read aloud
-                if (note.isNotEmpty() && Studio.durationMs(got.first.size, got.second) > text.length * 200L + 3000 && sync(got) == null) got = ask("")
+            if (got != null) log("voice ${k + 1}/${chunks.size}: ${c.voice}, made before") else {
+                val t0 = System.currentTimeMillis()
+                val bare = GeminiVoice.text(plain, c)
+                val how = c.scenes.mapNotNull { marks.getOrNull(it)?.let(VoiceCast::mark)?.ifEmpty { null } }.distinct().joinToString(", ")
+                val told = note.isNotEmpty() || how.isNotEmpty()
+                log("voice ${k + 1}/${chunks.size}: ${c.voice} · ${c.scenes.size} lines · $lang · directions «$note» · intonations «$how»")
+                got = try { ask(note) } catch (e: LlmException) {
+                    if (e.code != GeminiVoice.NO_AUDIO || !told) throw e
+                    log("no sound with the directions, once more without them: ${e.message}")
+                    ask("", bare)
+                }
+                if (told) {
+                    progress(t("Проверяю озвучку на слух…", "Listening to the voice…"))
+                    // directions read before the text are cut off; what is left is listened to
+                    val clean = sync(got)?.pcm ?: got.first
+                    val long = Studio.durationMs(clean.size, got.second) > bare.length * 200L + 3000
+                    val ear = if (long) null else heard(clean, got.second)
+                    log(if (long) "too long for its text" else "heard: " + (ear?.replace(Regex("\\s+"), " ")?.take(300) ?: "nobody could listen"))
+                    if (long || ear != null && leaked(ear, note, how, bare)) {
+                        log("⚠ the directions were read aloud, once more without them")
+                        got = ask("", bare)
+                    }
+                }
                 writeWav(f, got.first, got.second)
+                log("${Llm.speechUsed} · ${Studio.durationMs(got.first.size, got.second)} ms of speech · took ${(System.currentTimeMillis() - t0) / 1000} s")
             }
             if (k == 0) rate = got.second
             var pcm = if (got.second == rate) got.first else Studio.resample(got.first, got.second, rate)
             val s = sync(pcm to rate)
             if (s != null) pcm = s.pcm
+            log(if (s == null) "words placed by the pauses" else "words found in the voice" + if (s.lead > 0) ", ${s.lead} ms of directions cut off" else "")
             cut(pcm, rate, s?.scenes ?: GeminiVoice.words(says, c, pcm, rate)).forEachIndexed { i, x -> done[c.scenes[i]] = x }
         }
         val takes = done.filterNotNull().filter { it.pcm.isNotEmpty() }
@@ -111,6 +134,36 @@ object HtmlVoice {
         return Take(Studio.concat(takes.map { it.pcm }), rate, words)
     }
 
+    /** What is said in the first seconds of [pcm]; null — nobody could listen (worker thread). */
+    private fun heard(pcm: ShortArray, rate: Int): String? {
+        val head = Studio.resample(pcm.copyOf(min(pcm.size, rate * 40)), rate, 16_000)
+        val b = java.nio.ByteBuffer.allocate(head.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.asShortBuffer().put(head)
+        val sound = android.util.Base64.encodeToString(Studio.wavHeader(head.size * 2, 16_000) + b.array(), android.util.Base64.NO_WRAP)
+        for (m in listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")) try {
+            return Llm.complete(Provider.GEMINI, m, "You transcribe speech exactly. Answer with the plain text only.",
+                "Write down every word you hear from the very beginning, each in the language it is spoken in (it may change on the way). Do not translate, do not describe sounds.",
+                maxTokens = 2048, task = "studio_html_check", pid = "studio", image = sound, imageMime = "audio/wav").text
+        } catch (e: Exception) {
+            if (e is java.util.concurrent.CancellationException) throw e
+            L.w("studio", "html5 voice not checked by $m: ${e.message?.take(120)}")
+        }
+        return null
+    }
+
+    private val ASIDE = Regex("[\\[(][^\\])]*[\\])]")
+    private val LATIN = Regex("[A-Za-z]{3,}")
+
+    /** The directions [note] or the English [marks] are heard in [transcript] of [text]. Pure, tested. */
+    fun leaked(transcript: String, note: String, marks: String, text: String): Boolean {
+        // "[laughs]" is a note of the one who listened
+        val said = ASIDE.replace(transcript, " ")
+        if (GeminiVoice.leaked(said, "$note $marks", text)) return true
+        fun latin(s: String) = LATIN.findAll(s).map { it.value.lowercase() }.toList()
+        // two English words in a text that has none
+        return latin(text).isEmpty() && VoiceLangs.fits(text, "ru") && latin(said).size >= 2
+    }
+
     /** Roles and intonations of [says]; a hero of [known] keeps the voice of the series (worker thread). */
     fun roles(says: List<String>, o: CastOpt, narrator: String, known: List<CastRole>, about: String, key: String): CutsCast {
         val prov = AiTasks.requireProvider()
@@ -119,6 +172,12 @@ object HtmlVoice {
         val g = LlmJson.call(prov, prov.smartModel, VoiceCast.SYSTEM, text, "voice_cast", "studio", 12_000, { VoiceCast.given(it, says.size, o) }, fullRetries = 2).value
         return CutsCast(key, keep(VoiceCast.voiced(g.roles, o, narrator), known), g.who, g.say)
     }
+
+    /** [known] heroes of the series and the new ones of [c]. */
+    fun withNew(known: List<CastRole>, c: CutsCast?): List<CastRole> = known + c?.roles.orEmpty().filter { VoiceCast.roleOf(known, it.name) == null }
+
+    /** [known] heroes with the voices chosen by hand in [now]. */
+    fun withVoices(known: List<CastRole>, now: List<CastRole>): List<CastRole> = known.map { r -> VoiceCast.roleOf(now, r.name)?.let { r.copy(voice = it.voice) } ?: r }
 
     /** [roles] with the voices of [known] heroes; a new hero does not take a voice of a known one. Pure, tested. */
     fun keep(roles: List<CastRole>, known: List<CastRole>): List<CastRole> {

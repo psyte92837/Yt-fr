@@ -246,7 +246,7 @@ class HtmlActivity : LumenBase() {
             episode(c, p, e, idle)
             next(c, p, idle)
         }
-        page(p.name, c.root, keepScroll = true)
+        page(p.name, c.root, actions = if (e == null) emptyList() else listOf("🐞" to { saveInputs(); HtmlLog.sheet(this, p.id, e.id) }), keepScroll = true)
     }
 
     /** An empty project: the template to load and how to get it. */
@@ -299,8 +299,8 @@ class HtmlActivity : LumenBase() {
                     btn(ctx, t("⋯ Ещё", "⋯ More"), style = BtnStyle.TEXT) { more(p, e, i) }
                 )
                 if (!i.known) {
-                    muted(t("В этом файле нет текста диктора и разметки сцен. Напишите текст ниже сами — анимация растянется под голос. Или пусть Gemini подготовит файл: добавит текст и привяжет сцены к словам, не меняя картинку.",
-                        "This file has no voice-over text and no scene marks. Write the text below yourself — the animation is stretched to the voice. Or let Gemini prepare the file: it adds a text and ties the scenes to the words without changing the picture."))
+                    muted(t("В этом файле нет разметки сцен. Автосценарий ниже справится и так: реплики привяжутся к моментам анимации. Для самой точной синхронизации Gemini может переписать тайминг файла.",
+                        "This file has no scene marks. The auto script below copes with that: the lines are tied to the moments of the animation. For the most exact sync Gemini can rewrite the timing of the file."))
                     button(t("✨ Подготовить под озвучку", "✨ Prepare for the voice-over"), style = BtnStyle.TONAL) {
                         fix(p, e, "Приведи страницу к протоколу lumen.html: добавь паспорт со сценами и текстом диктора к тому, что происходит в кадре, и сделай тайминг от window.LUMEN. Внешний вид, героев и движения не меняй.")
                     }
@@ -310,11 +310,19 @@ class HtmlActivity : LumenBase() {
         // 2. the voice
         c.card {
             add(text(ctx, t("🎙 Озвучка", "🎙 Voice-over"), Type.TITLE_M, bold = true), 0)
-            textBox = edit(t("Текст диктора: абзац на сцену", "Voice-over text: a paragraph per scene"), e.text, multiline = true)
+            val tr = HtmlShow.paragraphs(e.text).isEmpty()
+            if (tr && idle) muted(t("Писать самому не нужно: ИИ разберёт анимацию, придумает реплики и озвучит каждого героя своим голосом.", "No need to write it yourself: the AI studies the animation, writes the lines and gives every hero a voice."))
+            if (idle) button(if (tr) t("🪄 Автосценарий и озвучка", "🪄 Auto script and voice") else t("🪄 Переписать сценарий", "🪄 Rewrite the script"), primary = tr, style = if (tr) BtnStyle.FILLED else BtnStyle.TEXT) { textSheet(p, e.id) }
+            // a task may be writing the text now: the box would put the old one back
+            if (idle) textBox = edit(t("Сценарий: абзац — одна реплика. Можно написать свой", "The script: a paragraph is a line. You may write your own"), e.text, multiline = true)
+            else if (!tr) p(e.text, 14f)
             val says = HtmlShow.paragraphs(e.text)
             if (says.isNotEmpty()) muted(t("≈${Studio.clock(HtmlShow.speechMs(e.text))} речи", "≈${Studio.clock(HtmlShow.speechMs(e.text))} of speech") +
-                (if (i.scenes.isNotEmpty() && says.size != i.scenes.size) t(" · абзацев ${says.size}, а сцен ${i.scenes.size}: сцены не совпадут со словами", " · ${says.size} paragraphs for ${i.scenes.size} scenes: the scenes will not match the words") else ""))
-            if (idle) button(t("✍ Текст от ИИ: промпты и шаблоны", "✍ Text by the AI: prompts and templates"), style = BtnStyle.TEXT) { textSheet(p, e) }
+                (if (i.scenes.isNotEmpty() && says.size != i.scenes.size && says.size != e.marks.size) t(" · абзацев ${says.size}, а сцен ${i.scenes.size}: сцены не совпадут со словами", " · ${says.size} paragraphs for ${i.scenes.size} scenes: the scenes will not match the words") else ""))
+            e.given?.takeIf { p.cast.used && says.isNotEmpty() && it.who.size == says.size }?.let { g ->
+                if (g.roles.isNotEmpty()) muted("🎭 " + g.roles.joinToString(" · ") { it.name + " — " + MyVoices.nameOf(it.voice) })
+                if (idle) button(t("🎭 Кто и как говорит", "🎭 Who speaks and how"), style = BtnStyle.TONAL) { whoSheet(p, e, g) }
+            }
             if (hasVoice(p, e)) {
                 muted("✓ " + voiceName(e) + " · " + Studio.clock(e.voiceMs) + if (e.voiced.trim() != e.text.trim()) t(" · текст изменён — озвучьте заново", " · the text has changed — voice it again") else "")
                 button(if (player != null) t("⏹ Стоп", "⏹ Stop") else t("▶ Послушать", "▶ Listen"), style = BtnStyle.TEXT) { listen(store.voiceFile(p.id, e.id)) }
@@ -358,11 +366,24 @@ class HtmlActivity : LumenBase() {
                         render()
                     }
                 }
+                if (voice) {
+                    spinner(t("Субтитры", "Subtitles"), HtmlSubs.STYLES.map { it.first to t(it.second, it.third) }, p.subs) { v ->
+                        if (v != p.subs) { store.edit(p.id, now()) { it.copy(subs = v) }; render() }
+                    }
+                    if (p.subs.isNotEmpty()) spinner(t("Место субтитров", "Place of the subtitles"), listOf("0.2" to t("Сверху", "Top"), "0.5" to t("Посередине", "Middle"), "0.68" to t("Ниже середины", "Below the middle"), "0.78" to t("Снизу", "Bottom"), "0.88" to t("У самого края", "At the edge")), p.subY.toString()) { v ->
+                        store.edit(p.id, now()) { it.copy(subY = v.toDoubleOrNull() ?: 0.78) }
+                    }
+                }
                 check(t("Полное качество 1080p (без него 720p — быстрее)", "Full quality 1080p (720p without it — faster)"), full) { full = it }
                 val fresh = voice && e.voiced.trim() == e.text.trim()
-                if (!fresh && e.text.isNotBlank()) button(t("🚀 Озвучить в Gemini и собрать", "🚀 Voice with Gemini and build"), primary = true) { voiceGemini(p, e.id, thenBuild = true) }
-                button(if (fresh || e.text.isBlank()) t("🎬 Собрать видео", "🎬 Build the video") else if (voice) t("🎬 Собрать с прежней озвучкой", "🎬 Build with the present voice") else t("🎬 Собрать без озвучки", "🎬 Build without a voice"),
-                    primary = fresh || e.text.isBlank(), style = if (fresh || e.text.isBlank()) BtnStyle.FILLED else BtnStyle.TEXT) { build() }
+                if (!fresh) button(if (e.text.isBlank()) t("🚀 Сценарий, озвучка и сборка сразу", "🚀 Script, voice and video at once") else t("🚀 Озвучить в Gemini и собрать", "🚀 Voice with Gemini and build"), primary = true) { voiceGemini(p, e.id, thenBuild = true) }
+                button(if (fresh) t("🎬 Собрать видео", "🎬 Build the video") else if (voice) t("🎬 Собрать с прежней озвучкой", "🎬 Build with the present voice") else t("🎬 Собрать без озвучки", "🎬 Build without a voice"),
+                    primary = fresh, style = if (fresh) BtnStyle.FILLED else BtnStyle.TEXT) { build() }
+            }
+            if (e.post.isNotBlank()) {
+                muted(t("Для публикации:", "For the post:"))
+                add(text(ctx, e.post, 14f).apply { setTextIsSelectable(true) }, 2)
+                button(t("⧉ Скопировать название и описание", "⧉ Copy the title and description"), style = BtnStyle.TEXT) { copy(e.post); toast(t("Скопировано", "Copied")) }
             }
             val f = store.videoFile(p.id, e.id)
             if (e.saved.isNotBlank() && f.exists()) {
@@ -446,6 +467,7 @@ class HtmlActivity : LumenBase() {
                 render()
             }
         }
+        act(t("🐞 Журнал ролика", "🐞 Log of the video")) { HtmlLog.sheet(this@HtmlActivity, p.id, e.id) }
         act(t("⧉ Скопировать код HTML", "⧉ Copy the HTML code")) {
             copy(store.html(p.id, e.id))
             toast(t("Код скопирован", "Code copied"))
@@ -500,9 +522,9 @@ class HtmlActivity : LumenBase() {
             REQ_AUDIO -> {
                 val id = eid
                 val says = needText(id) ?: return
-                voiceTask(p, id, "file", t("Озвучка из файла", "Voice-over from a file")) {
+                voiceTask(p, id, t("Озвучка из файла", "Voice-over from a file")) {
                     val pcm = StudioAudio.decode(applicationContext, uri)
-                    HtmlVoice.recorded(says, pcm.data, pcm.rate, emptyList())
+                    "file" to HtmlVoice.recorded(says, pcm.data, pcm.rate, emptyList())
                 }
             }
         }
@@ -597,7 +619,8 @@ class HtmlActivity : LumenBase() {
     }
 
     private fun langName(s: String): String = Studio.langName(lang(s))
-    private fun lang(s: String): String = Studio.voiceLang(StudioPrefs.voiceLang, EdgeTts.detectLang(s), Settings.lang)
+    /** The language chosen in the project, else that of the text itself. */
+    private fun lang(s: String): String = project?.lang.orEmpty().ifBlank { VoiceLangs.of(s) ?: Settings.lang }
 
     /** Asks for a page; an answer that ends too early is continued (worker thread). */
     private fun ask(task: BgTasks.Task, prov: Provider, user: String): String {
@@ -685,23 +708,27 @@ class HtmlActivity : LumenBase() {
         else -> "Gemini " + MyVoices.nameOf(e.voiceBy)
     }
 
-    /** Paragraphs of the text on the screen; null (with a hint) without a text. */
+    /** Paragraphs of the text on the screen; without a text null, and the auto script is offered. */
     private fun needText(id: String): List<String>? {
         saveInputs()
         val says = HtmlShow.paragraphs(project?.episodes?.firstOrNull { it.id == id }?.text.orEmpty())
-        return says.ifEmpty { null.also { toast(t("Сначала напишите текст диктора", "Write the voice-over text first")) } }
+        return says.ifEmpty { null.also { project?.let { textSheet(it, id) } } }
     }
 
-    private fun voiceTask(p: String, id: String, by: String, title: String, thenBuild: Boolean = false, make: (BgTasks.Task) -> HtmlVoice.Take) {
+    /** [write] makes the text first, when there is none; [make] reads it: who speaks and the sound. */
+    private fun voiceTask(p: String, id: String, title: String, thenBuild: Boolean = false, write: ((BgTasks.Task) -> Unit)? = null, make: (BgTasks.Task) -> Pair<String, HtmlVoice.Take>) {
         val e = store.get(p)?.episodes?.firstOrNull { it.id == id } ?: return
-        val text = e.text
+        if (BgTasks.find(TASK + p) != null) return
         val app = applicationContext
         val side = side
         stopPlayer()
         lastError = ""
         note = ""
         BgTasks.run(this, TASK + p, title, intent(this, p, id), { task ->
-            val r = make(task)
+            write?.let { HtmlLog.step(p, id, "script") { it(task) } }
+            val text = store.get(p)?.episodes?.firstOrNull { it.id == id }?.text ?: throw CancellationException()
+            val (by, r) = HtmlLog.step(p, id, "voice") { make(task) }
+            HtmlLog.i(p, id, "voice-over: $by · ${r.ms} ms · ${r.words.size} words")
             HtmlVoice.writeWav(store.voiceFile(p, id), r.pcm, r.rate)
             store.editEpisode(p, id, now()) { it.copy(voiced = text, words = r.words, voiceMs = r.ms, voiceBy = by) }
             if (thenBuild) HtmlJob.build(app, p, id, side, task)
@@ -710,33 +737,42 @@ class HtmlActivity : LumenBase() {
     }
 
     private fun style(lang: String): String = VoiceTone.direction(Prompts.get("studio_tts_note"), StudioPrefs.tone, StudioPrefs.rate,
-        StudioPrefs.geminiWish, StudioPrefs.geminiMix, Studio.langName(lang))
+        StudioPrefs.geminiWish, StudioPrefs.geminiMix, Studio.langName(lang)).takeIf {
+            // as in "Clips": without a choice of the author nothing goes to the voice but the text, so there is nothing to read aloud
+            VoiceTone.of(StudioPrefs.tone).id != VoiceTone.DEFAULT || StudioPrefs.geminiWish.isNotBlank() || StudioPrefs.rate !in 0..10
+        }.orEmpty()
 
+    /** Without a text the AI writes the script by itself first. */
     private fun voiceGemini(p: HtmlProject, id: String, thenBuild: Boolean = false) {
-        val says = needText(id) ?: return
-        val narrator = GeminiVoice.voice(StudioPrefs.geminiVoice).name
-        val model = StudioPrefs.geminiModel
-        val order = ClipsKit.voiceOrder
-        val lang = lang(says.joinToString(" "))
-        val style = style(lang)
-        voiceTask(p.id, id, narrator, t("Gemini озвучивает", "Gemini is voicing"), thenBuild) { task ->
-            // the choices as they are now: the sheet may have changed them after the screen was drawn
-            val now = store.get(p.id) ?: throw CancellationException()
-            val e = now.episodes.firstOrNull { it.id == id } ?: throw CancellationException()
-            val o = now.cast
-            val key = CutsCast.key(says, emptyList(), o, narrator)
-            val g = if (!o.used) null else e.given?.takeIf { it.of == key && it.who.size == says.size } ?: run {
-                task.message = t("Gemini раздаёт роли и интонации…", "Gemini is giving out the roles and intonations…")
-                val heroes = HtmlShow.info(store.html(p.id, id)).heroes
-                HtmlVoice.roles(says, o, narrator, now.roles, e.name + if (heroes.isEmpty()) "" else ". Герои в кадре: " + heroes.joinToString(), key).also { c ->
-                    store.edit(p.id, now()) { x ->
-                        x.copy(roles = x.roles + c.roles.filter { VoiceCast.roleOf(x.roles, it.name) == null }, episodes = x.episodes.map { if (it.id == id) it.copy(given = c) else it })
-                    }
-                }
-            }
-            val voices = if (g == null || !o.on) says.map { narrator } else g.who.map { VoiceCast.voiceOf(g.roles, it, narrator) }
-            HtmlVoice.gemini(says, voices, if (o.emote) g?.say.orEmpty() else emptyList(), model, order, style, lang, File(cacheDir, "html5_tts")) { task.message = it }
+        saveInputs()
+        val e = store.get(p.id)?.episodes?.firstOrNull { it.id == id } ?: return
+        if (HtmlShow.paragraphs(e.text).isEmpty()) {
+            store.edit(p.id, now()) { if (it.cast.used) it else it.copy(cast = it.cast.copy(on = true, emote = true)) }
+            return auto(p.id, id, "", voice = true, build = thenBuild)
         }
+        voiceTask(p.id, id, t("Gemini озвучивает", "Gemini is voicing"), thenBuild) { geminiTake(p.id, id, it) }
+    }
+
+    /** The text of the episode in the voices of its heroes (worker thread). */
+    private fun geminiTake(pid: String, id: String, task: BgTasks.Task): Pair<String, HtmlVoice.Take> {
+        val p = store.get(pid) ?: throw CancellationException()
+        val e = p.episodes.firstOrNull { it.id == id } ?: throw CancellationException()
+        val says = HtmlShow.paragraphs(e.text)
+        val narrator = GeminiVoice.voice(StudioPrefs.geminiVoice).name
+        // the words are ready: their own letters say more than a setting
+        val said = says.joinToString(" ")
+        val lang = p.lang.takeIf { it.isNotBlank() && VoiceLangs.fits(said, it) } ?: VoiceLangs.of(said) ?: Settings.lang
+        val o = p.cast
+        val key = HtmlScript.key(says.size, o, narrator)
+        val g = if (!o.used) null else e.given?.takeIf { it.of == key && it.who.size == says.size } ?: run {
+            task.message = t("Gemini раздаёт роли и интонации…", "Gemini is giving out the roles and intonations…")
+            val heroes = HtmlShow.info(store.html(pid, id)).heroes
+            HtmlVoice.roles(says, o, narrator, p.roles, e.name + if (heroes.isEmpty()) "" else ". Герои в кадре: " + heroes.joinToString(), key).also { c ->
+                store.edit(pid, now()) { x -> x.copy(roles = HtmlVoice.withNew(x.roles, c), episodes = x.episodes.map { if (it.id == id) it.copy(given = c) else it }) }
+            }
+        }
+        val voices = if (g == null || !o.on) says.map { narrator } else g.who.map { VoiceCast.voiceOf(g.roles, it, narrator) }
+        return narrator to HtmlVoice.gemini(says, voices, if (o.emote) g?.say.orEmpty() else emptyList(), StudioPrefs.geminiModel, ClipsKit.voiceOrder, style(lang), lang, File(cacheDir, "html5_tts"), { HtmlLog.i(pid, id, it) }) { task.message = it }
     }
 
     /** The voice as in "🎬 Clips": manner, own wishes, several voices, own voices, models, the prompt. */
@@ -744,6 +780,8 @@ class HtmlActivity : LumenBase() {
         saveInputs()
         val ru = Settings.lang == "ru"
         bottomSheet(t("🎙 Как озвучить", "🎙 How to voice"), onDismiss = { stopPlayer(); if (!isDestroyed) render() }) { dismiss ->
+            langSpinner(p.id)
+            muted(t("Готовый текст читается на своём языке. Чтобы сменить язык, выберите его и нажмите «🪄 Переписать сценарий».", "A ready text is read in its own language. To change it pick a language and tap \"🪄 Rewrite the script\"."))
             spinner(t("Голос", "Voice"), MyVoices.choices(ru), GeminiVoice.voice(StudioPrefs.geminiVoice).name) { StudioPrefs.geminiVoice = it }
             button(t("▶ Послушать голос", "▶ Listen to the voice"), style = BtnStyle.TONAL) { tryVoice() }
             muted(t("Новый пример — один запрос из дневного лимита, повторно — бесплатно.", "A new sample is one request of the daily limit, playing it again is free."))
@@ -826,53 +864,124 @@ class HtmlActivity : LumenBase() {
     }
 
     /** The text of the voice-over by the author's prompt: ready prompts and "Mine" are those of "🎬 Clips". */
-    private fun textSheet(p: HtmlProject, e: HtmlEpisode) {
+    /** The AI looks through the animation and writes the script: words, heroes, intonations. */
+    private fun textSheet(p: HtmlProject, id: String) {
         saveInputs()
-        bottomSheet(t("✍ Текст от ИИ", "✍ Text by the AI")) { dismiss ->
-            muted(t("Анимация остаётся, меняются только слова: по реплике на сцену.", "The animation stays, only the words change: a line per scene."))
-            val box = edit(t("Что озвучить: тема, тон, призыв в конце…", "What to say: the topic, tone, call at the end…"), Lumen.prefs.getString("html5_ask", "").orEmpty(), multiline = true)
+        val old = store.get(p.id)?.cast ?: p.cast
+        var cast = if (old.used) old else old.copy(on = true, emote = true)
+        bottomSheet(t("🪄 Автосценарий", "🪄 Auto script")) { dismiss ->
+            muted(t("ИИ сам разберёт анимацию, придумает реплики под её сцены и раздаст их героям. Сама анимация не меняется.", "The AI looks through the animation, writes the lines for its scenes and gives them to the heroes. The animation itself does not change."))
+            val box = edit(t("Пожелания (необязательно): тема, тон, призыв в конце…", "Wishes (optional): the topic, tone, call at the end…"), Lumen.prefs.getString("html5_ask", "").orEmpty(), multiline = true)
             if (ClipsKit.FULL) button(t("📚 Готовые промпты и мои", "📚 Ready prompts and mine"), style = BtnStyle.TONAL) { ClipsKit.templates(this@HtmlActivity, { box.text.toString() }) { box.setText(it) } }
-            comicPicker(this, p.cast.comic) { id -> store.edit(p.id, now()) { it.copy(cast = it.cast.copy(comic = id)) } }
-            button(t("📝 Промпт текста", "📝 Prompt of the text"), style = BtnStyle.TEXT) {
+            langSpinner(p.id)
+            val tail = edit(t("Концовка слово в слово: «Подпишись!» (необязательно)", "The ending word for word: \"Subscribe!\" (optional)"), store.get(p.id)?.tail.orEmpty())
+            var proof = store.get(p.id)?.proof != false
+            check(t("✍ Вычитка редактором (ещё один запрос)", "✍ Proofreading (one more request)"), proof) { proof = it }
+            h2(t("🎭 Герои и интонации", "🎭 Heroes and intonations"))
+            castOptions(this, cast) { cast = it.copy(comic = cast.comic) }
+            comicPicker(this, cast.comic) { cast = cast.copy(comic = it) }
+            button(t("📝 Промпт сценария", "📝 Prompt of the script"), style = BtnStyle.TEXT) {
                 dismiss()
-                promptSheet("studio_html_text", t("📝 Промпт текста", "📝 Prompt of the text"),
-                    t("{prompt} — ваше задание, {seconds} и {words} — длина, {lang} — язык, {count} — сколько реплик, {now} — текст сейчас, {html} — код анимации.",
-                        "{prompt} — your task, {seconds} and {words} — the length, {lang}, {count} — how many lines, {now} — the present text, {html} — the code.")) { textSheet(p, e) }
+                promptSheet("studio_html_text", t("📝 Промпт сценария", "📝 Prompt of the script"),
+                    t("{prompt} — ваши пожелания, {seconds} и {words} — длина, {lang} — язык, {count} — сцены и число реплик, {now} — текст сейчас, {html} — код анимации. Роли, интонации и время добавятся сами.",
+                        "{prompt} — your wishes, {seconds} and {words} — the length, {lang}, {count} — scenes and the number of lines, {now} — the present text, {html} — the code. Roles, intonations and times are added by themselves.")) { textSheet(p, id) }
             }
-            button(t("✨ Написать текст", "✨ Write the text"), primary = true) {
+            fun go(voice: Boolean, build: Boolean) {
                 val ask = box.text.toString().trim()
-                if (ask.isEmpty()) return@button toast(t("Напишите задание или выберите готовый промпт", "Write a task or pick a ready prompt"))
                 Lumen.prefs.edit().putString("html5_ask", ask).apply()
+                store.edit(p.id, now()) { it.copy(cast = cast, tail = tail.text.toString().trim(), proof = proof) }
                 dismiss()
-                writeText(p, e, ask)
+                auto(p.id, id, ask, voice, build)
             }
+            button(t("🚀 Сценарий, озвучка и сборка", "🚀 Script, voice and video"), primary = true) { go(voice = true, build = true) }
+            button(t("✨ Сценарий и озвучка", "✨ Script and voice"), style = BtnStyle.TONAL) { go(voice = true, build = false) }
+            button(t("✍ Только сценарий", "✍ The script only"), style = BtnStyle.TEXT) { go(voice = false, build = false) }
         }
     }
 
-    private fun writeText(p: HtmlProject, e: HtmlEpisode, ask: String) {
+    private fun Col.langSpinner(pid: String) = spinner(t("🌐 Язык озвучки", "🌐 Language of the voice-over"),
+        VoiceLangs.ALL.map { (id, r, e) -> id to if (id.isEmpty()) t("Как в анимации", "As in the animation") else if (Settings.lang == "ru") r else e }, store.get(pid)?.lang.orEmpty()) { l -> store.edit(pid, now()) { it.copy(lang = l) } }
+
+    private fun auto(pid: String, id: String, ask: String, voice: Boolean, build: Boolean) {
         val prov = try { provider() } catch (x: Exception) { return err(x) }
-        val comic = store.get(p.id)?.cast?.comic.orEmpty()
+        if (voice) return voiceTask(pid, id, t("Сценарий и озвучка", "Script and voice"), build, { writeScript(prov, pid, id, ask, it) }) { geminiTake(pid, id, it) }
+        if (BgTasks.find(TASK + pid) != null) return
         lastError = ""
         note = ""
-        BgTasks.run(this, TASK + p.id, t("ИИ пишет текст", "The AI is writing the text"), intent(this, p.id, eid), {
-            val i = info(p, e)
-            val n = i.scenes.size
-            val sec = i.durationMs / 1000
-            val user = Prompts.fill("studio_html_text", mapOf("prompt" to ask, "seconds" to "$sec", "words" to "${Math.round(sec * HtmlShow.WORDS_PER_SEC)}", "lang" to langName(ask),
-                "count" to if (n > 0) "Ровно $n реплик, по одной на сцену, по порядку." else "Раздели анимацию на 3–8 сцен по тому, что меняется в кадре, и напиши по реплике на каждую.",
-                "now" to e.text.ifBlank { "—" }, "html" to store.html(p.id, e.id))) + VoiceCast.comicRule(comic)
-            val lines = LlmJson.call(prov, prov.smartModel, "Ты сценарист коротких видео. Отвечаешь только JSON.", user, "studio_html_text", "studio", 8_000,
-                { HtmlShow.lines(it, n) }, hint = "{\"lines\":[\"…\"]}", fullRetries = 2).value
-            store.editEpisode(p.id, e.id, now()) { it.copy(text = lines.joinToString("\n\n")) }
-        }, { x -> if (!isDestroyed) { render(); err(x) } }) {
+        BgTasks.run(this, TASK + pid, t("ИИ пишет сценарий", "The AI is writing the script"), intent(this, pid, id), { HtmlLog.step(pid, id, "script") { writeScript(prov, pid, id, ask, it) } },
+            { x -> if (!isDestroyed) { render(); err(x) } }) {
             if (!isDestroyed) {
-                // the box still shows the old text
-                if (eid == e.id) textBox = null
-                note = "✅ " + t("Текст готов: проверьте его и озвучьте.", "The text is ready: check it and voice it.")
+                note = "✅ " + t("Сценарий готов: проверьте слова и кто их говорит, потом озвучьте.", "The script is ready: check the words and who says them, then voice it.")
                 render()
             }
         }
         render()
+    }
+
+    /** Worker thread. */
+    private fun writeScript(prov: Provider, pid: String, id: String, ask: String, task: BgTasks.Task) {
+        task.message = t("ИИ разбирает анимацию и пишет сценарий…", "The AI studies the animation and writes the script…")
+        val p = store.get(pid) ?: throw CancellationException()
+        val e = p.episodes.firstOrNull { it.id == id } ?: throw CancellationException()
+        val o = p.cast
+        val i = info(p, e)
+        val html = store.html(pid, id)
+        val sec = i.durationMs / 1000
+        val lang = p.lang.ifBlank { VoiceLangs.page(html) ?: VoiceLangs.of(e.text.ifBlank { i.title + " " + e.topic }) ?: Settings.lang }
+        val user = Prompts.fill("studio_html_text", mapOf("prompt" to ask.ifBlank { "Придумай сам: пойми по коду, о чём анимация, кто в ней герои и что они делают, и напиши живой сценарий с зацепкой и концовкой." },
+            "seconds" to "$sec", "words" to "${Math.round(sec * HtmlShow.WORDS_PER_SEC)}", "lang" to Studio.langName(lang), "count" to HtmlScript.count(i),
+            "now" to e.text.ifBlank { "—" }, "html" to HtmlScript.code(html))) + HtmlScript.rule(o, p.roles) + VoiceLangs.rule(lang) + HtmlScript.tailRule(p.tail) + VoiceCast.comicRule(o.comic)
+        var r = LlmJson.call(prov, prov.smartModel, HtmlScript.SYSTEM, user, "studio_html_text", "studio", 12_000, { HtmlScript.parse(it, o, i, lang) },
+            hint = "{\"lines\":[{\"t\":0,\"text\":\"…\"}]}", fullRetries = 2).value
+        if (p.proof) try {
+            task.message = t("Редактор вычитывает реплики…", "The editor is reading the lines…")
+            val l = LlmJson.call(prov, prov.smartModel, "Ты редактор и носитель языка. Отвечаешь только JSON.", HtmlScript.proofPrompt(r.lines, r.who, Studio.langName(lang)) + VoiceCast.comicRule(o.comic),
+                "studio_html_proof", "studio", 8_000, { HtmlScript.proofread(it, r.lines.size, lang) }).value
+            r = HtmlScript.Script(l, r.marks, r.roles, r.who, r.how, r.pageMs, r.post)
+        } catch (x: CancellationException) {
+            throw x
+        } catch (x: Exception) {
+            HtmlLog.w(pid, id, "the script goes without proofreading: ${x.message?.take(120)}")
+        }
+        r = HtmlScript.withTail(r, p.tail, i.durationMs)
+        HtmlLog.i(pid, id, "script by ${prov.name} ${prov.smartModel} · $lang · page ${i.durationMs} ms (the AI says ${r.pageMs}) · " +
+            r.lines.indices.joinToString(" | ") { k -> "${r.marks.getOrNull(k) ?: "?"} ${r.who.getOrElse(k) { "" }} [${r.how.getOrElse(k) { "" }}] ${r.lines[k]}" })
+        val narrator = GeminiVoice.voice(StudioPrefs.geminiVoice).name
+        val given = if (!o.used) null else CutsCast(HtmlScript.key(r.lines.size, o, narrator), HtmlVoice.keep(VoiceCast.voiced(r.roles, o, narrator), p.roles), r.who, r.how)
+        store.edit(pid, now()) { x ->
+            x.copy(roles = HtmlVoice.withNew(x.roles, given), episodes = x.episodes.map {
+                if (it.id != id) it else it.copy(text = r.lines.joinToString("\n\n"), marks = r.marks, given = given, post = r.post.ifBlank { it.post },
+                    // the length was not found in the code of the page
+                    pageMs = if (!i.known && it.pageMs == 0L && i.durationMs == HtmlShow.DEFAULT_MS) r.pageMs else it.pageMs)
+            })
+        }
+    }
+
+    /** Who says every line and how, changed by hand. */
+    private fun whoSheet(p: HtmlProject, e: HtmlEpisode, g: CutsCast) {
+        saveInputs()
+        val says = HtmlShow.paragraphs(e.text)
+        val ru = Settings.lang == "ru"
+        var now = g
+        fun keep(n: CutsCast) {
+            now = n
+            store.edit(p.id, now()) { x -> x.copy(roles = HtmlVoice.withVoices(x.roles, n.roles), episodes = x.episodes.map { if (it.id == e.id) it.copy(given = n, voiced = "") else it }) }
+        }
+        bottomSheet(t("🎭 Кто и как говорит", "🎭 Who speaks and how"), onDismiss = { if (!isDestroyed) render() }) {
+            muted(t("Голос героя один на всю серию. После изменений озвучьте ролик заново.", "A hero has one voice in the whole series. Voice the video again after a change."))
+            if (now.roles.isNotEmpty()) rolesEditor(this, now.roles) { keep(now.copy(roles = it)) }
+            says.forEachIndexed { k, s ->
+                p("${k + 1}. $s", 15f)
+                if (now.roles.size > 1) spinner(t("Кто говорит", "Who speaks"), now.roles.map { it.name to it.name }, now.who.getOrElse(k) { "" }) { w ->
+                    if (w != now.who.getOrNull(k)) keep(now.copy(who = says.indices.map { if (it == k) w else now.who.getOrElse(it) { "" } }))
+                }
+                val how = now.say.getOrElse(k) { "" }
+                val marks = VoiceCast.MARKS.map { it.first to if (ru) it.second else it.third }
+                spinner(t("Интонация", "Intonation"), if (marks.any { it.first == how }) marks else listOf(how to how) + marks, how) { m ->
+                    if (m != now.say.getOrElse(k) { "" }) keep(now.copy(say = says.indices.map { if (it == k) m else now.say.getOrElse(it) { "" } }))
+                }
+            }
+        }
     }
 
     private fun stopPlayer() {
@@ -961,7 +1070,7 @@ class HtmlActivity : LumenBase() {
             if (pcm.size < rec.rate) return toast(t("Запись слишком короткая", "The recording is too short"))
             val log = clock.log.toList()
             close()
-            voiceTask(p, id, "mic", t("Обработка записи", "Processing the recording")) { HtmlVoice.recorded(says, pcm, rec.rate, log) }
+            voiceTask(p, id, t("Обработка записи", "Processing the recording")) { "mic" to HtmlVoice.recorded(says, pcm, rec.rate, log) }
         }
 
         bottomSheet(t("🎙 Запись с суфлёром", "🎙 Recording with the teleprompter"), onDismiss = { finishTake(false) }) { dismiss ->

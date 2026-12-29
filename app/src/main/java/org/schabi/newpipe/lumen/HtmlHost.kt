@@ -181,14 +181,17 @@ internal class HtmlHost(private val ctx: Context, private val w: Int, private va
         check(js("__lv.run([" + l.joinToString(",") { num(it) } + "])"))
     }
 
+    /** Subtitles of [HtmlSubs.json], drawn from the next [ask] on. */
+    fun subs(json: String) = check(js("__lv.subs($json)"))
+
     /** Milliseconds a step of the page takes so far. */
     fun cost(): Double = js("''+__lv.cost()").toDoubleOrNull() ?: 0.0
 
     /** Brings the page to [ms]; [waitFrame] then waits until this very moment is in [cam]. */
-    fun ask(ms: Double) {
+    fun ask(ms: Double, cap: Pair<Int, Int>? = null) {
         val n = ++ticket
         main.post {
-            web?.evaluateJavascript("__lv.go(" + num(ms) + "," + n + ")") { r -> text(r).let { if (it.startsWith("ERR:")) failure = it } }
+            web?.evaluateJavascript("__lv.go(" + num(ms) + "," + n + (if (cap == null) "" else "," + cap.first + "," + cap.second) + ")") { r -> text(r).let { if (it.startsWith("ERR:")) failure = it } }
         }
     }
 

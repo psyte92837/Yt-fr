@@ -51,6 +51,18 @@ internal object HtmlJob {
         if (!hasVoice(st, p, e)) return Plan(HtmlShow.clock(i, HtmlShow.Fit.HOLD, own, i.durationMs, false), false, null, i.durationMs)
         val says = HtmlShow.paragraphs(e.voiced)
         val total = e.voiceMs + TAIL_MS
+        val marks = e.marks.takeIf { it.size == says.size }
+        if (marks != null && !i.live) {
+            // the lines hold on to the moments the script gave them
+            val all = HtmlShow.sceneTimes(says, e.words, total)
+            val k = HtmlScript.ties(marks, all, total, i.durationMs)
+            val tied = i.copy(scenes = k.map { n -> HtmlShow.Scene("s${n + 1}", if (n == 0) 0 else marks[n], 0, says[n]) })
+            return Plan(HtmlShow.clock(tied, e.fit, k.map { all[it] }, total, false), false, null, total)
+        }
+        return plan(i, e, if (marks != null && i.scenes.isNotEmpty()) HtmlScript.joined(says, HtmlScript.groups(marks, i.scenes)) else says, total)
+    }
+
+    private fun plan(i: HtmlShow.Info, e: HtmlEpisode, says: List<String>, total: Long): Plan {
         val times = HtmlShow.sceneTimes(says, e.words, total)
         val live = i.live && times.size == i.scenes.size
         return Plan(HtmlShow.clock(i, e.fit, times, total, live), live, if (live) HtmlShow.lumen(i, says, times, e.words, total) else null, total)
@@ -84,7 +96,7 @@ internal object HtmlJob {
     }
 
     /** Four moments of the episode for the screen (worker thread of [task]). */
-    fun preview(app: Context, pid: String, eid: String, task: BgTasks.Task) = guarded(id(pid, eid)) {
+    fun preview(app: Context, pid: String, eid: String, task: BgTasks.Task) = HtmlLog.step(pid, eid, "preview") { guarded(id(pid, eid)) {
         val st = store(app)
         val (p, e) = find(st, pid, eid)
         val pl = plan(st, p, e, info(st, p, e))
@@ -96,14 +108,15 @@ internal object HtmlJob {
             }
             previews[id(pid, eid)] = shots
         }
-    }
+    } }
 
     /** The video of the episode; saved to the gallery and told about in a notification (worker thread of [task]). */
-    fun build(app: Context, pid: String, eid: String, side: Int, task: BgTasks.Task) = guarded(id(pid, eid)) {
+    fun build(app: Context, pid: String, eid: String, side: Int, task: BgTasks.Task) = HtmlLog.step(pid, eid, "build ${side}p") { guarded(id(pid, eid)) {
         val st = store(app)
         val (p, e) = find(st, pid, eid)
         val pl = plan(st, p, e, info(st, p, e))
         val (w, h) = p.aspect.size(side)
+        HtmlLog.i(pid, eid, "plan: ${pl.totalMs} ms · live ${pl.live} · speed %.2f–%.2f · voice ${e.voiceMs} ms · subs ${p.subs.ifBlank { "none" }}".format(java.util.Locale.US, pl.clock.speeds().first, pl.clock.speeds().second))
         val out = st.videoFile(pid, eid)
         // the old video stays until the new one is whole
         val tmp = File(out.path + ".tmp")
@@ -116,13 +129,16 @@ internal object HtmlJob {
             val frames = Studio.frameCount(pl.totalMs, FPS)
             say(task, t("Кадры 0/$frames", "Frames 0/$frames"))
             val t0 = System.currentTimeMillis()
-            HtmlFilm.film(app, HtmlShow.page(st.html(pid, eid), pl.lumen), (0 until frames).map { pl.clock.at(it * 1000L / FPS) }, w, h, FPS, audio, tmp, { BgTasks.checkpoint() }) { n ->
+            val caps = if (p.subs.isEmpty() || audio == null || e.words.isEmpty()) null else HtmlSubs.groups(e.words).let { g ->
+                HtmlCaptions(HtmlSubs.json(e.words, g, p.subs, p.subY)) { f -> HtmlSubs.at(e.words, g, f * 1000L / FPS) }
+            }
+            HtmlFilm.film(app, HtmlShow.page(st.html(pid, eid), pl.lumen), (0 until frames).map { pl.clock.at(it * 1000L / FPS) }, w, h, FPS, audio, tmp, caps, { BgTasks.checkpoint() }) { n ->
                 if (n % 10 == 0 || n == frames) {
                     val left = if (n > 60) (System.currentTimeMillis() - t0) * (frames - n) / n else -1
                     say(task, t("Кадры $n/$frames", "Frames $n/$frames") + if (left >= 0) t(" · осталось ~", " · left ~") + Studio.clock(left) else "")
                 }
             }
-            L.i("studio", "html5: $frames frames ${w}x$h in ${(System.currentTimeMillis() - t0) / 1000} s, ${tmp.length() / 1024} KB")
+            HtmlLog.i(pid, eid, "$frames frames ${w}x$h in ${(System.currentTimeMillis() - t0) / 1000} s, ${tmp.length() / 1024} KB")
             say(task, t("Сохранение…", "Saving…"))
             if (!tmp.renameTo(out)) {
                 tmp.copyTo(out, overwrite = true)
@@ -134,7 +150,7 @@ internal object HtmlJob {
             st.editEpisode(pid, eid, now) { it.copy(saved = saved) }
             note(app, pid, eid, "✓ " + t("Ролик готов: ", "The video is ready: ") + e.name, saved, out)
         }
-    }
+    } }
 
     fun note(app: Context, pid: String, eid: String, title: String, body: String, file: File?) {
         val n = NOTE + ((pid + eid).hashCode() and 0xFF)

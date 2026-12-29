@@ -49,8 +49,20 @@ object StudioFootageLoad {
 object ClipsKit {
     val voiceOrder: List<String> get() = emptyList()
     val endingName: String get() = ""
+    const val FULL = false
+    fun voiceModels(a: LumenBase, back: () -> Unit) {}
     fun templates(a: LumenBase, typed: () -> String, onPick: (String) -> Unit) {}
-    fun voiceManner(a: LumenBase, c: Col, redo: () -> Unit) {}
+    fun voiceManner(a: LumenBase, c: Col, redo: () -> Unit) {
+        c.spinner(t("Манера голоса", "Manner of the voice"), VoiceTone.ALL.map { it.id to VoiceTone.label(it, Settings.lang == "ru") }, VoiceTone.of(StudioPrefs.tone).id) {
+            if (it != StudioPrefs.tone) { StudioPrefs.tone = it; redo() }
+        }
+        c.edit(t("Свои пожелания: паузу перед ценой, в конце с улыбкой", "Your own wishes: a pause before the price, a smile at the end"), StudioPrefs.geminiWish, multiline = true)
+            .addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) { StudioPrefs.geminiWish = s?.toString().orEmpty().trim() }
+            })
+    }
     fun cut(says: List<String>, c: GeminiVoice.Chunk, pcm: ShortArray, rate: Int, spoken: List<String>, sync: VoiceSync.Synced?): List<Pair<ShortArray, List<SWord>>> = emptyList()
     fun <T : Any> limited(sec: Int, call: () -> T): T? = null
     fun setClip(ctx: android.content.Context, uri: android.net.Uri, name: String) {}

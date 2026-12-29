@@ -13,7 +13,7 @@ object HelpMap {
     /** Topic ids in the order of the help screen. */
     val ids = listOf(
         "about", "home", "wizard", "new_project", "project", "kmap", "video", "channel", "quick", "graph", "audit",
-        "seo", "diagram", "journal", "send_review", "relay", "browser", "tts", "studio", "montage", "insert", "board", "audio", "bite", "remake", "player", "bots", "bot_posts", "settings"
+        "seo", "diagram", "journal", "send_review", "relay", "browser", "tts", "studio", "montage", "html5", "insert", "board", "audio", "bite", "remake", "player", "bots", "bot_posts", "settings"
     )
 
     private val screens = mapOf(
@@ -55,6 +55,7 @@ object HelpMap {
         "PlayerActivity" to "player",
         "StudioEditorActivity" to "studio",
         "WebLayerActivity" to "montage",
+        "HtmlActivity" to "html5",
         "BoardActivity" to "board",
         "AudioEditorActivity" to "audio",
         "BotsActivity" to "bots",
@@ -323,6 +324,27 @@ object Help {
                     "🤖 \"AI makes everything\" (Animation, optional): describe an idea, scenes and/or a script; any field may stay empty. AI writes the lines, voices the characters, adds graphics and editing and builds the video."),
                 t("Длинные задачи (AI, озвучка, импорт, загрузка, сборка) идут в фоне с уведомлением о прогрессе: приложение можно свернуть или закрыть экран — по окончании придёт уведомление.",
                     "Long tasks (AI, voice, import, download, build) run in the background with a progress notification: minimise the app or close the screen, a notification comes when they end."),
+            )),
+        HelpTopic("html5", t("HTML5-ролики с озвучкой", "HTML5 videos with a voice-over"),
+            t("Видео из HTML5-анимации: загрузите страницу, сделанную в Gemini или другом ИИ, озвучьте своим голосом с суфлёром или голосом Gemini — Lumen соберёт MP4. Проект хранит героев и стиль: для новых роликов Gemini продолжает ваш шаблон.",
+                "A video of an HTML5 animation: load a page made in Gemini or another AI, voice it yourself with a teleprompter or with a Gemini voice, and Lumen builds an MP4. A project keeps the heroes and the style: Gemini continues your template for the next videos."),
+            listOf(
+                t("«➕ Новый проект» → название и кадр (9:16, 16:9 или 1:1).", "\"➕ New project\" → a name and the frame (9:16, 16:9 or 1:1)."),
+                t("Загрузите шаблон: «📂 Загрузить файл» (.html) или «📥 Вставить код». Нет шаблона — «⧉ Скопировать запрос», вставьте его в Gemini, доведите героев до ума и загрузите результат.",
+                    "Load the template: \"📂 Load a file\" (.html) or \"📥 Paste the code\". No template — \"⧉ Copy the request\", paste it into Gemini, polish the heroes and load the result."),
+                t("«👁 Кадры» показывает 4 момента ролика. Рамку телефона, кнопки и плеер страницы Lumen убирает сам.", "\"👁 Frames\" shows 4 moments of the video. Lumen removes the phone frame, buttons and player of the page by itself."),
+                t("Озвучка: текст — абзац на сцену. «⏺ Записать с суфлёром» подсвечивает слова, коснитесь слова, если сбились. «✨ Озвучить в Gemini» — как в «Роликах»: голос, манера, свои пожелания, роли и интонации в «⚙ Как озвучить»; голоса героев одни на всю серию. «✍ Текст от ИИ» пишет слова по вашему или готовому промпту.",
+                    "Voice-over: the text has a paragraph per scene. \"⏺ Record with the teleprompter\" lights the words, tap a word if you lose the place. \"✨ Voice with Gemini\" — as in \"Clips\": the voice, manner, wishes, roles and intonations are in \"⚙ How to voice\"; the heroes keep their voices in the whole series. \"✍ Text by the AI\" writes the words by your own or a ready prompt."),
+                t("«🎬 Собрать видео» рисует кадры на экране и сохраняет ролик в «Фильмы/Lumen». Не сворачивайте приложение до конца сборки.",
+                    "\"🎬 Build the video\" draws the frames on the screen and saves the video to Movies/Lumen. Keep the app open until it ends."),
+                t("Следующий ролик: «➕ Новый ролик с этими героями» → тема → «✨ Продолжить шаблон в Gemini». Герои и стиль те же, тема, сцены и текст новые. Останется озвучить и собрать.",
+                    "The next video: \"➕ New video with these heroes\" → a topic → \"✨ Continue the template with Gemini\". The heroes and style stay, the topic, scenes and text are new. Then voice it and build.")
+            ),
+            listOf(
+                t("Без ключа Gemini: «⧉ Сделать в чате» скопирует запрос вместе с шаблоном. Если чат, где он сделан, ещё открыт, хватит короткого запроса.", "Without a Gemini key: \"⧉ Do it in a chat\" copies the request with the template. If the chat that made it is still open, the short request is enough."),
+                t("Старая анимация без разметки сцен растягивается под голос целиком. «✨ Подготовить под озвучку» привяжет её сцены к словам.", "An old animation without scene marks is stretched to the voice as a whole. \"✨ Prepare for the voice-over\" ties its scenes to the words."),
+                t("«⋯ Ещё» → «⭐ Сделать шаблоном серии»: новые ролики пойдут от удачного выпуска.", "\"⋯ More\" → \"⭐ Make it the template of the series\": the next videos follow a good one."),
+                t("Страница работает без интернета: библиотеки, шрифты и картинки по ссылкам и 3D (WebGL) в ролик не попадут.", "The page runs without internet: libraries, fonts and pictures by link and 3D (WebGL) do not get into the video.")
             )),
         HelpTopic("montage", t("Слой ИИ: анимация поверх видео", "AI layer: animation over a video"),
             t("Второй рендер Студии. ИИ пишет код слоя анимации (протокол lumen.canvas): плашки, титры, стрелки, счётчики, подсветку слов, прогресс. Lumen рисует его кадр за кадром поверх готового ролика и сохраняет новый MP4 со звуком. Каждый ответ ИИ становится шаблоном — их можно переключать и сравнивать на одном видео. Ручной редактор — отдельный экран «✏️ Редактор ↗» внизу Студии.",

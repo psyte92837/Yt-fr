@@ -1,0 +1,202 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Lumen contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package org.schabi.newpipe.lumen
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class HtmlShowTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val passport = """{"title":"Фокус","live":true,"duration":10,"heroes":[{"name":"Тим"},{"name":"Нова"}],"scenes":[{"id":"a","start":0,"end":3,"say":"Раз два три."},{"id":"b","start":3,"end":10,"say":"Четыре пять."}]}"""
+    private fun doc(p: String = passport, body: String = "const s=(window.LUMEN||show).scenes;") =
+        "<!DOCTYPE html>\n<html lang=\"ru\">\n<head>\n<title>Док</title>\n<script type=\"application/json\" id=\"lumen\">$p</script>\n</head>\n<body><svg data-lumen-stage></svg><script>$body</script></body>\n</html>"
+
+    @Test
+    fun pageIsFoundInAnAnswer() {
+        val h = doc()
+        assertEquals(h, HtmlShow.extract("Вот файл:\n```html\n$h\n```\nГотово!"))
+        assertEquals(h, HtmlShow.extract("текст $h ещё текст"))
+        // the file itself, with Windows line ends
+        assertEquals(h, HtmlShow.extract(h.replace("\n", "\r\n")))
+        assertEquals("", HtmlShow.extract("Просто ответ без кода"))
+        assertTrue(HtmlShow.extract("```\n<svg viewBox='0 0 1 1'></svg>\n```").startsWith("<svg"))
+        assertTrue(HtmlShow.looksLikePage(h))
+        assertFalse(HtmlShow.looksLikePage("function frame(t){}".repeat(30)))
+        assertFalse(HtmlShow.looksLikePage(RelayText.request("studio_html", "", HtmlShow.nextBrief(h, "x", "", 30, "Русский", StudioAspect.PORTRAIT), false, null, false, "")))
+    }
+
+    @Test
+    fun cutAnswerIsJoined() {
+        val h = doc()
+        val a = "```html\n" + h.substring(0, 200)
+        assertTrue(HtmlShow.isCut(a))
+        // the continuation repeats a piece of the seam
+        assertEquals(h, HtmlShow.extract(HtmlShow.join(a, "```html\n" + h.substring(170) + "\n```")))
+        assertEquals(h, HtmlShow.extract(HtmlShow.join(a, h.substring(200))))
+        assertFalse(HtmlShow.isCut(h))
+    }
+
+    @Test
+    fun passportGivesScenesAndText() {
+        val i = HtmlShow.info(doc())
+        assertTrue(i.live && i.known)
+        assertEquals("Фокус", i.title)
+        assertEquals(10_000L, i.durationMs)
+        assertEquals(listOf("Тим", "Нова"), i.heroes)
+        assertEquals("Раз два три.\n\nЧетыре пять.", HtmlShow.textOf(i))
+        // says it follows the voice but never reads it
+        assertFalse(HtmlShow.info(doc(body = "render(0)")).live)
+        val raw = HtmlShow.info("<html><title>Т</title><script>const DURATION = 8000;</script></html>")
+        assertFalse(raw.known)
+        assertEquals(8_000L, raw.durationMs)
+        assertEquals(12_000L, HtmlShow.guessMs("const totalSec = 12;"))
+        assertEquals(HtmlShow.DEFAULT_MS, HtmlShow.guessMs("<svg/>"))
+    }
+
+    @Test
+    fun clockGoesInFirstAndLinesStay() {
+        val h = doc()
+        val p = HtmlShow.page(h, org.json.JSONObject().put("say", "</script>"))
+        assertTrue(p.indexOf("__lv") in 0 until p.indexOf("id=\"lumen\""))
+        assertEquals(h.lines().size, p.lines().size)
+        assertFalse("the text of the voice must not close the script", p.contains("\"</script>\""))
+        assertTrue(HtmlShow.page("<svg></svg>", null).contains("window.LUMEN=null"))
+        // the engine is joined into one line: a line comment would swallow the rest
+        assertTrue(HtmlShow.PRELUDE.lines().none { it.trimStart().startsWith("//") })
+    }
+
+    private fun words(vararg w: Triple<String, Long, Long>) = w.map { SWord(it.first, it.second, it.third) }
+
+    @Test
+    fun scenesFollowTheVoice() {
+        val i = HtmlShow.info(doc())
+        val says = HtmlShow.paragraphs(HtmlShow.textOf(i))
+        val ws = words(Triple("Раз", 200, 500), Triple("два", 600, 900), Triple("три.", 1000, 1500), Triple("Четыре", 6000, 6500), Triple("пять.", 6600, 7000))
+        val times = HtmlShow.sceneTimes(says, ws, 8_000)
+        assertEquals(listOf(Span(0, 6000), Span(6000, 8000)), times)
+        val c = HtmlShow.clock(i, HtmlShow.Fit.AUTO, times, 8_000, live = false)
+        assertEquals(1500.0, c.at(3_000), 0.01)
+        assertEquals(3000.0, c.at(6_000), 0.01)
+        assertEquals(6500.0, c.at(7_000), 0.01)
+        assertTrue("the page must not start over at the end", c.at(8_000) < 10_000)
+        assertEquals(0.5, c.speeds().first, 0.01)
+        assertEquals(3000.0, HtmlShow.clock(i, HtmlShow.Fit.AUTO, times, 8_000, live = true).at(3_000), 0.01)
+        assertEquals(5000.0, HtmlShow.clock(i, HtmlShow.Fit.STRETCH, emptyList(), 20_000, false).at(10_000), 0.01)
+        assertEquals(15_000.0, HtmlShow.clock(i, HtmlShow.Fit.LOOP, emptyList(), 20_000, false).at(15_000), 0.01)
+        assertEquals(9960.0, HtmlShow.clock(i, HtmlShow.Fit.HOLD, emptyList(), 20_000, false).at(15_000), 0.01)
+        val l = HtmlShow.lumen(i, says, times, ws, 8_000)
+        assertEquals("b", l.getJSONArray("scenes").getJSONObject(1).getString("id"))
+        assertEquals(6.0, l.getJSONArray("scenes").getJSONObject(1).getDouble("start"), 0.001)
+        assertEquals(5, l.getJSONArray("words").length())
+    }
+
+    @Test
+    fun clockNeverGoesBack() {
+        val i = HtmlShow.info(doc())
+        for (fit in HtmlShow.Fit.entries) for (total in listOf(1L, 900L, 10_000L, 61_234L)) {
+            val c = HtmlShow.clock(i, fit, listOf(Span(0, total / 3), Span(total / 3, total)), total, false)
+            var last = -1.0
+            for (ms in 0..total step maxOf(1, total / 200)) c.at(ms).let { assertTrue("$fit $total $ms", it >= last); last = it }
+        }
+    }
+
+    @Test
+    fun problemsAreTold() {
+        assertTrue(HtmlShow.problems(doc()).isEmpty())
+        assertEquals(1, HtmlShow.problems(doc().replace("<title>", "<script src=\"https://cdn.x/gsap.js\"></script><title>")).size)
+        assertEquals(1, HtmlShow.problems(doc(body = "c.getContext('webgl')")).size)
+        assertTrue(HtmlShow.problems("<html><body>").isNotEmpty())
+        // the SVG namespace is not a download
+        assertTrue(HtmlShow.problems(doc().replace("<svg ", "<svg xmlns=\"http://www.w3.org/2000/svg\" ")).isEmpty())
+    }
+
+    @Test
+    fun requestsCarryTheTemplate() {
+        val s = HtmlShow.nextBrief(doc(), "Сон", "весело", 30, "Русский", StudioAspect.PORTRAIT)
+        assertTrue(s.contains("0 0 1080 1920") && s.contains("Сон") && s.contains(doc()) && s.contains("героев один в один"))
+        assertFalse(HtmlShow.nextBrief(null, "Сон", "", 30, "Русский", StudioAspect.PORTRAIT).contains("ШАБЛОН:"))
+        assertTrue(HtmlShow.newBrief("", "", 30, "Русский", StudioAspect.LANDSCAPE).contains("0 0 1920 1080"))
+    }
+
+    @Test
+    fun projectsKeepTheirSeries() {
+        val st = HtmlStore(tmp.root)
+        val p = st.create("Серия", StudioAspect.PORTRAIT, 1000)
+        val a = st.add(p.id, doc(), "тема", 1001)!!
+        val b = st.add(p.id, doc().replace("Фокус", "Сон"), "", 1001)!!
+        assertTrue(a.id != b.id)
+        assertEquals(a.id, st.get(p.id)!!.template!!.id)
+        assertEquals("Сон", b.name)
+        st.editEpisode(p.id, b.id, 1002) { it.copy(voiced = it.text, words = words(Triple("Раз", 0, 5)), voiceMs = 5, voiceBy = "mic", fit = HtmlShow.Fit.LOOP) }
+        val e = HtmlStore(tmp.root).get(p.id)!!.episodes[1]
+        assertEquals(listOf(SWord("Раз", 0, 5)), e.words)
+        assertEquals(HtmlShow.Fit.LOOP, e.fit)
+        // the text of a changed page is taken only when the author did not touch the old one
+        st.replace(p.id, a.id, doc().replace("Четыре пять.", "Шесть."), 1003)
+        assertTrue(st.get(p.id)!!.episodes[0].text.endsWith("Шесть."))
+        st.editEpisode(p.id, a.id, 1004) { it.copy(text = "Мой текст") }
+        st.replace(p.id, a.id, doc(), 1005)
+        assertEquals("Мой текст", st.get(p.id)!!.episodes[0].text)
+        val copy = st.duplicate(p.id, "Копия", 1006)!!
+        assertEquals(doc(), st.html(copy.id, a.id))
+        st.removeEpisode(p.id, a.id, 1007)
+        assertEquals(b.id, st.get(p.id)!!.template!!.id)
+        assertEquals("", st.html(p.id, a.id))
+        assertEquals(2, st.list().size)
+        st.delete(p.id)
+        assertNull(st.get(p.id))
+        assertNotNull(st.get(copy.id))
+    }
+
+    @Test
+    fun takeLosesOnlyTheSilence() {
+        val t = HtmlVoice.trim(HtmlVoice.Take(ShortArray(10_000), 1000, words(Triple("Да", 2000, 2500), Triple("нет", 5000, 6000))), listOf(Span(2000, 2500), Span(5000, 6000)))
+        assertEquals(4500L, t.ms)
+        assertEquals(listOf(SWord("Да", 150, 650), SWord("нет", 3150, 4150)), t.words)
+    }
+
+    @Test
+    fun dialogueIsPutInOrder() {
+        // two paragraphs of one voice in a chunk: 1000 samples = 1 s
+        val cut = HtmlVoice.cut(ShortArray(6000), 1000, listOf(words(Triple("Раз", 1000, 2000)), words(Triple("три", 4000, 5000))))
+        assertEquals(listOf(2150L, 2350L), cut.map { it.ms })
+        assertEquals(SWord("Раз", 150, 1150), cut[0].words.single())
+        assertEquals(SWord("три", 1000, 2000), cut[1].words.single())
+        assertEquals(0L, HtmlVoice.cut(ShortArray(10), 1000, listOf(emptyList())).single().ms)
+    }
+
+    @Test
+    fun heroesKeepTheirVoices() {
+        val known = listOf(CastRole("Тим", "m", "", "Puck"))
+        val l = HtmlVoice.keep(listOf(CastRole("Нова", "f", "", "Kore"), CastRole("тим", "m", "", "Charon"), CastRole("Бит", "m", "", "Puck")), known)
+        assertEquals("Kore", l[0].voice)
+        assertEquals("Puck", l[1].voice)
+        assertTrue(l[2].voice.isNotBlank() && l[2].voice !in setOf("Puck", "Kore"))
+        val st = HtmlStore(tmp.root)
+        val p = st.create("С", StudioAspect.SQUARE, 1)
+        val e = st.add(p.id, doc(), "", 2)!!
+        st.edit(p.id, 3) { it.copy(cast = CastOpt(on = true, comic = "epic"), roles = l) }
+        st.editEpisode(p.id, e.id, 4) { it.copy(given = CutsCast("k", l, listOf("Нова", "Бит"), listOf("angry", ""))) }
+        val got = st.get(p.id)!!
+        assertEquals(l, got.roles)
+        assertEquals(CastOpt(on = true, comic = "epic"), got.cast)
+        assertEquals(listOf("Нова", "Бит"), got.episodes[0].given!!.who)
+    }
+
+    @Test
+    fun linesOfTheText() {
+        assertEquals(listOf("Раз.", "Два."), HtmlShow.lines("```json\n{\"lines\":[\"Раз.\",{\"say\":\"Два.\"}]}\n```", 2))
+        assertNull(HtmlShow.lines("{\"lines\":[\"Раз.\"]}", 2))
+        assertEquals(1, HtmlShow.lines("{\"lines\":[\"Раз.\",\" \"]}", 0)!!.size)
+        assertTrue(STUDIO_PROMPTS["studio_html_text"]!!.contains("{html}"))
+    }
+}

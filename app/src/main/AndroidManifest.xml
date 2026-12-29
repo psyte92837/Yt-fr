@@ -393,6 +393,13 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/LumenTheme"
             android:windowSoftInputMode="adjustResize" />
+        <!-- ===== Lumen: videos of HTML5 animations with a voice-over (WebView without network) ===== -->
+        <activity
+            android:name=".lumen.HtmlActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/LumenTheme"
+            android:windowSoftInputMode="adjustResize" />
         <!-- ===== Lumen: "Another AI by hand" — request out, answer back by clipboard or Share ===== -->
         <activity
             android:name=".lumen.RelayActivity"

@@ -22,6 +22,12 @@ object ClipsKit {
     /** The author's own order of voice models, shared with "Clips". */
     val voiceOrder: List<String> get() = RemakePrefs.voiceOrder
 
+    /** Ready prompts and the order of voice models are here (Lumen Studio has neither). */
+    const val FULL = true
+
+    /** The author's own order of voice models. */
+    fun voiceModels(a: LumenBase, back: () -> Unit) = a.bottomSheet(t("🥇 Порядок моделей голоса", "🥇 Order of voice models"), onDismiss = back) { a.modelOrder(this, voice = true) { } }
+
     fun templates(a: LumenBase, typed: () -> String, onPick: (String) -> Unit) = a.templates(typed, onPick)
 
     /** Manner of the voice and own wishes with ⭐, kept in the settings of the Studio; [redo] — the voice has to be made again. */

@@ -1,0 +1,347 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Lumen contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package org.schabi.newpipe.lumen
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * HTML5 videos (protocol lumen.html v1): a whole HTML page with an animation — written by Gemini or any other AI —
+ * becomes a video with a voice-over. The page runs without network on a virtual clock ([PRELUDE]), so its own
+ * requestAnimationFrame, timers and CSS animations advance exactly one video frame at a time.
+ * Pure logic, unit-tested in HtmlShowTest; the WebView is [HtmlHost], the screen — [HtmlActivity].
+ */
+object HtmlShow {
+    const val MAX_HTML = 600_000
+    /** Spoken words per second of a brisk Shorts voice-over. */
+    const val WORDS_PER_SEC = 2.4
+
+    val PROTOCOL = """
+lumen.html v1 — анимированный ролик одним файлом HTML5. Приложение Lumen прогоняет страницу кадр за кадром, накладывает озвучку и сохраняет MP4.
+• Один самодостаточный файл: весь CSS и JS внутри. Никакой сети: без CDN, внешних шрифтов, картинок по URL и библиотек. Графика — inline SVG, CSS или canvas 2D (не WebGL). Шрифты системные, эмодзи можно.
+• Сцена — один элемент с атрибутом data-lumen-stage и нужными пропорциями; удобнее всего <svg data-lumen-stage viewBox="0 0 {w} {h}">. Без рамки телефона, без кнопок, плееров и подписей вне сцены.
+• Паспорт ролика обязателен, внутри <head>:
+<script type="application/json" id="lumen">{"title":"…","live":true,"duration":30,"heroes":[{"name":"…","look":"…","role":"…"}],"scenes":[{"id":"hook","start":0,"end":4,"say":"Текст диктора для этой сцены"}]}</script>
+  duration, start и end — в секундах; сцены идут подряд без дыр; say — ровно то, что произносит диктор (числа и сокращения так, как их читают вслух, без эмодзи и ремарок).
+• Тайминг: Lumen озвучит say и передаст настоящие времена в window.LUMEN = {duration, scenes:[{id,start,end,text}], words:[{w,s,e}]}. Бери их так: const show = JSON.parse(document.getElementById('lumen').textContent); const scenes = (window.LUMEN || show).scenes; const duration = (window.LUMEN || show).duration. Всё движение считай от start и end сцен, а не от вписанных чисел: сцена может стать длиннее или короче. "live":true означает, что страница так и делает.
+• Кадр — чистая функция времени: function render(t) рисует момент t (секунды); requestAnimationFrame только вызывает её. Без накопления состояния.
+• Герои постоянно живут: дышат, моргают, жестикулируют, ходят, берут предметы, реагируют друг на друга и на графику. В каждой сцене — действие и взаимодействие, а не стоящие фигуры. Каждые 2–3 секунды в кадре что-то меняется.
+• В вертикальном кадре не ставь важное в нижних 18% и правых 12% (там кнопки Shorts). Текст крупный: от 48 единиц при ширине 1080. Надписи не повторяют речь дословно — только ключевые слова и цифры. Субтитры не рисуй.
+• Структура: хук в первые 3 секунды, 3–6 сцен с одной мыслью в каждой, короткий финал.
+• Ответ: только полный код страницы от <!DOCTYPE html> до </html> одним блоком ```html, без сокращений и «остальное без изменений».
+""".trim()
+
+    // ---------- the page ----------
+
+    /** Runs first in the page: virtual clock for timers, frames, dates and CSS animations; no network, no controls. */
+    val PRELUDE = """
+(function(){
+var W=window,D=document,vt=0,seq=1,timers=[],rafs=[],base=1767225600000,seed=1,seen=new WeakMap();
+W.__lvErr='';
+function fail(e){if(!W.__lvErr)W.__lvErr=String(e&&e.message||e||'error')}
+W.addEventListener('error',function(e){fail((e.message||'error')+(e.lineno?' ('+e.lineno+')':''))});
+W.addEventListener('unhandledrejection',function(e){fail(e.reason)});
+var RD=Date;
+function VD(){if(!new.target)return new RD(base+vt).toString();return arguments.length?new (Function.prototype.bind.apply(RD,[null].concat([].slice.call(arguments))))():new RD(base+vt)}
+VD.prototype=RD.prototype;VD.now=function(){return Math.round(base+vt)};VD.parse=RD.parse;VD.UTC=RD.UTC;W.Date=VD;
+try{Object.defineProperty(W.performance,'now',{value:function(){return vt},configurable:true})}catch(e){}
+try{Object.defineProperty(D.timeline,'currentTime',{get:function(){return vt},configurable:true})}catch(e){}
+Math.random=function(){seed=(seed*16807)%2147483647;return (seed-1)/2147483646};
+function add(f,ms,a,every){var id=seq++;timers.push({id:id,at:vt+Math.max(1,+ms||0),f:f,a:a,every:every?Math.max(4,+ms||0):0});return id}
+function drop(id){timers=timers.filter(function(x){return x.id!==id})}
+W.setTimeout=function(f,ms){return add(f,ms,[].slice.call(arguments,2),false)};
+W.setInterval=function(f,ms){return add(f,ms,[].slice.call(arguments,2),true)};
+W.clearTimeout=W.clearInterval=drop;
+W.requestAnimationFrame=function(f){var id=seq++;rafs.push({id:id,f:f});return id};
+W.cancelAnimationFrame=function(id){rafs=rafs.filter(function(x){return x.id!==id})};
+W.requestIdleCallback=function(f){return add(function(){f({didTimeout:false,timeRemaining:function(){return 10}})},1,[],false)};
+W.cancelIdleCallback=drop;
+W.alert=function(){};W.confirm=function(){return true};W.prompt=function(){return null};
+function box(){var m={};return{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}}}
+['localStorage','sessionStorage'].forEach(function(n){try{Object.defineProperty(W,n,{value:box(),configurable:true})}catch(e){}});
+if(W.HTMLMediaElement)HTMLMediaElement.prototype.play=function(){return Promise.resolve()};
+var gc=HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext=function(k,o){if(k==='2d'){o=Object.assign({},o||{},{willReadFrequently:true})}return gc.call(this,k,o)};
+function call(f,a){try{if(typeof f==='function')f.apply(W,a||[])}catch(e){fail(e)}}
+function anims(){
+ var l=[];try{l=D.getAnimations?D.getAnimations():[]}catch(e){}
+ l.forEach(function(a){try{
+  var r=seen.get(a);
+  if(!r||(r.off&&a.playState==='running')){
+   if(a.playState==='paused'){seen.set(a,{off:true});return}
+   r={born:vt};seen.set(a,r)}
+  if(r.off||r.done)return;
+  var cur=(vt-r.born)*(a.playbackRate||1),end=a.effect?a.effect.getComputedTiming().endTime:Infinity;
+  if(isFinite(end)&&cur>=end){r.done=true;a.finish()}else{a.pause();a.currentTime=cur}
+ }catch(e){}});
+ [].forEach.call(D.querySelectorAll('svg'),function(s){try{if(!s.ownerSVGElement&&s.pauseAnimations){s.pauseAnimations();s.setCurrentTime(vt/1000)}}catch(e){}});
+}
+function step(to){
+ var guard=0;
+ while(guard++<5000){
+  var n=null;timers.forEach(function(x){if(x.at<=to&&(!n||x.at<n.at||(x.at===n.at&&x.id<n.id)))n=x});
+  if(!n)break;
+  vt=Math.max(vt,n.at);
+  if(n.every)n.at+=n.every;else drop(n.id);
+  call(n.f,n.a);
+ }
+ vt=Math.max(vt,to);
+ var q=rafs;rafs=[];q.forEach(function(x){call(x.f,[vt])});
+ anims();
+ return W.__lvErr?'ERR:'+W.__lvErr:'OK';
+}
+function css(e,o){for(var k in o)e.style.setProperty(k,o[k],'important')}
+function area(e){var r=e.getBoundingClientRect();return r.width*r.height}
+function controls(e){return !!e.querySelector('button,input,select')}
+function pick(vw,vh){
+ var m=D.querySelector('[data-lumen-stage]');if(m)return m;
+ var want=vw/vh,min=vw*vh*0.25,best=null,ba=0;
+ [].forEach.call(D.body.querySelectorAll('*'),function(e){
+  if(e.ownerSVGElement||/^(SCRIPT|STYLE|BUTTON|INPUT)$/.test(e.tagName))return;
+  var r=e.getBoundingClientRect(),a=r.width*r.height;
+  if(a<min||a<=ba*1.001||Math.abs(r.width/r.height/want-1)>0.03||controls(e))return;
+  best=e;ba=a});
+ if(best)return best;
+ [].forEach.call(D.querySelectorAll('svg,canvas'),function(e){if(e.ownerSVGElement)return;var a=area(e);if(a>ba){ba=a;best=e}});
+ if(!best||ba<vw*vh*0.08)return null;
+ for(var p=best.parentElement;p&&p!==D.body;p=p.parentElement){
+  var x=best.getBoundingClientRect(),y=p.getBoundingClientRect();
+  if(controls(p)||y.width>x.width*1.1||y.height>x.height*1.1)break;
+  best=p}
+ return best;
+}
+function fit(){
+ var vw=W.innerWidth,vh=W.innerHeight,s=pick(vw,vh);
+ css(D.documentElement,{overflow:'hidden'});css(D.body,{overflow:'hidden'});
+ if(!s){[].forEach.call(D.querySelectorAll('button,input,select,.controls'),function(e){css(e,{visibility:'hidden'})});return 'page'}
+ css(s,{'flex-shrink':'0'});
+ var r=s.getBoundingClientRect(),w=s.offsetWidth||r.width,h=s.offsetHeight||r.height;
+ if(!w||!h)return 'page';
+ for(var e=s;e&&e!==D.body;e=e.parentElement){
+  [].forEach.call(e.parentElement.children,function(x){if(x!==e&&!/^(SCRIPT|STYLE)$/.test(x.tagName))css(x,{visibility:'hidden'})});
+  if(e!==s)css(e,{transform:'none',filter:'none','backdrop-filter':'none',perspective:'none',contain:'none','will-change':'auto',overflow:'visible','clip-path':'none'});
+ }
+ var kx=vw/w,ky=vh/h;
+ if(Math.abs(kx/ky-1)>0.03)kx=ky=Math.min(kx,ky);
+ css(s,{position:'fixed',left:((vw-w*kx)/2)+'px',top:((vh-h*ky)/2)+'px',right:'auto',bottom:'auto',margin:'0',width:w+'px',height:h+'px','max-width':'none','max-height':'none','min-width':'0','min-height':'0',
+  'box-sizing':'border-box',transform:'scale('+kx+','+ky+')','transform-origin':'0 0','border-radius':'0','box-shadow':'none',transition:'none','z-index':'2147483000'});
+ return 'stage';
+}
+W.__lv={step:step,start:function(){var a=step(0);if(a!=='OK')return a;return fit()},ready:function(){return (!D.fonts||D.fonts.status==='loaded')?W.innerWidth+'x'+W.innerHeight:''}};
+})();
+""".trim()
+
+    private const val CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+        "img-src data: blob:; font-src data:; media-src data: blob:\">"
+    private val HEAD = Regex("<head(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
+    private val HTML = Regex("<html(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
+    private val DOCTYPE = Regex("<!doctype[^>]*>", RegexOption.IGNORE_CASE)
+
+    /** The author's page with the clock and the times of the voice ([lumen], null = the page plays by its own). */
+    fun page(html: String, lumen: JSONObject?): String {
+        val data = lumen?.toString()?.replace("<", "\\u003c") ?: "null"
+        // on one line and without line breaks before the author's code: the line numbers of errors stay right
+        val add = CSP + "<script>" + PRELUDE.replace('\n', ' ') + "window.LUMEN=" + data + ";</script>"
+        val at = (HEAD.find(html) ?: HTML.find(html) ?: DOCTYPE.find(html))?.range?.last?.plus(1) ?: 0
+        return if (at == 0) "<!DOCTYPE html>$add$html" else html.substring(0, at) + add + html.substring(at)
+    }
+
+    // ---------- an AI answer ----------
+
+    private val FENCE = Regex("```[A-Za-z]*[^\\n]*\\n([\\s\\S]*?)(?:```|\\z)")
+
+    /** The page of an AI answer (a fenced block, or the text from the doctype to the end); "" — there is none. */
+    fun extract(answer: String): String {
+        val a = answer.replace("\r\n", "\n").trim()
+        fun cut(s: String): String? {
+            val from = (DOCTYPE.find(s) ?: HTML.find(s))?.range?.first ?: return null
+            val to = s.lastIndexOf("</html>", ignoreCase = true)
+            return (if (to > from) s.substring(from, to + 7) else s.substring(from).substringBefore("\n```")).trim()
+        }
+        FENCE.findAll(a).mapNotNull { cut(it.groupValues[1]) }.maxByOrNull { it.length }?.let { return it }
+        cut(a)?.let { return it }
+        // a bare picture or fragment
+        val body = FENCE.find(a)?.groupValues?.get(1) ?: a
+        return body.trim().takeIf { it.startsWith("<") && Regex("<(svg|canvas|body|div|style)\\b", RegexOption.IGNORE_CASE).containsMatchIn(it) }.orEmpty()
+    }
+
+    /** The answer ended before the page did. */
+    fun isCut(answer: String): Boolean = (DOCTYPE.containsMatchIn(answer) || HTML.containsMatchIn(answer)) && !answer.contains("</html>", ignoreCase = true)
+
+    /** An answer and its continuation: without fences and without the piece repeated at the seam. */
+    fun join(first: String, more: String): String {
+        val a = first.trimEnd().removeSuffix("```").trimEnd('\n')
+        val b = more.trimStart().replace(Regex("^```[A-Za-z]*\\s*\\n"), "")
+        for (n in minOf(600, a.length, b.length) downTo 8) if (a.regionMatches(a.length - n, b, 0, n)) return a + b.substring(n)
+        return a + b
+    }
+
+    fun continueBrief(got: String): String = "Твой ответ с кодом HTML оборвался. Продолжи РОВНО с того места, где он кончился: без повторов, без вступления и без ``` в начале, до самого </html>.\n" +
+        "Последние символы ответа:\n" + got.takeLast(500)
+
+    /** Clipboard text that holds a page from an AI, not our own request. */
+    fun looksLikePage(s: String?): Boolean {
+        val v = s?.trim().orEmpty()
+        return v.length in 200..MAX_HTML * 2 && !RelayText.isOwnRequest(v) && extract(v).let { it.length > 150 && it.contains("<script", true) || it.contains("<svg", true) || it.contains("@keyframes") }
+    }
+
+    /** What may go wrong with the page in a video; empty — nothing seen. */
+    fun problems(html: String): List<String> = buildList {
+        if (html.isBlank()) { add(t("файл пуст", "the file is empty")); return@buildList }
+        if (html.length > MAX_HTML) add(t("файл слишком большой", "the file is too large"))
+        if (isCut(html)) add(t("код оборван: нет </html>", "the code is cut: no </html>"))
+        if (Regex("""<(?:script|img|link|iframe|video|audio)\b[^>]*(?:src|href)\s*=\s*["'](?:https?:)?//|@import\s+(?:url\()?["']?https?:|url\(\s*["']?https?:""", RegexOption.IGNORE_CASE).containsMatchIn(html))
+            add(t("файл берёт что-то из интернета (библиотеки, шрифты, картинки) — в ролике этого не будет", "the file loads something from the internet (libraries, fonts, pictures): the video will not have it"))
+        if (Regex("""getContext\(\s*["'](?:webgl|experimental-webgl|webgpu)""").containsMatchIn(html))
+            add(t("3D-графика WebGL в ролик не попадёт", "WebGL 3D graphics will not get into the video"))
+    }
+
+    // ---------- the passport of the page ----------
+
+    data class Scene(val id: String, val startMs: Long, val endMs: Long, val say: String)
+
+    /** [live] — the page takes the scene times from window.LUMEN by itself; [known] — the page has a passport. */
+    data class Info(val title: String, val live: Boolean, val durationMs: Long, val scenes: List<Scene>, val heroes: List<String>, val known: Boolean)
+
+    private val PASSPORT = Regex("<script\\b(?=[^>]*\\bid\\s*=\\s*[\"']lumen[\"'])[^>]*>([\\s\\S]*?)</script>", RegexOption.IGNORE_CASE)
+    private val TITLE = Regex("<title>([\\s\\S]*?)</title>", RegexOption.IGNORE_CASE)
+    private val LENGTH = Regex("""\b(?:duration|total|loop|length)\w*\s*[=:]\s*(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE)
+    const val DEFAULT_MS = 10_000L
+
+    fun info(html: String): Info {
+        val title = TITLE.find(html)?.groupValues?.get(1)?.trim().orEmpty()
+        val o = PASSPORT.find(html)?.let { m -> runCatching { JSONObject(m.groupValues[1].trim()) }.getOrNull() }
+            ?: return Info(title, false, guessMs(html), emptyList(), emptyList(), false)
+        fun ms(x: JSONObject, k: String) = Math.round(x.optDouble(k, 0.0) * 1000)
+        val arr = o.optJSONArray("scenes") ?: JSONArray()
+        val scenes = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapIndexed { i, s ->
+            Scene(s.optString("id").ifBlank { "s${i + 1}" }, ms(s, "start"), ms(s, "end"), s.optString("say").trim())
+        }
+        val dur = maxOf(ms(o, "duration"), scenes.maxOfOrNull { it.endMs } ?: 0L).takeIf { it > 0 } ?: guessMs(html)
+        val h = o.optJSONArray("heroes") ?: JSONArray()
+        val heroes = (0 until h.length()).mapNotNull { i -> (h.optJSONObject(i)?.optString("name") ?: h.optString(i)).takeIf { it.isNotBlank() } }
+        return Info(o.optString("title").trim().ifBlank { title }, o.optBoolean("live") && html.contains("LUMEN"), dur, scenes, heroes, true)
+    }
+
+    /** Length of a page without a passport by the constants in its code (DURATION = 8000 or duration: 8). */
+    fun guessMs(html: String): Long = LENGTH.findAll(html).mapNotNull { it.groupValues[1].toDoubleOrNull() }
+        .map { if (it >= 1000) it.toLong() else (it * 1000).toLong() }.firstOrNull { it in 2_000..600_000 } ?: DEFAULT_MS
+
+    // ---------- the voice-over text and its times ----------
+
+    /** Paragraphs of the text: one per scene. */
+    fun paragraphs(text: String): List<String> = text.replace("\r\n", "\n").split(Regex("\n\\s*\n")).map { it.trim().replace(Regex("\\s*\n\\s*"), " ") }.filter { Studio.tokens(it).isNotEmpty() }
+
+    /** Lines of the answer to "studio_html_text"; [count] of them, 0 — any number. Null when the answer does not fit. */
+    fun lines(answer: String, count: Int): List<String>? {
+        val a = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("lines") ?: return null
+        val l = (0 until a.length()).map { i -> (a.optJSONObject(i)?.let { it.optString("say").ifBlank { it.optString("text") } } ?: a.optString(i)).trim().replace(Regex("\\s+"), " ") }
+            .filter { Studio.tokens(it).isNotEmpty() }
+        return l.takeIf { it.isNotEmpty() && (count == 0 || it.size == count) }
+    }
+
+    fun textOf(info: Info): String = info.scenes.map { it.say }.filter { it.isNotBlank() }.joinToString("\n\n")
+
+    fun speechMs(text: String): Long = Math.round(Studio.tokens(text).size / WORDS_PER_SEC * 1000)
+
+    /**
+     * Times of the [says] in a voice of [totalMs]: a scene starts with its first word and lasts till the next one.
+     * [words] are the words of all the texts in order.
+     */
+    fun sceneTimes(says: List<String>, words: List<SWord>, totalMs: Long): List<Span> {
+        if (says.isEmpty()) return emptyList()
+        val starts = LongArray(says.size)
+        var at = 0
+        says.forEachIndexed { i, s ->
+            starts[i] = if (i == 0) 0L else (words.getOrNull(at)?.startMs ?: totalMs).coerceIn(starts[i - 1], totalMs)
+            at += Studio.tokens(s).size
+        }
+        return says.indices.map { Span(starts[it], if (it < says.lastIndex) starts[it + 1] else totalMs) }
+    }
+
+    /** window.LUMEN: the times of the voice for a page that follows them. */
+    fun lumen(info: Info, says: List<String>, times: List<Span>, words: List<SWord>, totalMs: Long): JSONObject {
+        fun s(ms: Long) = ms / 1000.0
+        return JSONObject().put("duration", s(totalMs))
+            .put("scenes", JSONArray().apply {
+                times.forEachIndexed { i, x -> put(JSONObject().put("id", info.scenes.getOrNull(i)?.id ?: "s${i + 1}").put("start", s(x.startMs)).put("end", s(x.endMs)).put("say", says[i]).put("text", says[i])) }
+            })
+            .put("words", JSONArray().apply { words.forEach { put(JSONObject().put("w", it.text).put("s", s(it.startMs)).put("e", s(it.endMs))) } })
+    }
+
+    /** How the time of the page follows the time of the video. */
+    enum class Fit { AUTO, STRETCH, LOOP, HOLD }
+
+    /** Page time for every moment of a video of [totalMs]; [points] are pairs video → page, both growing. */
+    class Clock(private val points: List<LongArray>, private val lastMs: Long) {
+        fun at(ms: Long): Double {
+            val i = points.indexOfLast { it[0] <= ms }.coerceIn(0, maxOf(0, points.size - 2))
+            val a = points[i]
+            val b = points.getOrNull(i + 1) ?: return minOf(ms, lastMs).toDouble()
+            val x = if (b[0] <= a[0]) b[1].toDouble() else a[1] + (ms - a[0]).toDouble() * (b[1] - a[1]) / (b[0] - a[0])
+            return x.coerceIn(0.0, lastMs.toDouble())
+        }
+
+        /** The slowest and the fastest speed of the page. */
+        fun speeds(): Pair<Double, Double> = points.zipWithNext().filter { (a, b) -> b[0] > a[0] }.map { (a, b) -> (b[1] - a[1]).toDouble() / (b[0] - a[0]) }
+            .let { l -> (l.minOrNull() ?: 1.0) to (l.maxOrNull() ?: 1.0) }
+    }
+
+    /**
+     * The clock of a page of [info] under a voice with scenes [times]. A live page counts its own times; another one is
+     * stretched scene by scene when the scenes match, else as a whole. [HOLD] keeps the speed and then the last frame.
+     */
+    fun clock(info: Info, fit: Fit, times: List<Span>, totalMs: Long, live: Boolean): Clock {
+        val same = listOf(longArrayOf(0, 0), longArrayOf(maxOf(1, totalMs), maxOf(1, totalMs)))
+        if (live) return Clock(same, maxOf(0, totalMs))
+        // the very end of a looping page is its first frame again
+        val last = maxOf(0, info.durationMs - 40)
+        return when (fit) {
+            Fit.LOOP -> Clock(same, Long.MAX_VALUE / 4)
+            Fit.HOLD -> Clock(same, last)
+            Fit.STRETCH -> Clock(listOf(longArrayOf(0, 0), longArrayOf(maxOf(1, totalMs), info.durationMs)), last)
+            Fit.AUTO -> {
+                val pts = if (times.size > 1 && times.size == info.scenes.size)
+                    times.mapIndexed { i, s -> longArrayOf(s.startMs, if (i == 0) 0 else info.scenes[i].startMs) } + longArrayOf(totalMs, info.durationMs)
+                else emptyList()
+                val ok = pts.isNotEmpty() && pts.zipWithNext().all { (a, b) -> b[0] > a[0] && b[1] > a[1] }
+                if (ok) Clock(pts, last) else clock(info, Fit.STRETCH, times, totalMs, false)
+            }
+        }
+    }
+
+    // ---------- requests to the AI ----------
+
+    const val SYSTEM = "You are a motion designer and scriptwriter who makes animated HTML5 videos with recurring characters. Answer with one complete HTML page in a single ```html code block only."
+
+    private fun protocol(aspect: StudioAspect): String = aspect.size(1080).let { (w, h) -> PROTOCOL.replace("{w}", "$w").replace("{h}", "$h") }
+
+    private fun task(topic: String, wish: String, seconds: Int, lang: String, aspect: StudioAspect): String = buildString {
+        append("Тема: ").append(topic.trim().ifEmpty { "выбери сам интересный факт, который удивит" }).append('\n')
+        append("Кадр ").append(aspect.label).append(", длина около ").append(seconds).append(" секунд, текста диктора — примерно ").append((seconds * WORDS_PER_SEC).toInt()).append(" слов.\n")
+        append("Язык речи и надписей: ").append(lang).append(".\n")
+        if (wish.isNotBlank()) append("Пожелания: ").append(wish.trim()).append('\n')
+        append("Факты и цифры — только те, в которых уверен.\n")
+    }
+
+    /** The first page of a project: heroes, style and the first video. */
+    fun newBrief(topic: String, wish: String, seconds: Int, lang: String, aspect: StudioAspect): String = protocol(aspect) +
+        "\n\nЗАДАНИЕ. Придумай с нуля 2–3 запоминающихся героев (разный силуэт, цвет, характер, свой предмет в руках) и единый яркий стиль — из них вырастет серия роликов. Сделай первый ролик серии.\n" +
+        task(topic, wish, seconds, lang, aspect)
+
+    /** The next video of the series; [html] null — the AI remembers the page (the same chat). */
+    fun nextBrief(html: String?, topic: String, wish: String, seconds: Int, lang: String, aspect: StudioAspect): String = protocol(aspect) +
+        "\n\nЗАДАНИЕ. Это следующий ролик той же серии. " +
+        (if (html == null) "Шаблон — последняя HTML-страница, которую ты сделал в этом чате. " else "Шаблон серии — код в конце. ") +
+        "Сохрани героев один в один (внешность, пропорции, цвета, характер, предметы), их «кости» и функции движения, палитру, шрифты, фон и стиль карточек. " +
+        "Новые — тема, текст диктора, сцены, графика, надписи и действия героев: не повторяй сцены шаблона. Если шаблон сделан не по протоколу lumen.html — приведи его к протоколу.\n" +
+        task(topic, wish, seconds, lang, aspect) +
+        (if (html == null) "" else "\nШАБЛОН:\n```html\n" + html.trim() + "\n```")
+
+    fun fixBrief(html: String, wish: String, problem: String, aspect: StudioAspect): String = protocol(aspect) +
+        "\n\nЗАДАНИЕ. Исправь страницу и верни её ПОЛНЫЙ код. Чего не просят — не меняй.\n" +
+        (if (problem.isBlank()) "" else "Ошибка: ${problem.trim()}\n") + (if (wish.isBlank()) "" else "Что изменить: ${wish.trim()}\n") +
+        "\nСТРАНИЦА:\n```html\n" + html.trim() + "\n```"
+}

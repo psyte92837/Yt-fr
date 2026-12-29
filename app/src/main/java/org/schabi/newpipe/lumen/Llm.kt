@@ -686,6 +686,7 @@ object Prompts {
         defaults.putAll(COMMENT_DIGEST_PROMPTS)
         defaults.putAll(PREDICT_PROMPTS)
         defaults.putAll(VOC_PROMPTS)
+        defaults.putAll(COMPLAINTS_PROMPTS)
         defaults.putAll(PLAYER_PROMPTS)
         defaults.putAll(REMAKE_PROMPTS)
     }

@@ -55,6 +55,9 @@ fun ProjectActivity.overviewTab(c: Col) {
     // ---- comment digest + AI chat (Share → "Comment digest")
     if (project.quickMode == CommentDigest.MODE || CommentDigest.latest(project.id) != null) digestCard(c)
 
+    // ---- book of complaints of the topic (Share → "Book of complaints")
+    if (project.quickMode == Complaints.MODE) complaintsCard(c)
+
     // ---- pains and cases of people (Share → "Pains and cases")
     if (project.quickMode == "pains" || Pains.latest(project.id) != null) painsCard(c)
 

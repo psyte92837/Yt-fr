@@ -159,6 +159,8 @@ object Help {
                 t("В YouTube нажмите «Поделиться» → Lumen: анализ.", "In YouTube tap Share → Lumen: analysis."),
                 t("Выберите, что собрать; задача идёт в фоне.", "Choose what to collect; the task runs in the background."),
                 t("Результат открывается отдельной карточкой в «Недавних».", "The result opens as its own card in Recents."),
+                t("«📕 Книга жалоб» — на что жалуются люди по теме видео: Lumen определяет тему, обходит похожие и рекомендованные видео (ИИ отсеивает чужое), читает комментарии и собирает жалобы — сколько разных людей повторили, цитаты слово в слово со ссылками, что для них сделать. Кнопка «📋 Фразы» копирует всё вместе с запросом для ИИ.",
+                    "\"📕 Book of complaints\" — what people complain about on the video's topic: Lumen finds the topic, walks similar and recommended videos (AI drops the unrelated ones), reads the comments and collects complaints — how many different people repeat them, quotes word for word with links, what to make for them. The 📋 Phrases button copies it all with a request for AI."),
                 t("Плейлист (или видео из плейлиста): «⧉ Скопировать ссылки», «📃 Показать список», «💾 Сохранить в файл» или «📝 Ссылки + расшифровки» — один файл TXT/Markdown с субтитрами всех видео; «↗ Поделиться файлом» сразу передаёт его в другое приложение.",
                     "A playlist (or a video from one): Copy links, Show the list, Save to a file or Links + transcripts — one TXT/Markdown file with the subtitles of all videos; Share a file hands it straight to another app."),
                 t("Видео: «📝 Расшифровка в файл» или «↗ Поделиться расшифровкой» — название, ссылка, канал, дата, просмотры, расшифровка с таймкодами и описание.",

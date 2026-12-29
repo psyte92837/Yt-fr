@@ -119,6 +119,8 @@ object QuickState {
         "style_ai" -> t("Стиль: описание и шаблон через AI", "Style: AI description and template")
         "pains" -> t("Боли и кейсы людей", "Pains and cases of people")
         "digest" -> t("AI-сводка комментариев", "AI comment digest")
+        "similar" -> t("Похожие видео по теме", "Similar videos on the topic")
+        "complaints" -> t("Книга жалоб", "Book of complaints")
         else -> key
     }
 }
@@ -157,9 +159,10 @@ object QuickAnalysis {
             "style" -> t("Стиль: ", "Style: ")
             "pains" -> t("Боли: ", "Pains: ")
             CommentDigest.MODE -> t("Комментарии: ", "Comments: ")
+            Complaints.MODE -> t("Жалобы: ", "Complaints: ")
             else -> t("Анализ: ", "Analysis: ")
         } + link.type, phrase = "", queries = mutableListOf())
-        if (mode == "pains" || mode == CommentDigest.MODE) {
+        if (mode == "pains" || mode == CommentDigest.MODE || mode == Complaints.MODE) {
             // more comments and the replies: stories are often in the threads
             p.collect.commentsLimit = if (link.type == "video") 1000 else 300
             p.collect.replies = true
@@ -183,8 +186,12 @@ object QuickAnalysis {
         val style = p0.quickMode == "style" && type == "video"
         val pains = p0.quickMode == "pains"
         val digest = p0.quickMode == CommentDigest.MODE
+        val book = p0.quickMode == Complaints.MODE
         if (style) keys += listOf("style_data", "style_ai") else if (digest) {
             keys += listOf("collect", "digest")
+        } else if (book) {
+            if (Complaints.cfg(pid).videos > 0) keys += "similar"
+            keys += listOf("collect", "complaints")
         } else if (pains) {
             keys += listOf("collect", "pains")
         } else when (type) {
@@ -202,7 +209,7 @@ object QuickAnalysis {
                 if (cfg.channelStats) keys += "channels"
             }
         }
-        if (!style && !pains && !digest) {
+        if (!style && !pains && !digest && !book) {
             if (cfg.recs) keys += "recs"
             if (cfg.channelGraph) keys += "chgraph"
             if (cfg.aiChannelSummary && type != "playlist") keys += "channel_ai"
@@ -274,7 +281,14 @@ object QuickAnalysis {
                     "collect" -> {
                         val all = Store.videos(pid).values.toList()
                         val top = if (p.quickMode == "pains") maxOf(cfg.collectTop, 10) else cfg.collectTop
-                        val target = if (type == "video") all else all.sortedByDescending { it.views }.take(top)
+                        // the book: its own videos, those already read are not asked again
+                        val target = if (book) Complaints.videos(p).filter { !it.collected || it.commentsCount <= 0 } else if (type == "video") all else all.sortedByDescending { it.views }.take(top)
+                        if (book && target.isEmpty()) {
+                            st.status = "done"
+                            st.note = t("новых видео нет", "no new videos")
+                            QuickState.save(pid, steps)
+                            continue
+                        }
                         if (target.isEmpty()) throw IllegalStateException(t("Нет видео для сбора", "No videos to collect"))
                         val ok = java.util.concurrent.atomic.AtomicInteger(0)
                         var lastError: Exception? = null
@@ -282,7 +296,7 @@ object QuickAnalysis {
                         Par.each(target, cancel = cancel) { _, v ->
                             progress(QuickState.label("collect") + " ${started.incrementAndGet()}/${target.size}")
                             try {
-                                YouTube.collect(pid, p.phrase, v, p.collect)
+                                YouTube.collect(pid, p.phrase, v, if (book) Complaints.collectConfig(p, v) else p.collect)
                                 Store.updateVideo(pid, v.id) { s -> copyCollected(v, s) }
                                 ok.incrementAndGet()
                             } catch (e: Exception) {
@@ -378,6 +392,13 @@ object QuickAnalysis {
                             }
                         }
                     }
+                    "similar" -> Complaints.walk(p, cancel) { progress(it) }
+                    "complaints" -> {
+                        val b = Complaints.build(p) { progress(it) }
+                        if (b.model.isBlank()) st.status = "warn"
+                        t("жалоб ${b.list.size} · видео ${b.videos} · комментариев ${b.comments}", "complaints ${b.list.size} · videos ${b.videos} · comments ${b.comments}") +
+                            if (b.model.isBlank()) t(" · ИИ не подключён, отбор по словам", " · AI not connected, keyword choice") else ""
+                    }
                     "digest" -> {
                         val n = Pains.projectMessages(pid).size
                         if (n == 0) throw IllegalStateException(t("Комментарии не собраны (отключены или недоступны)", "No comments collected (disabled or unavailable)"))
@@ -421,7 +442,7 @@ object QuickAnalysis {
     private fun rename(pid: String, title: String, channel: String) {
         Store.project(pid)?.let {
             if (title.isNotBlank()) {
-                it.name = (when (it.quickMode) { "style" -> "🎨 "; "pains" -> "😣 "; CommentDigest.MODE -> "💬 "; else -> "" }) + title.take(80)
+                it.name = (when (it.quickMode) { "style" -> "🎨 "; "pains" -> "😣 "; CommentDigest.MODE -> "💬 "; Complaints.MODE -> "📕 "; else -> "" }) + title.take(80)
                 it.phrase = title.take(120)
             }
             if (channel.isNotBlank()) it.domain = channel
@@ -446,8 +467,8 @@ object QuickAnalysis {
         if (v.title.isNotBlank()) s.title = v.title
     }
 
-    /** Creates the project, starts the background analysis and opens the project. [mode] "style" = video style only. */
-    fun start(a: Activity, text: String, mode: String = ""): Boolean {
+    /** Creates the project ([setup] may add its files), starts the background analysis and opens the project. [mode] "style" = video style only. */
+    fun start(a: Activity, text: String, mode: String = "", setup: (Project) -> Unit = {}): Boolean {
         val link = YtLink.classify(text)
         if (link.type == "unknown") {
             a.toast(t("Это не ссылка на видео, канал или плейлист YouTube", "Not a YouTube video, channel or playlist link"))
@@ -462,6 +483,7 @@ object QuickAnalysis {
             a.toast(t("Идёт другая задача — анализ начнётся, когда вы нажмёте «Перезапустить» в проекте", "Another task is running — tap Restart in the project later"))
         }
         val p = createProject(link, mode)
+        setup(p)
         if (!CollectState.running) CollectService.startKind(a, p.id, "quick")
         val open = Intent(a, ProjectActivity::class.java).putExtra("id", p.id).putExtra("tab", "overview")
         // from Share: into Lumen's own task, not the task of the app that shared the link
@@ -530,11 +552,13 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
     }
     val actions: List<Pair<String, () -> Unit>> = if (link.type == "channel") listOf(
         t("📊 Полный анализ канала", "📊 Full channel analysis") to { QuickAnalysis.start(this, link.url); onDone() },
+        t("📕 Книга жалоб по теме канала", "📕 Book of complaints on the channel's topic") to { complaintsSetup(link.url, onDone) },
         t("😣 Боли и кейсы зрителей канала", "😣 Pains and cases of the channel's viewers") to { QuickAnalysis.start(this, link.url, "pains"); onDone() },
         t("📺 Только похожие каналы по теме", "📺 Only similar channels on the topic") to { harvestSetup(link.url, "channels", onDone) }
     ) else listOf(
         t("▶ Смотреть в плеере Lumen", "▶ Watch in the Lumen player") to { PlayerActivity.open(this, link.url); onDone() },
         t("💬 Сводка комментариев + чат с AI", "💬 Comment digest + AI chat") to { QuickAnalysis.start(this, link.url, CommentDigest.MODE); onDone() },
+        t("📕 Книга жалоб: на что жалуются люди по теме", "📕 Book of complaints: what people of this topic complain about") to { complaintsSetup(link.url, onDone) },
         t("🎬 Создать ролик на этой основе", "🎬 Create a video from this one") to { RemakeActivity.open(this, link.url); onDone() },
         t("📊 Полный анализ", "📊 Full analysis") to { QuickAnalysis.start(this, link.url); onDone() },
         t("😣 Боли и кейсы людей (отчёт)", "😣 Pains and cases of people (report)") to { QuickAnalysis.start(this, link.url, "pains"); onDone() },

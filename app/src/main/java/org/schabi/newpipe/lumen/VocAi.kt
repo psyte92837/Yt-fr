@@ -14,7 +14,7 @@ import org.json.JSONObject
 object VocAi {
     const val FILE = "voc_items.json"
     const val TASK = "voc_extract"
-    private const val BATCH = 20_000
+    const val BATCH = 20_000
 
     fun lines(msgs: List<Pains.Msg>, limit: Int): List<VocCore.Line> {
         val out = ArrayList<VocCore.Line>()
@@ -31,16 +31,37 @@ object VocAi {
     /** Items of all comments within [limit] characters (the same comments the digest used to read raw). */
     fun items(pid: String, msgs: List<Pains.Msg>, limit: Int = Settings.chunkChars * 3, force: Boolean = false): List<VocCore.Item> {
         val prov = AiTasks.requireProvider()
-        val batches = VocCore.batches(lines(msgs, limit), BATCH)
-        val cache = (if (force) null else Store.readFile(pid, FILE))?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
-        val got = Par.mapAll(batches) { _, b ->
+        return read(prov, pid, VocCore.batches(lines(msgs, limit), BATCH), FILE, force)
+    }
+
+    /**
+     * Items of [batches], each read by the AI once and kept in the project's [file]. With [onMissed] failed batches are
+     * left out and their number is reported (the next run asks only for them); an error only when every batch failed.
+     */
+    fun read(prov: Provider, pid: String, batches: List<List<VocCore.Line>>, file: String, force: Boolean = false, onMissed: ((Int) -> Unit)? = null): List<VocCore.Item> {
+        val cache = (if (force) null else Store.readFile(pid, file))?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+        fun one(b: List<VocCore.Line>): Pair<String, List<VocCore.Item>> {
             val key = VocCore.key(b)
-            cache.optJSONArray(key)?.let { return@mapAll key to VocCore.fromJson(it) }
-            key to extract(prov, pid, b)
+            return key to (cache.optJSONArray(key)?.let { VocCore.fromJson(it) } ?: extract(prov, pid, b))
+        }
+        val got = if (onMissed == null) Par.mapAll(batches) { _, b -> one(b) } else {
+            val error = java.util.concurrent.atomic.AtomicReference<Exception?>(null)
+            Par.map(batches) { _, b ->
+                try {
+                    one(b)
+                } catch (e: Exception) {
+                    L.w("voc", "batch skipped: ${e.message}")
+                    error.set(e)
+                    null
+                }
+            }.filterNotNull().also { ok ->
+                if (ok.isEmpty()) throw error.get() ?: LlmException(t("ИИ не ответил.", "The AI did not answer."))
+                onMissed(batches.size - ok.size)
+            }
         }
         val keep = JSONObject()
         got.forEach { (k, list) -> keep.put(k, VocCore.toJson(list)) }
-        Store.writeFile(pid, FILE, keep.toString())
+        Store.writeFile(pid, file, keep.toString())
         return got.flatMap { it.second }
     }
 

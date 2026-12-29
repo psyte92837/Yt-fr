@@ -208,7 +208,12 @@ class ProjectActivity : LumenBase() {
             footer = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 val scope = { videos.values.filter { it.marked }.ifEmpty { videos.values.toList() } }
-                val askTab = if (project.quickMode == CommentDigest.MODE && tab == "overview") CommentDigest.TAB else tab
+                val askTab = when {
+                    tab != "overview" -> tab
+                    project.quickMode == CommentDigest.MODE -> CommentDigest.TAB
+                    project.quickMode == Complaints.MODE -> Complaints.MODE
+                    else -> tab
+                }
                 addView(askAiBar(this@ProjectActivity, AskAi.hint(askTab), { askAiSheet(project, scope(), askTab) }, { askAiSheet(project, scope(), askTab, startVoice = true) }))
                 addView(bottomNav(this@ProjectActivity, gl.map { it.icon to it.name }, gi) {
                     tab = groupTab[it]?.takeIf { id -> id in gl[it].tabs } ?: gl[it].tabs[0]

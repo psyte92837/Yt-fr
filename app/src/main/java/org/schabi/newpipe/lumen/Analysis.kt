@@ -306,7 +306,7 @@ object AiTasks {
 
     fun chat(p: Project, videos: List<Video>, question: String, tab: String = ""): AiResult {
         val prov = requireProvider()
-        val data = if (tab == CommentDigest.TAB) CommentDigest.chatContext(p.id, question) else {
+        val data = if (tab == CommentDigest.TAB) CommentDigest.chatContext(p.id, question) else if (tab == Complaints.MODE) Complaints.chatContext(p.id, question) else {
             val extra = tabData(p, videos, tab).take(Settings.chunkChars)
             val corpus = chatCorpus(p, videos, question)
             if (extra.isBlank()) corpus else extra + "\n\n" + corpus

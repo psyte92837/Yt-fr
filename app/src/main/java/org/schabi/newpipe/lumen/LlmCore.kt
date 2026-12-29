@@ -37,7 +37,7 @@ object LlmTasks {
         "domain", "chunk_summary", "relevance", "watch_filter", "watch_translate", "watch_digest", "harvest_ai",
         "algo_judge_videos", "algo_judge_channels", "algo_niches", "algo_changes", "algo_topic",
         "ideas_queries", "ideas_translate", "predict_names", "predict_classify", "dossier_channel",
-        "voc_extract", "json_fix", "studio_edit_query", "studio_edit_title", "studio_edit_translate",
+        "voc_extract", "complaints_topic", "complaints_pick", "json_fix", "studio_edit_query", "studio_edit_title", "studio_edit_translate",
         "studio_cuts_filter", "studio_stt", "studio_mix_find", "transcribe", "player_filter", "ping"
     )
 

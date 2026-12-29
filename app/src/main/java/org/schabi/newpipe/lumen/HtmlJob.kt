@@ -27,6 +27,9 @@ internal object HtmlJob {
     val errors = ConcurrentHashMap<String, String>()
     val previews = ConcurrentHashMap<String, List<Bitmap>>()
 
+    /** Frames of the template of a project, shown next to those of a new video. */
+    val templates = ConcurrentHashMap<String, List<Bitmap>>()
+
     /** Episodes whose frames are nearly the same all along: the page itself hardly moves. */
     val still: MutableSet<String> = ConcurrentHashMap.newKeySet()
     /** Less than this share of the picture (percent) changes between far moments. */
@@ -99,6 +102,17 @@ internal object HtmlJob {
     } catch (x: HtmlHost.PageError) {
         errors[id] = x.message.orEmpty()
         throw x
+    }
+
+    /** Six moments of a page that is not saved yet; [HtmlHost.PageError] when it does not work (worker thread of a task). */
+    fun frames(app: Context, p: HtmlProject, html: String, say: (String) -> Unit, log: (String) -> Unit): List<Bitmap> {
+        val task = BgTasks.current()
+        val (w, h) = p.aspect.size(720)
+        val ms = HtmlShow.info(html).durationMs
+        val draw = {
+            HtmlFilm.shots(app, HtmlShow.page(html, null), listOf(0.05, 0.22, 0.4, 0.58, 0.76, 0.94).map { ms * it }, w, h, 3, { BgTasks.checkpoint() }, log) { say(t("Проверяю кадры: ${it + 1} из 6…", "Checking the frames: ${it + 1} of 6…")) }
+        }
+        return if (task == null) draw() else inTurn(task, draw)
     }
 
     /** Four moments of the episode for the screen (worker thread of [task]). */

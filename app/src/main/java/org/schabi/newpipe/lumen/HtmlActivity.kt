@@ -298,7 +298,15 @@ class HtmlActivity : LumenBase() {
                 if (idle) button(t("📂 Заменить исходным файлом", "📂 Replace with the original file"), style = BtnStyle.TONAL) { pick(REQ_SWAP, "*/*") }
             }
             if (idle && store.prevFile(p.id, e.id).exists()) button(t("↩ Вернуть прежнюю анимацию", "↩ Bring the previous animation back"), style = BtnStyle.TEXT) { replaced(p.id, e.id, store.prevFile(p.id, e.id).readText()) }
-            HtmlJob.previews[HtmlJob.id(p.id, e.id)]?.takeIf { it.isNotEmpty() }?.let { add(thumbs(it), 8) }
+            HtmlJob.previews[HtmlJob.id(p.id, e.id)]?.takeIf { it.isNotEmpty() }?.let { l ->
+                val base = HtmlJob.templates[p.id].orEmpty().takeIf { e.id != p.template?.id && it.size == 6 }
+                if (base != null) {
+                    muted(t("Шаблон:", "The template:"))
+                    add(thumbs(listOf(0, 2, 3, 5).map { base[it] }), 4)
+                    muted(t("Этот ролик:", "This video:"))
+                }
+                add(thumbs(l), 8)
+            }
             if (idle) {
                 row(
                     btn(ctx, t("👁 Кадры", "👁 Frames"), style = BtnStyle.TONAL) { preview() },
@@ -415,8 +423,8 @@ class HtmlActivity : LumenBase() {
             nextOpen = it
             render()
         }) {
-            muted(t("Gemini возьмёт шаблон «${tpl.name}»: те же герои, стиль и движения, но новая тема, сцены и текст диктора.",
-                "Gemini takes the template \"${tpl.name}\": the same heroes, style and moves with a new topic, scenes and voice-over text."))
+            muted(t("Gemini получит файл шаблона «${tpl.name}» и его кадры и пришлёт только правки: рисунок героев остаётся вашим, новые — история, сцены и текст. Потом Lumen проверит страницу и сравнит кадры с шаблоном.",
+                "Gemini gets the file of the template \"${tpl.name}\" with its frames and sends only edits: the drawing of the heroes stays yours, the story, scenes and text are new. Then Lumen checks the page and compares the frames with the template."))
             topicBox = edit(t("Тема нового ролика", "Topic of the new video"), topic, multiline = true)
             wishBox = edit(t("Пожелания: что делают герои, тон (по желанию)", "Wishes: what the heroes do, the tone (optional)"), wish, multiline = true)
             if (ClipsKit.FULL) button(t("📚 Готовые промпты и мои", "📚 Ready prompts and mine"), style = BtnStyle.TEXT) {
@@ -678,13 +686,23 @@ class HtmlActivity : LumenBase() {
     /** Gemini first (the section is built around it), another connected AI without its key. */
     private fun provider(): Provider = Provider.GEMINI.takeIf { it.isConfigured } ?: AiTasks.requireProvider()
 
-    private fun aiTask(p: HtmlProject, from: String, share: Double, title: String, user: () -> String, done: (String) -> Unit) {
+    private fun aiTask(p: HtmlProject, from: String, share: Double, title: String, user: () -> String, topic: String?, edits: (String, Boolean) -> String, done: (String) -> Unit) {
         val prov = try { provider() } catch (e: Exception) { return err(e) }
         lastError = ""
         note = ""
+        val app = applicationContext
         BgTasks.run(this, TASK + p.id, title, intent(this, p.id, eid), { task ->
             task.message = "$title… " + t("обычно 1–4 минуты", "usually 1–4 minutes")
-            HtmlLog.step(p.id, from, title) { ask(task, prov, user(), store.html(p.id, from), share) { HtmlLog.i(p.id, from, it) } }
+            HtmlLog.step(p.id, from, title) {
+                val old = store.html(p.id, from)
+                val log = { s: String -> HtmlLog.i(p.id, from, s) }
+                // a page without lines cannot be edited, only written anew
+                if (!HtmlEdit.usable(old)) ask(task, prov, user(), old, share, log)
+                else HtmlMaker(app, prov, p, old, { BgTasks.progress(task.key, it) }, log).make({ edits(old, it) }, topic, if (topic != null) 0.85 else 0.6).let {
+                    if (topic != null) HtmlJob.templates[p.id] = it.before
+                    it.html
+                }
+            }
         }, { e -> if (!isDestroyed) { render(); err(e) } }) { html ->
             // after the task has left the list: the page is drawn right away
             Lumen.ui { done(html) }
@@ -697,7 +715,8 @@ class HtmlActivity : LumenBase() {
         val tpl = p.template ?: return
         if (topic.isBlank()) return toast(t("Напишите тему нового ролика", "Write the topic of the new video"))
         val (tp, w, s, l) = listOf(topic, wish, seconds.toString(), langName(topic))
-        aiTask(p, tpl.id, 0.5, t("Gemini продолжает шаблон", "Gemini continues the template"), { HtmlShow.nextBrief(store.html(p.id, tpl.id), tp, w, s.toInt(), l, p.aspect) }) { html ->
+        aiTask(p, tpl.id, 0.5, t("Gemini продолжает шаблон", "Gemini continues the template"), { HtmlShow.nextBrief(store.html(p.id, tpl.id), tp, w, s.toInt(), l, p.aspect) }, tp,
+            { old, seen -> HtmlShow.nextEdits(old, tp, w, s.toInt(), l, p.aspect, seen) }) { html ->
             if (isDestroyed || pid != p.id) store.add(p.id, html, tp.trim(), now()) else {
                 topic = tp
                 topicBox = null
@@ -729,7 +748,8 @@ class HtmlActivity : LumenBase() {
     private fun fix(p: HtmlProject, e: HtmlEpisode, wish: String) {
         val problem = lastError
         saveInputs()
-        aiTask(p, e.id, 0.8, t("Gemini правит анимацию", "Gemini is changing the animation"), { HtmlShow.fixBrief(store.html(p.id, e.id), wish, problem, p.aspect) }) { replaced(p.id, e.id, it) }
+        aiTask(p, e.id, 0.8, t("Gemini правит анимацию", "Gemini is changing the animation"), { HtmlShow.fixBrief(store.html(p.id, e.id), wish, problem, p.aspect) }, null,
+            { old, seen -> HtmlEdit.fix(old, wish, problem, seen) }) { replaced(p.id, e.id, it) }
     }
 
     // ---------- voice ----------

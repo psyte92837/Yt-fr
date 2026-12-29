@@ -255,6 +255,33 @@ class HtmlShowTest {
     }
 
     @Test
+    fun editsKeepTheRestOfThePage() {
+        val pic = "data:image/png;base64," + "A".repeat(500)
+        val src = (1..60).map { if (it == 7) "<img src='$pic'>" else "<path d='M$it 0'/>" }.joinToString("\r\n")
+        assertTrue(HtmlEdit.usable(src))
+        assertFalse(HtmlEdit.usable("<html>" + "x".repeat(9000)))
+        assertTrue(HtmlEdit.numbered(src).contains("7| <img src='data:KEEP0'>"))
+        val r = HtmlEdit.apply(src, "```\n<<<10-12\nnew\n>>>\n<<<7\n<img id='a' src='data:KEEP0'>\n>>>\n<<<60+\nend\n>>>\n<<<20-21\n>>>\n```")
+        val l = r.html.split("\n")
+        assertEquals(57, l.size)
+        assertEquals("<img id='a' src='$pic'>", l[6])
+        assertEquals("<path d='M9 0'/>", l[8])
+        assertEquals("new", l[9])
+        assertEquals("<path d='M13 0'/>", l[10])
+        assertEquals("end", l.last())
+        assertEquals(54, r.kept)
+        assertEquals(54 / 59.0, HtmlEdit.shapes(src, r.html), 0.001)
+        assertTrue(HtmlShow.info(doc()).live)
+        assertFalse(HtmlShow.info(HtmlEdit.timed(doc())).live)
+        assertEquals(HtmlShow.info(doc()).scenes, HtmlShow.info(HtmlEdit.timed(doc())).scenes)
+        // copied line numbers are dropped
+        assertEquals("a", HtmlEdit.apply(src, "<<<1-1\n1| a\n>>>").html.lines().first())
+        for (bad in listOf("OK", "<<<1-5\na\n>>>\n<<<4-6\nb\n>>>", "<<<70-71\na\n>>>", "<<<1-2\ncut", "<<<5-3\na\n>>>"))
+            assertTrue(bad, runCatching { HtmlEdit.apply(src, bad) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(HtmlShow.nextEdits(src, "Рыба", "", 30, "русский", StudioAspect.SQUARE, true).contains("Рыба"))
+    }
+
+    @Test
     fun shortenedPageIsNotTaken() {
         val old = "<!DOCTYPE html><html>" + "function hero(){draw()}".repeat(5000) + "</html>"
         assertNull(HtmlShow.lost(old, old.take(105_000), 0.8))

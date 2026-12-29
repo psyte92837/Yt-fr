@@ -419,7 +419,7 @@ info:function(){var l=[];try{l=D.getAnimations()}catch(e){}
 
     /** Gemini models that write a page: a light one ([smart] of the settings may be such) drops half of the code. Pure, tested. */
     fun pageModels(smart: String): List<String> =
-        (listOf(smart).filter { LlmTier.of(it) > 1 } + listOf("gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-flash-latest")).distinct()
+        (listOf(smart).filter { LlmTier.of(it) > 1 } + listOf("gemini-4-helium", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-flash-latest")).distinct()
 
     private const val WHOLE = "Код верни ЦЕЛИКОМ, от <!DOCTYPE html> до </html>: ничего не сокращай, не упрощай и не заменяй комментариями вроде «остальной код без изменений». Функции рисования и движения героев и фона перенеси дословно.\n"
 
@@ -450,6 +450,10 @@ info:function(){var l=[];try{l=D.getAnimations()}catch(e){}
         "Новые — тема, текст диктора, сцены, графика, надписи и действия героев: не повторяй сцены шаблона. Если шаблон сделан не по протоколу lumen.html — приведи его к протоколу.\n" + WHOLE +
         task(topic, wish, seconds, lang, aspect) +
         (if (html == null) "" else "\nШАБЛОН:\n```html\n" + html.trim() + "\n```")
+
+    /** [nextBrief] answered with edits: the drawing of the template stays as it is. */
+    fun nextEdits(html: String, topic: String, wish: String, seconds: Int, lang: String, aspect: StudioAspect, seen: Boolean): String =
+        HtmlEdit.next(html, task(topic, wish, seconds, lang, aspect), protocol(aspect), seen)
 
     fun fixBrief(html: String, wish: String, problem: String, aspect: StudioAspect): String = protocol(aspect) +
         "\n\nЗАДАНИЕ. Исправь страницу и верни её ПОЛНЫЙ код. Чего не просят — не меняй.\n" + WHOLE +

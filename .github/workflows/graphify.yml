@@ -26,7 +26,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install Graphify
-        run: pip install graphifyy
+        run: pip install graphifyy==0.9.137
 
       - name: Copy only Lumen sources (keeps the NewPipe core out of the graph)
         run: |

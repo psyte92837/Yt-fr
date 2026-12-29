@@ -63,7 +63,7 @@ jobs:
         id: ytdlp
         if: steps.before.outputs.verdict != 'ok'
         run: |
-          pip install --quiet --upgrade yt-dlp
+          pip install --quiet yt-dlp==2026.12.12
           if yt-dlp --skip-download --print title "https://www.youtube.com/watch?v=jNQXAC9IVRw" > "$RUNNER_TEMP/ytdlp.txt" 2>&1; then
             echo "works=yes" >> "$GITHUB_OUTPUT"
           else

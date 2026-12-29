@@ -40,6 +40,8 @@ internal class HtmlCam(private val w: Int, private val h: Int, out: Surface?) : 
             "vec2 q=r.xy+vec2(p.x,p.y)*r.zw;c=(m*vec4(q,0.0,1.0)).xy;}"
         const val FS = "#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying highp vec2 c;uniform samplerExternalOES s;void main(){gl_FragColor=vec4(texture2D(s,c).rgb,1.0);}"
         const val RECORDABLE = 0x3142
+        /** Side of the small print of a picture. */
+        const val PRINT = 48
     }
 
     private val dpy = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
@@ -52,6 +54,8 @@ internal class HtmlCam(private val w: Int, private val h: Int, out: Surface?) : 
     private val prog: Int
     private val fbo = IntArray(1)
     private val small = IntArray(1)
+    private val mini = IntArray(1)
+    private val print = ByteBuffer.allocateDirect(PRINT * PRINT * 4).order(ByteOrder.nativeOrder())
     private val cells = ByteBuffer.allocateDirect(HtmlShow.CELLS * 4).order(ByteOrder.nativeOrder())
     private val st: SurfaceTexture
     val surface: Surface
@@ -89,6 +93,10 @@ internal class HtmlCam(private val w: Int, private val h: Int, out: Surface?) : 
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, small[0])
         GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, HtmlShow.CELLS, 1, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+        GLES20.glGenTextures(1, mini, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mini[0])
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, PRINT, PRINT, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
         GLES20.glGenFramebuffers(1, fbo, 0)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo[0])
         GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, small[0], 0)
@@ -121,6 +129,18 @@ internal class HtmlCam(private val w: Int, private val h: Int, out: Surface?) : 
         GLES20.glReadPixels(0, 0, HtmlShow.CELLS, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, cells)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         return HtmlShow.marker(IntArray(HtmlShow.CELLS) { cells.get(it * 4 + 1).toInt() and 0xFF })
+    }
+
+    /** A small print of the last picture: two of them tell whether anything moved. */
+    fun print(): IntArray {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo[0])
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, mini[0], 0)
+        blit(PRINT, PRINT, 0f, h / (h + HtmlShow.STRIP).toFloat())
+        print.position(0)
+        GLES20.glReadPixels(0, 0, PRINT, PRINT, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, print)
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, small[0], 0)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        return IntArray(PRINT * PRINT) { k -> ((print.get(k * 4).toInt() and 255) * 2 + (print.get(k * 4 + 1).toInt() and 255) * 5 + (print.get(k * 4 + 2).toInt() and 255)) / 8 }
     }
 
     /** Waits up to [ms] for the picture with the number [n]. */
@@ -242,10 +262,12 @@ internal class HtmlPiece(private val raw: File, w: Int, h: Int, fps: Int) : java
 /** Makes videos and preview pictures of the pages of [HtmlShow]; no screen is needed. All calls are for worker threads. */
 internal object HtmlFilm {
     /** Pictures of the page at [times] (ms of the page), [k] times smaller than [w]×[h]. */
-    fun shots(ctx: Context, html: String, times: List<Double>, w: Int, h: Int, k: Int, alive: () -> Unit, say: (Int) -> Unit): List<Bitmap> = HtmlCam(w, h, null).use { cam ->
+    fun shots(ctx: Context, html: String, times: List<Double>, w: Int, h: Int, k: Int, alive: () -> Unit, log: (String) -> Unit = {}, say: (Int) -> Unit): List<Bitmap> = HtmlCam(w, h, null).use { cam ->
         HtmlHost(ctx, w, h, cam, alive).use { host ->
             host.load(html)
+            log("page: " + host.info())
             var at = 0.0
+            var was = IntArray(0)
             times.mapIndexed { i, to ->
                 say(i)
                 // the page is led through the time between: some animations count on every step
@@ -253,8 +275,11 @@ internal object HtmlFilm {
                 at = to
                 host.ask(to)
                 host.waitFrame()
+                val now = cam.print()
+                log("shot ${i + 1} at ${to.toLong()} ms" + if (i == 0) "" else ": ${HtmlShow.moved(was, now)}% of the picture changed")
+                was = now
                 cam.shot(k)
-            }
+            }.also { log("page: " + host.info()) }
         }
     }
 
@@ -279,9 +304,10 @@ internal object HtmlFilm {
      * The video is cut into parts drawn at once by pages of their own; every page is still led through all the frames before
      * its part, so a page that counts its steps shows the same as in one pass.
      */
-    fun film(ctx: Context, html: String, times: List<Double>, w: Int, h: Int, fps: Int, audio: Pair<MediaFormat, List<StudioAudio.Sample>>?, out: File, caps: HtmlCaptions?, alive: () -> Unit, progress: (Int) -> Unit) {
+    fun film(ctx: Context, html: String, times: List<Double>, w: Int, h: Int, fps: Int, audio: Pair<MediaFormat, List<StudioAudio.Sample>>?, out: File, caps: HtmlCaptions?, alive: () -> Unit, log: (String) -> Unit = {}, progress: (Int) -> Unit) {
         val task = BgTasks.current()
         val done = AtomicInteger(0)
+        val live = java.util.concurrent.atomic.AtomicBoolean(false)
         val broken = AtomicReference<Throwable?>(null)
         val pieces = java.util.concurrent.ConcurrentHashMap<Int, HtmlPiece>()
         val ends = java.util.concurrent.ConcurrentHashMap<Int, Int>().apply { put(0, times.size) }
@@ -299,13 +325,29 @@ internal object HtmlFilm {
                 HtmlCam(w, h, piece.input).use { cam ->
                     HtmlHost(ctx, w, h, cam, ::ok).use { host ->
                         host.load(html)
+                        if (k == 0) log("page: " + host.info())
                         host.run(times.subList(0, from))
+                        var was = IntArray(0)
+                        var seen = IntArray(0)
+                        val moves = StringBuilder()
+                        var stuck = 0
                         if (caps != null) host.subs(caps.data)
                         host.ask(times[from], caps?.at?.invoke(from))
                         var f = from
                         while (f < ends.getValue(k)) {
                             ok()
                             host.waitFrame()
+                            if ((f - from) % fps == 0) {
+                                // once a second of the video: does the picture live
+                                val now = cam.print()
+                                val m = HtmlShow.moved(was, now)
+                                if (was.isNotEmpty()) moves.append(m).append(' ')
+                                if (seen.isEmpty()) seen = now
+                                if (HtmlShow.moved(seen, now) > 0) live.set(true)
+                                stuck = if (m > 0) 0 else stuck + 1
+                                was = now
+                                if (stuck == 6) log("part $k: the picture has stood still for 5 s at frame $f (page time ${times[f].toLong()} ms); page: ${host.info()}")
+                            }
                             if (f == from + TRIAL && trial != null) trial(f, host.cost())
                             // the page draws the next frame while this one, already caught, goes to the encoder
                             if (f + 1 < ends.getValue(k)) host.ask(times[f + 1], caps?.at?.invoke(f + 1))
@@ -314,6 +356,7 @@ internal object HtmlFilm {
                             f++
                             progress(done.incrementAndGet())
                         }
+                        log("part $k: frames $from–${f - 1}, page time ${times[from].toLong()}–${times[f - 1].toLong()} ms, changed every second, %: $moves· step ${Math.round(host.cost())} ms · page: ${host.info()}")
                     }
                 }
                 piece.drain(true, ::ok)
@@ -328,7 +371,7 @@ internal object HtmlFilm {
             try {
                 lane(0, 0) { f, cost ->
                     val n = lanes(times.size, cost, most(ctx))
-                    L.i("html5", "%d frames %dx%d, a step takes %.1f ms, %d at once".format(java.util.Locale.US, times.size, w, h, cost, n))
+                    log("%d frames %dx%d, a step takes %.1f ms, %d at once".format(java.util.Locale.US, times.size, w, h, cost, n))
                     val cuts = cuts(f + 1, times.size, n)
                     for (k in 1 until n) {
                         starts[k] = cuts[k - 1]
@@ -349,6 +392,8 @@ internal object HtmlFilm {
             }
             threads.forEach { it.join() }
             broken.get()?.let { throw it }
+            if (!live.get() && times.size > fps * 3) throw HtmlHost.PageError(t("картинка в ролике не меняется: анимация страницы не запустилась. Нажмите «🛠 Исправить» или пришлите журнал «🐞»",
+                "the picture of the video does not change: the animation of the page did not start. Tap \"🛠 Fix\" or send the log \"🐞\""))
             join(pieces.toSortedMap().map { (k, p) -> p to Studio.frameTimeUs(starts.getValue(k), fps) }, audio, out)
         } finally {
             pieces.values.forEach { it.close() }

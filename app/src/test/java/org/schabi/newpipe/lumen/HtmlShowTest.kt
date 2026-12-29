@@ -282,6 +282,14 @@ class HtmlShowTest {
     }
 
     @Test
+    fun movementOfThePicture() {
+        assertEquals(0, HtmlShow.moved(IntArray(100) { 50 }, IntArray(100) { 53 }))
+        assertEquals(1, HtmlShow.moved(IntArray(1000) { 50 }, IntArray(1000) { if (it == 7) 90 else 50 }))
+        assertEquals(50, HtmlShow.moved(IntArray(100) { 50 }, IntArray(100) { if (it < 50) 90 else 50 }))
+        assertEquals(0, HtmlShow.moved(IntArray(0), IntArray(5)))
+    }
+
+    @Test
     fun partsCoverTheWholeVideo() {
         for (n in 1..3) {
             val c = HtmlFilm.cuts(13, 1553, n)

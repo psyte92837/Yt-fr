@@ -184,6 +184,9 @@ internal class HtmlHost(private val ctx: Context, private val w: Int, private va
     /** Subtitles of [HtmlSubs.json], drawn from the next [ask] on. */
     fun subs(json: String) = check(js("__lv.subs($json)"))
 
+    /** What the page is and does, for the journal. */
+    fun info(): String = js("window.__lv?__lv.info():'no page'")
+
     /** Milliseconds a step of the page takes so far. */
     fun cost(): Double = js("''+__lv.cost()").toDoubleOrNull() ?: 0.0
 

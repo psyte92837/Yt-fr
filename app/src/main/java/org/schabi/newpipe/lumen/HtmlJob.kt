@@ -103,7 +103,7 @@ internal object HtmlJob {
         val (w, h) = p.aspect.size(720)
         inTurn(task) {
             say(task, t("Рисую кадры…", "Drawing the frames…"))
-            val shots = HtmlFilm.shots(app, HtmlShow.page(st.html(pid, eid), pl.lumen), listOf(0.08, 0.33, 0.6, 0.86).map { pl.clock.at((pl.totalMs * it).toLong()) }, w, h, 3, { BgTasks.checkpoint() }) {
+            val shots = HtmlFilm.shots(app, HtmlShow.page(st.html(pid, eid), pl.lumen), listOf(0.08, 0.33, 0.6, 0.86).map { pl.clock.at((pl.totalMs * it).toLong()) }, w, h, 3, { BgTasks.checkpoint() }, { HtmlLog.i(pid, eid, it) }) {
                 say(task, t("Кадр ${it + 1} из 4…", "Frame ${it + 1} of 4…"))
             }
             previews[id(pid, eid)] = shots
@@ -116,7 +116,9 @@ internal object HtmlJob {
         val (p, e) = find(st, pid, eid)
         val pl = plan(st, p, e, info(st, p, e))
         val (w, h) = p.aspect.size(side)
-        HtmlLog.i(pid, eid, "plan: ${pl.totalMs} ms · live ${pl.live} · speed %.2f–%.2f · voice ${e.voiceMs} ms · subs ${p.subs.ifBlank { "none" }}".format(java.util.Locale.US, pl.clock.speeds().first, pl.clock.speeds().second))
+        HtmlLog.i(pid, eid, "plan: ${pl.totalMs} ms · live ${pl.live} · speed %.2f–%.2f · voice ${e.voiceMs} ms · subs %s · page %d ms · fit %s · times %s".format(java.util.Locale.US, pl.clock.speeds().first, pl.clock.speeds().second, p.subs.ifBlank { "none" },
+            info(st, p, e).durationMs, e.fit, (0..10).joinToString(" ") { "${pl.totalMs * it / 10}→${pl.clock.at(pl.totalMs * it / 10).toLong()}" }))
+        HtmlLog.i(pid, eid, "phone: " + HtmlLog.phone(app))
         val out = st.videoFile(pid, eid)
         // the old video stays until the new one is whole
         val tmp = File(out.path + ".tmp")
@@ -132,7 +134,7 @@ internal object HtmlJob {
             val caps = if (p.subs.isEmpty() || audio == null || e.words.isEmpty()) null else HtmlSubs.groups(e.words).let { g ->
                 HtmlCaptions(HtmlSubs.json(e.words, g, p.subs, p.subY)) { f -> HtmlSubs.at(e.words, g, f * 1000L / FPS) }
             }
-            HtmlFilm.film(app, HtmlShow.page(st.html(pid, eid), pl.lumen), (0 until frames).map { pl.clock.at(it * 1000L / FPS) }, w, h, FPS, audio, tmp, caps, { BgTasks.checkpoint() }) { n ->
+            HtmlFilm.film(app, HtmlShow.page(st.html(pid, eid), pl.lumen), (0 until frames).map { pl.clock.at(it * 1000L / FPS) }, w, h, FPS, audio, tmp, caps, { BgTasks.checkpoint() }, { HtmlLog.i(pid, eid, it) }) { n ->
                 if (n % 10 == 0 || n == frames) {
                     val left = if (n > 60) (System.currentTimeMillis() - t0) * (frames - n) / n else -1
                     say(task, t("Кадры $n/$frames", "Frames $n/$frames") + if (left >= 0) t(" · осталось ~", " · left ~") + Studio.clock(left) else "")

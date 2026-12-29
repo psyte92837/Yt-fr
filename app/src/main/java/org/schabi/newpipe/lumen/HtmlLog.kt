@@ -34,6 +34,15 @@ internal object HtmlLog {
         }
     }
 
+    /** What of the phone may matter for a build. */
+    fun phone(ctx: Context): String {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val m = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        val pw = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val anim = android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        return "memory ${m.availMem / 1_000_000}/${m.totalMem / 1_000_000} MB low ${m.lowMemory} · screen on ${pw.isInteractive} · app visible ${BgTasks.visible} · saver ${pw.isPowerSaveMode} · animations ×$anim · free disk ${ctx.filesDir.usableSpace / 1_000_000} MB"
+    }
+
     /** The end of [s] from the start of a line. */
     fun tail(s: String, max: Int): String = if (s.length <= max) s else "…\n" + s.takeLast(max).substringAfter('\n')
 
@@ -69,6 +78,8 @@ internal object HtmlLog {
                 append("- voice-over: ${e.voiceMs} ms · by ${e.voiceBy.ifBlank { "—" }} · words ${e.words.size} · marks ${e.marks} · fit ${e.fit}\n")
                 append("- roles: ").append(e.given?.roles.orEmpty().joinToString { "${it.name} → ${it.voice}" }.ifBlank { "—" }).append('\n')
                 HtmlJob.errors[HtmlJob.id(pid, eid)]?.let { append("- page error: ").append(it).append('\n') }
+                val v = st.videoFile(pid, eid)
+                append("- video: ").append(if (v.exists()) "${v.length()} B" else "—").append('\n')
                 append("\n### Сценарий\n\n").append(e.text.ifBlank { "(пусто)" }).append('\n')
             }
             append("\n### Журнал ролика\n\n```\n").append(runCatching { st.logFile(pid, eid).readText() }.getOrDefault("").ifBlank { "(пусто)\n" }).append("```\n")

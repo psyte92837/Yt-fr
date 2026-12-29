@@ -30,7 +30,9 @@ FreeAiStore.kt
 GeminiVoice.kt
 HeadStyles.kt
 HtmlActivity.kt
+HtmlFilm.kt
 HtmlHost.kt
+HtmlJob.kt
 HtmlShow.kt
 HtmlStore.kt
 HtmlVoice.kt

@@ -199,4 +199,28 @@ class HtmlShowTest {
         assertEquals(1, HtmlShow.lines("{\"lines\":[\"Раз.\",\" \"]}", 0)!!.size)
         assertTrue(STUDIO_PROMPTS["studio_html_text"]!!.contains("{html}"))
     }
+
+    @Test
+    fun frameNumberIsReadBack() {
+        fun cells(n: Int) = IntArray(HtmlShow.CELLS) { i -> if (i == 0 || i == 31 || i in 2..15 && n shr (i - 2) and 1 == 1 || i in 16..29 && n shr (i - 16) and 1 == 0) 240 else 9 }
+        for (n in listOf(0, 1, 5000, HtmlShow.MARKS)) assertEquals(n, HtmlShow.marker(cells(n)))
+        // an empty picture, a picture without the strip, a torn number
+        assertEquals(-1, HtmlShow.marker(IntArray(HtmlShow.CELLS)))
+        assertEquals(-1, HtmlShow.marker(IntArray(HtmlShow.CELLS) { 255 }))
+        assertEquals(-1, HtmlShow.marker(cells(7).also { it[2] = 0 }))
+    }
+
+    @Test
+    fun partsCoverTheWholeVideo() {
+        for (n in 1..3) {
+            val c = HtmlFilm.cuts(13, 1553, n)
+            assertEquals(1553, c.last())
+            assertEquals(n, c.size)
+            assertTrue(c.first() > 13 && c.zipWithNext().all { (a, b) -> b > a })
+        }
+        assertEquals(1, HtmlFilm.lanes(100, 1.0, 3))
+        assertEquals(3, HtmlFilm.lanes(1500, 4.0, 3))
+        assertEquals(2, HtmlFilm.lanes(1500, 4.0, 2))
+        assertEquals(1, HtmlFilm.lanes(1500, 80.0, 3))
+    }
 }

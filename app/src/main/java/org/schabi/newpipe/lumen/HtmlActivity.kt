@@ -19,7 +19,6 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -38,28 +37,25 @@ class HtmlActivity : LumenBase() {
         private const val REQ_HTML = 7440
         private const val REQ_MIC = 7441
         private const val REQ_AUDIO = 7442
-        private const val FPS = 30
-        /** Silence after the last word. */
-        private const val TAIL_MS = 400L
-        private const val TASK = "html_"
+        private const val TASK = HtmlJob.KEY
+        private const val EXTRA_EID = "eid"
 
         fun open(ctx: Context, pid: String? = null) = ctx.startActivity(Intent(ctx, HtmlActivity::class.java).putExtra(EXTRA_PID, pid))
+
+        fun intent(ctx: Context, pid: String, eid: String): Intent = Intent(ctx, HtmlActivity::class.java).putExtra(EXTRA_PID, pid).putExtra(EXTRA_EID, eid)
     }
 
-    private val store by lazy { HtmlStore(File(filesDir, "lumen/studio/html5")) }
-    private val host by lazy { HtmlHost(this) }
+    private val store by lazy { HtmlJob.store(this) }
     private var pid: String? = null
     private var eid = ""
     private val project: HtmlProject? get() = pid?.let { store.get(it) }
 
-    /** "", "preview" or "render": the page is being drawn on this screen. */
-    private var busy = ""
-    @Volatile private var cancel = false
     private var taskSeen = false
     private var status: TextView? = null
-    private var stageBox: FrameLayout? = null
-    private var previews: List<Bitmap> = emptyList()
-    private var lastError = ""
+    /** What is wrong with the page of the episode on the screen. */
+    private var lastError: String
+        get() = pid?.let { HtmlJob.errors[HtmlJob.id(it, eid)] }.orEmpty()
+        set(v) { pid?.let { if (v.isEmpty()) HtmlJob.errors.remove(HtmlJob.id(it, eid)) } }
     private var note = ""
 
     private var textBox: EditText? = null
@@ -83,7 +79,7 @@ class HtmlActivity : LumenBase() {
 
     private val watcher: () -> Unit = {
         val task = pid?.let { BgTasks.find(TASK + it) }
-        if (busy.isEmpty() && !isDestroyed) {
+        if (!isDestroyed) {
             if ((task != null) != taskSeen) render() else if (task != null) status?.text = task.message.ifBlank { task.title }
         }
     }
@@ -91,7 +87,7 @@ class HtmlActivity : LumenBase() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pid = savedInstanceState?.getString("html_pid") ?: intent.getStringExtra(EXTRA_PID)
-        eid = savedInstanceState?.getString("html_eid").orEmpty()
+        eid = savedInstanceState?.getString("html_eid") ?: intent.getStringExtra(EXTRA_EID).orEmpty()
         BgTasks.watchers += watcher
         render()
     }
@@ -109,19 +105,13 @@ class HtmlActivity : LumenBase() {
 
     override fun onDestroy() {
         BgTasks.watchers -= watcher
-        cancel = true
         recorder?.stop()
         recorder = null
         stopPlayer()
-        host.destroy()
         super.onDestroy()
     }
 
     override fun navigateUp() {
-        if (busy.isNotEmpty()) {
-            cancel = true
-            return
-        }
         if (pid == null) return finish()
         saveInputs()
         stopPlayer()
@@ -135,8 +125,6 @@ class HtmlActivity : LumenBase() {
     override fun onBackPressed() = navigateUp()
 
     private fun forget() {
-        previews = emptyList()
-        lastError = ""
         note = ""
         topic = ""
         wish = ""
@@ -155,7 +143,6 @@ class HtmlActivity : LumenBase() {
     }
 
     private fun render() {
-        if (busy.isNotEmpty()) return
         saveInputs()
         textBox = null
         topicBox = null
@@ -231,11 +218,13 @@ class HtmlActivity : LumenBase() {
         eid = e?.id.orEmpty()
         val task = BgTasks.find(TASK + p.id)
         taskSeen = task != null
+        // the phone does not fall asleep in the middle of the work while its screen is open
+        if (task != null) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val c = Col(this)
         if (task != null) c.card {
             status = add(text(ctx, task.message.ifBlank { task.title }, 15f, bold = true), 0)
             add(busyBar(ctx), 8)
-            muted(t("Можно свернуть приложение: результат появится в проекте.", "You may leave the app: the result will appear in the project."))
+            muted(t("Можно закрыть экран или открыть другое приложение: всё идёт в фоне, прогресс и готовый ролик — в уведомлении.", "You may close the screen or open another app: the work goes on in the background, the progress and the video are in the notification."))
             button(t("Остановить", "Stop"), style = BtnStyle.OUTLINED) { BgTasks.stop(task) }
         }
         val idle = task == null
@@ -249,8 +238,6 @@ class HtmlActivity : LumenBase() {
                     // the boxes belong to the episode shown before
                     textBox = null
                     eid = x.id
-                    previews = emptyList()
-                    lastError = ""
                     note = ""
                     stopPlayer()
                     render()
@@ -293,7 +280,7 @@ class HtmlActivity : LumenBase() {
         btn(ctx, "Claude", style = BtnStyle.OUTLINED) { openUrl("https://claude.ai/new") }
     )
 
-    private fun info(p: HtmlProject, e: HtmlEpisode): HtmlShow.Info = HtmlShow.info(store.html(p.id, e.id)).let { if (e.pageMs > 0) it.copy(durationMs = e.pageMs) else it }
+    private fun info(p: HtmlProject, e: HtmlEpisode): HtmlShow.Info = HtmlJob.info(store, p, e)
 
     private fun episode(c: Col, p: HtmlProject, e: HtmlEpisode, idle: Boolean) {
         val html = store.html(p.id, e.id)
@@ -304,7 +291,7 @@ class HtmlActivity : LumenBase() {
             muted(t("Анимация ", "Animation ") + Studio.clock(i.durationMs) + (if (i.scenes.isNotEmpty()) t(" · сцен: ", " · scenes: ") + i.scenes.size else "") +
                 (if (i.heroes.isNotEmpty()) " · " + i.heroes.joinToString(", ") else "") + (if (p.template?.id == e.id) t(" · шаблон серии", " · template of the series") else ""))
             HtmlShow.problems(html).forEach { muted("⚠ $it") }
-            if (previews.isNotEmpty()) add(thumbs(previews), 8)
+            HtmlJob.previews[HtmlJob.id(p.id, e.id)]?.takeIf { it.isNotEmpty() }?.let { add(thumbs(it), 8) }
             if (idle) {
                 row(
                     btn(ctx, t("👁 Кадры", "👁 Frames"), style = BtnStyle.TONAL) { preview() },
@@ -350,7 +337,7 @@ class HtmlActivity : LumenBase() {
         c.card {
             add(text(ctx, t("🎬 Видео", "🎬 Video"), Type.TITLE_M, bold = true), 0)
             val voice = hasVoice(p, e)
-            val pl = plan(p, e, i)
+            val pl = HtmlJob.plan(store, p, e, i)
             muted(when {
                 !voice -> t("Озвучки ещё нет: соберётся ролик без звука.", "No voice-over yet: the video will have no sound.")
                 pl.live -> t("Сцены идут точно под голос.", "The scenes follow the voice exactly.")
@@ -372,7 +359,10 @@ class HtmlActivity : LumenBase() {
                     }
                 }
                 check(t("Полное качество 1080p (без него 720p — быстрее)", "Full quality 1080p (720p without it — faster)"), full) { full = it }
-                button(t("🎬 Собрать видео", "🎬 Build the video"), primary = true) { build() }
+                val fresh = voice && e.voiced.trim() == e.text.trim()
+                if (!fresh && e.text.isNotBlank()) button(t("🚀 Озвучить в Gemini и собрать", "🚀 Voice with Gemini and build"), primary = true) { voiceGemini(p, e.id, thenBuild = true) }
+                button(if (fresh || e.text.isBlank()) t("🎬 Собрать видео", "🎬 Build the video") else if (voice) t("🎬 Собрать с прежней озвучкой", "🎬 Build with the present voice") else t("🎬 Собрать без озвучки", "🎬 Build without a voice"),
+                    primary = fresh || e.text.isBlank(), style = if (fresh || e.text.isBlank()) BtnStyle.FILLED else BtnStyle.TEXT) { build() }
             }
             val f = store.videoFile(p.id, e.id)
             if (e.saved.isNotBlank() && f.exists()) {
@@ -467,7 +457,6 @@ class HtmlActivity : LumenBase() {
                 stopPlayer()
                 textBox = null
                 store.removeEpisode(p.id, e.id, now())
-                previews = emptyList()
                 eid = ""
                 render()
             }
@@ -565,7 +554,7 @@ class HtmlActivity : LumenBase() {
         super.onWindowFocusChanged(hasFocus)
         // Android lets an app read the clipboard only while it has focus
         val p = pid ?: return
-        if (!hasFocus || busy.isNotEmpty() || recorder != null) return
+        if (!hasFocus || recorder != null) return
         val c = clip() ?: return
         if (c == found || c == copied || !HtmlShow.looksLikePage(c)) return
         val h = HtmlShow.extract(c)
@@ -602,8 +591,7 @@ class HtmlActivity : LumenBase() {
         // the text may have changed with the page
         textBox = null
         eid = id
-        previews = emptyList()
-        lastError = ""
+        HtmlJob.forget(p, id)
         render()
         preview()
     }
@@ -637,7 +625,7 @@ class HtmlActivity : LumenBase() {
         val prov = try { provider() } catch (e: Exception) { return err(e) }
         lastError = ""
         note = ""
-        BgTasks.run(this, TASK + p.id, title, BgTasks.reopen(this).putExtra(EXTRA_PID, p.id), { task ->
+        BgTasks.run(this, TASK + p.id, title, intent(this, p.id, eid), { task ->
             task.message = "$title… " + t("обычно 1–4 минуты", "usually 1–4 minutes")
             ask(task, prov, user())
         }, { e -> if (!isDestroyed) { render(); err(e) } }) { html ->
@@ -689,7 +677,7 @@ class HtmlActivity : LumenBase() {
 
     // ---------- voice ----------
 
-    private fun hasVoice(p: HtmlProject, e: HtmlEpisode) = e.voiced.isNotBlank() && store.voiceFile(p.id, e.id).length() > 44
+    private fun hasVoice(p: HtmlProject, e: HtmlEpisode) = HtmlJob.hasVoice(store, p, e)
 
     private fun voiceName(e: HtmlEpisode) = when (e.voiceBy) {
         "mic" -> t("Ваша запись", "Your recording")
@@ -704,30 +692,34 @@ class HtmlActivity : LumenBase() {
         return says.ifEmpty { null.also { toast(t("Сначала напишите текст диктора", "Write the voice-over text first")) } }
     }
 
-    private fun voiceTask(p: String, id: String, by: String, title: String, make: (BgTasks.Task) -> HtmlVoice.Take) {
-        val text = store.get(p)?.episodes?.firstOrNull { it.id == id }?.text ?: return
+    private fun voiceTask(p: String, id: String, by: String, title: String, thenBuild: Boolean = false, make: (BgTasks.Task) -> HtmlVoice.Take) {
+        val e = store.get(p)?.episodes?.firstOrNull { it.id == id } ?: return
+        val text = e.text
+        val app = applicationContext
+        val side = side
         stopPlayer()
         lastError = ""
         note = ""
-        BgTasks.run(this, TASK + p, title, BgTasks.reopen(this).putExtra(EXTRA_PID, p), { task ->
+        BgTasks.run(this, TASK + p, title, intent(this, p, id), { task ->
             val r = make(task)
             HtmlVoice.writeWav(store.voiceFile(p, id), r.pcm, r.rate)
             store.editEpisode(p, id, now()) { it.copy(voiced = text, words = r.words, voiceMs = r.ms, voiceBy = by) }
-        }, { e -> if (!isDestroyed) { render(); err(e) } }) { if (!isDestroyed) render() }
+            if (thenBuild) HtmlJob.build(app, p, id, side, task)
+        }, { x -> if (thenBuild) told(app, p, e, x); failed(x) }) { if (thenBuild) built() else if (!isDestroyed) render() }.ownReport = thenBuild
         render()
     }
 
     private fun style(lang: String): String = VoiceTone.direction(Prompts.get("studio_tts_note"), StudioPrefs.tone, StudioPrefs.rate,
         StudioPrefs.geminiWish, StudioPrefs.geminiMix, Studio.langName(lang))
 
-    private fun voiceGemini(p: HtmlProject, id: String) {
+    private fun voiceGemini(p: HtmlProject, id: String, thenBuild: Boolean = false) {
         val says = needText(id) ?: return
         val narrator = GeminiVoice.voice(StudioPrefs.geminiVoice).name
         val model = StudioPrefs.geminiModel
         val order = ClipsKit.voiceOrder
         val lang = lang(says.joinToString(" "))
         val style = style(lang)
-        voiceTask(p.id, id, narrator, t("Gemini озвучивает", "Gemini is voicing")) { task ->
+        voiceTask(p.id, id, narrator, t("Gemini озвучивает", "Gemini is voicing"), thenBuild) { task ->
             // the choices as they are now: the sheet may have changed them after the screen was drawn
             val now = store.get(p.id) ?: throw CancellationException()
             val e = now.episodes.firstOrNull { it.id == id } ?: throw CancellationException()
@@ -862,7 +854,7 @@ class HtmlActivity : LumenBase() {
         val comic = store.get(p.id)?.cast?.comic.orEmpty()
         lastError = ""
         note = ""
-        BgTasks.run(this, TASK + p.id, t("ИИ пишет текст", "The AI is writing the text"), BgTasks.reopen(this).putExtra(EXTRA_PID, p.id), {
+        BgTasks.run(this, TASK + p.id, t("ИИ пишет текст", "The AI is writing the text"), intent(this, p.id, eid), {
             val i = info(p, e)
             val n = i.scenes.size
             val sec = i.durationMs / 1000
@@ -1040,104 +1032,25 @@ class HtmlActivity : LumenBase() {
 
     // ---------- frames and the video ----------
 
-    private class Plan(val clock: HtmlShow.Clock, val live: Boolean, val lumen: org.json.JSONObject?, val totalMs: Long, val times: List<Span>)
-
-    private fun plan(p: HtmlProject, e: HtmlEpisode, i: HtmlShow.Info): Plan {
-        val own = i.scenes.map { Span(it.startMs, it.endMs) }
-        // without a voice the page plays by its own times
-        if (!hasVoice(p, e)) return Plan(HtmlShow.clock(i, HtmlShow.Fit.HOLD, own, i.durationMs, false), false, null, i.durationMs, own)
-        val says = HtmlShow.paragraphs(e.voiced)
-        val total = e.voiceMs + TAIL_MS
-        val times = HtmlShow.sceneTimes(says, e.words, total)
-        val live = i.live && times.size == i.scenes.size
-        return Plan(HtmlShow.clock(i, e.fit, times, total, live), live, if (live) HtmlShow.lumen(i, says, times, e.words, total) else null, total, times)
-    }
-
-    /** The screen while the page is drawn: the page itself must stay visible, or Android stops drawing it. */
-    private fun stage(what: String, title: String, w: Int, h: Int) {
+    private fun preview() {
+        val p = project ?: return
+        val id = p.episodes.firstOrNull { it.id == eid }?.id ?: return
+        if (BgTasks.find(TASK + p.id) != null) return
         saveInputs()
-        stopPlayer()
-        textBox = null
-        topicBox = null
-        wishBox = null
-        busy = what
-        cancel = false
-        lastError = ""
         note = ""
-        previews = emptyList()
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val c = Col(this)
-        status = c.p(t("Подготовка…", "Preparing…"))
-        val bw = if (h > w) dp(200) else dp(300)
-        val box = FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
-        c.add(box, 12).layoutParams = LinearLayout.LayoutParams(bw, bw * h / w).apply {
-            topMargin = dp(12)
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        stageBox = box
-        host.attach(box, bw, w, h)
-        c.muted(t("Не сворачивайте приложение: кадры рисуются на экране.", "Keep the app open: the frames are drawn on the screen."))
-        c.button(t("Остановить", "Stop"), style = BtnStyle.OUTLINED) { cancel = true }
-        page(title, c.root)
-    }
-
-    private fun unstage() {
-        busy = ""
-        host.destroy()
-        stageBox = null
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val app = applicationContext
+        BgTasks.run(this, TASK + p.id, t("Кадры ролика", "Frames of the video"), intent(this, p.id, id), { HtmlJob.preview(app, p.id, id, it) }, { failed(it) }) {
+            if (isDestroyed) return@run
+            if (HtmlJob.previews[HtmlJob.id(p.id, id)].orEmpty().all { flat(it) }) note = "⚠ " + t("Кадры пустые: страница ничего не нарисовала. Попробуйте «🛠 Исправить».", "The frames are empty: the page drew nothing. Try \"🛠 Fix\".")
+            render()
+        }.ownReport = true
+        render()
     }
 
     private fun failed(e: Throwable) {
-        unstage()
         if (isDestroyed) return
-        if (e is HtmlHost.PageError) lastError = e.message.orEmpty()
         render()
         if (e !is HtmlHost.PageError) err(e)
-    }
-
-    private fun say(s: String) = runOnUiThread { status?.text = s }
-
-    private fun alive() {
-        BgTasks.checkpoint()
-        if (cancel) throw CancellationException()
-    }
-
-    private fun preview() {
-        val p = project ?: return
-        val e = p.episodes.firstOrNull { it.id == eid } ?: return
-        if (busy.isNotEmpty() || BgTasks.find(TASK + p.id) != null) return
-        val i = info(p, e)
-        val pl = plan(p, e, i)
-        val (w, h) = p.aspect.size(720)
-        stage("preview", e.name, w, h)
-        val html = HtmlShow.page(store.html(p.id, e.id), pl.lumen)
-        Lumen.async({
-            host.load(html)
-            val big = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            var at = 0.0
-            val shots = listOf(0.08, 0.33, 0.6, 0.86).mapIndexed { k, x ->
-                say(t("Кадр ${k + 1} из 4…", "Frame ${k + 1} of 4…"))
-                val to = pl.clock.at((pl.totalMs * x).toLong())
-                // the page is led through the time between: some animations count on every step
-                while (at + 50 < to) {
-                    alive()
-                    at += 50
-                    host.step(at)
-                }
-                at = to
-                host.frame(to, big)()
-                Bitmap.createScaledBitmap(big, w / 3, h / 3, true)
-            }
-            big.recycle()
-            shots
-        }, { failed(it) }) { shots ->
-            unstage()
-            if (isDestroyed) return@async
-            previews = shots
-            if (shots.all { flat(it) }) note = "⚠ " + t("Кадры пустые: страница ничего не нарисовала. Попробуйте «🛠 Исправить».", "The frames are empty: the page drew nothing. Try \"🛠 Fix\".")
-            render()
-        }
     }
 
     /** One colour all over: nothing is drawn. */
@@ -1147,67 +1060,31 @@ class HtmlActivity : LumenBase() {
         return px.all { it == px[0] }
     }
 
+    private val side: Int get() = if (full) 1080 else 720
+
     private fun build() {
-        saveInputs()
         val p = project ?: return
         val e = p.episodes.firstOrNull { it.id == eid } ?: return
-        if (busy.isNotEmpty()) return
-        val i = info(p, e)
-        val pl = plan(p, e, i)
-        val (w, h) = p.aspect.size(if (full) 1080 else 720)
-        stage("render", e.name, w, h)
-        val html = HtmlShow.page(store.html(p.id, e.id), pl.lumen)
-        val voice = store.voiceFile(p.id, e.id).takeIf { hasVoice(p, e) }
-        val out = store.videoFile(p.id, e.id)
-        // the old video stays until the new one is whole
-        val tmp = File(out.path + ".tmp")
-        Lumen.async({
-            host.load(html)
-            say(t("Звук…", "Sound…"))
-            val audio = voice?.let { f ->
-                val (pcm, rate) = Studio.readWav(f.readBytes()) ?: error(t("Озвучка не читается: сделайте её заново", "The voice-over cannot be read: make it again"))
-                StudioAudio.encodeAac(Studio.fit(pcm, (pl.totalMs * rate / 1000).toInt()), rate, { cancel }) { BgTasks.checkpoint() }
-            }
-            val frames = Studio.frameCount(pl.totalMs, FPS)
-            val enc = FrameEncoder(tmp, w, h, FPS, audio)
-            var ok = false
-            try {
-                // the page draws the next frame while this one is being encoded
-                val bmp = Array(2) { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }
-                val argb = IntArray(w * h)
-                fun ask(f: Int) = host.frame(pl.clock.at(f * 1000L / FPS), bmp[f % 2])
-                val started = now()
-                var wait = ask(0)
-                for (f in 0 until frames) {
-                    alive()
-                    wait()
-                    if (f + 1 < frames) wait = ask(f + 1)
-                    bmp[f % 2].getPixels(argb, 0, w, 0, 0, w, h)
-                    enc.frame(f, argb) { cancel }
-                    if (f % 10 == 0 || f == frames - 1) {
-                        val left = if (f > 20) (now() - started) * (frames - f - 1) / (f + 1) else -1
-                        say(t("Кадры ${f + 1}/$frames", "Frames ${f + 1}/$frames") + if (left >= 0) t(" · осталось ~", " · left ~") + Studio.clock(left) else "")
-                    }
-                }
-                enc.finish(frames)
-                ok = true
-            } finally {
-                enc.close(ok)
-            }
-            say(t("Сохранение…", "Saving…"))
-            if (!tmp.renameTo(out)) {
-                tmp.copyTo(out, overwrite = true)
-                tmp.delete()
-            }
-            val safe = e.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().replace(' ', '_').take(40).ifEmpty { "HTML5" }
-            val saved = StudioJob.saveToMovies(this, out, "Lumen_${safe}_" + now() / 1000 + ".mp4")
-            store.editEpisode(p.id, e.id, now()) { it.copy(saved = saved) }
-        }, { failed(it) }) {
-            unstage()
-            if (isDestroyed) return@async
-            note = "✅ " + t("Видео готово и сохранено в галерею.", "The video is ready and saved to the gallery.")
-            render()
-        }
+        if (BgTasks.find(TASK + p.id) != null) return
+        saveInputs()
+        stopPlayer()
+        note = ""
+        val app = applicationContext
+        val side = side
+        BgTasks.run(this, TASK + p.id, t("Сборка: ", "Building: ") + e.name, intent(this, p.id, e.id), { HtmlJob.build(app, p.id, e.id, side, it) },
+            { x -> told(app, p.id, e, x); failed(x) }) { built() }.ownReport = true
+        render()
+    }
+
+    private fun built() {
+        if (isDestroyed) return
+        note = "✅ " + t("Видео готово и сохранено в галерею.", "The video is ready and saved to the gallery.")
+        render()
+    }
+
+    /** A failed build is told about in a notification when the app is not on the screen. */
+    private fun told(app: Context, p: String, e: HtmlEpisode, x: Throwable) {
+        if (!BgTasks.visible && x !is CancellationException) HtmlJob.note(app, p, e.id, "✗ " + t("Ролик не собрался: ", "The video was not built: ") + e.name, x.message ?: x.javaClass.simpleName, null)
     }
 
     private fun thumbs(shots: List<Bitmap>): LinearLayout = LinearLayout(this).apply {

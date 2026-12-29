@@ -5,39 +5,48 @@
 package org.schabi.newpipe.lumen
 
 import android.annotation.SuppressLint
-import android.app.Activity
-import android.graphics.Bitmap
-import android.graphics.Canvas
+import android.app.Presentation
+import android.content.Context
 import android.graphics.Color
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.FrameLayout
 import org.json.JSONArray
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * A WebView without network that plays a page of [HtmlShow] on its virtual clock and gives its frames as pictures.
- * The view has the size of the video in pixels and is shown small in the box of [attach]: it must stay in the window
- * while it draws. [load] and the results of [frame] are waited for on a worker thread.
+ * A WebView without network that plays a page of [HtmlShow] on its virtual clock. It lives on a virtual display of its
+ * own, drawn by the GPU into the surface of [cam], so no screen of the app has to be open. Every step paints its number
+ * in a strip under the picture: [HtmlCam.await] knows for sure which moment it sees. Used from one worker thread.
  */
-class HtmlHost(private val act: Activity) {
+internal class HtmlHost(private val ctx: Context, private val w: Int, private val h: Int, private val cam: HtmlCam, private val alive: () -> Unit) : java.io.Closeable {
     /** The page does not play: the message is for the author (and the AI that fixes it). */
     class PageError(msg: String) : Exception(msg)
 
+    private val main = Handler(Looper.getMainLooper())
+    private var display: VirtualDisplay? = null
+    private var window: Presentation? = null
     private var web: WebView? = null
-    private var pageReady: (() -> Unit)? = null
+    @Volatile private var pageReady: (() -> Unit)? = null
     @Volatile private var dead = false
-    private var ticket = 0L
+    @Volatile private var failure = ""
+    private var ticket = 0
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun make(): WebView = WebView(act).also { w ->
+    private fun make(c: Context): WebView = WebView(c).also { w ->
         w.settings.apply {
             javaScriptEnabled = true
             blockNetworkLoads = true
@@ -48,12 +57,10 @@ class HtmlHost(private val act: Activity) {
             useWideViewPort = true
             // the font size of the phone must not move the texts of the video
             textZoom = 100
-            offscreenPreRaster = true
         }
         w.isVerticalScrollBarEnabled = false
         w.isHorizontalScrollBarEnabled = false
         w.setBackgroundColor(Color.BLACK)
-        w.setOnTouchListener { _, _ -> true }
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
 
@@ -78,27 +85,46 @@ class HtmlHost(private val act: Activity) {
         }
     }
 
-    /** Puts a fresh view of [w]×[h] pixels into [box] of [boxW] pixels width (main thread). */
-    fun attach(box: FrameLayout, boxW: Int, w: Int, h: Int) {
-        destroy()
-        dead = false
-        val v = make()
-        web = v
-        box.clipChildren = true
-        box.addView(v, FrameLayout.LayoutParams(w, h))
-        v.pivotX = 0f
-        v.pivotY = 0f
-        v.scaleX = boxW / w.toFloat()
-        v.scaleY = boxW / w.toFloat()
+    private fun <T : Any> onMain(f: () -> T): T {
+        val q = ArrayBlockingQueue<Result<T>>(1)
+        main.post { q.offer(runCatching(f)) }
+        return (await(q, 30) ?: error("main thread is busy")).getOrThrow()
     }
 
-    fun destroy() {
-        web?.let { w ->
-            (w.parent as? ViewGroup)?.removeView(w)
-            w.destroy()
+    private fun open() = onMain {
+        // the short side is 360 CSS pixels as on a phone, on every device the same
+        val dpi = 160 * minOf(w, h) / 360
+        val d = (ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).createVirtualDisplay("lumen-html", w, h + HtmlShow.STRIP, dpi, cam.surface,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY) ?: error("no virtual display")
+        display = d
+        val p = object : Presentation(ctx, d.display, android.R.style.Theme_Black_NoTitleBar_Fullscreen) {
+            override fun onCreate(savedInstanceState: Bundle?) {
+                super.onCreate(savedInstanceState)
+                val v = make(context)
+                web = v
+                setContentView(v, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
         }
-        web = null
-        pageReady = null
+        p.window?.apply {
+            addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+            setWindowAnimations(0)
+        }
+        window = p
+        p.show()
+    }
+
+    /** From any thread; the encoder and the surface are closed by their owner after this. */
+    override fun close() {
+        val end = java.util.concurrent.CountDownLatch(1)
+        main.post {
+            runCatching { web?.apply { (parent as? ViewGroup)?.removeView(this); destroy() } }
+            web = null
+            runCatching { window?.dismiss() }
+            runCatching { display?.release() }
+            end.countDown()
+        }
+        runCatching { end.await(5, TimeUnit.SECONDS) }
     }
 
     private fun gone(): Nothing = throw PageError(t("страница слишком тяжёлая для телефона: WebView остановился. Выберите 720p или попросите ИИ упростить графику",
@@ -109,71 +135,82 @@ class HtmlHost(private val act: Activity) {
         while (System.currentTimeMillis() < end) {
             q.poll(200, TimeUnit.MILLISECONDS)?.let { return it }
             if (dead) gone()
-            if (act.isDestroyed) throw java.util.concurrent.CancellationException()
+            alive()
         }
         return null
     }
 
+    private fun text(r: String?): String = runCatching { JSONArray("[$r]").getString(0) }.getOrDefault(r.orEmpty())
+
     private fun js(script: String): String {
         val q = ArrayBlockingQueue<String>(1)
-        act.runOnUiThread { web?.evaluateJavascript(script) { q.offer(it ?: "null") } ?: q.offer("null") }
-        val r = await(q, 30) ?: throw PageError(t("страница не отвечает: возможно, бесконечный цикл в коде", "the page does not answer: maybe an endless loop in the code"))
-        return runCatching { JSONArray("[$r]").getString(0) }.getOrDefault(r)
+        main.post { web?.evaluateJavascript(script) { q.offer(it ?: "null") } ?: q.offer("null") }
+        return text(await(q, 60) ?: throw PageError(t("страница не отвечает: возможно, бесконечный цикл в коде", "the page does not answer: maybe an endless loop in the code")))
     }
 
     private fun check(s: String) {
         if (s.startsWith("ERR:")) throw PageError(s.removePrefix("ERR:").trim())
     }
 
-    /** Loads [html] (made by [HtmlShow.page]) and brings it to its first frame with the stage over the whole view. */
+    /** Loads [html] (made by [HtmlShow.page]) and brings it to its first frame with the stage over the whole picture. */
     fun load(html: String) {
-        // the size of the page is the size of the view: wait for the layout first
-        for (i in 0 until 60) {
-            val q = ArrayBlockingQueue<Boolean>(1)
-            act.runOnUiThread { q.offer(web?.let { it.isAttachedToWindow && it.width > 0 } ?: false) }
-            if (await(q, 5) == true) break
+        open()
+        for (i in 0 until 100) {
+            if (onMain { (web?.width ?: 0) > 0 }) break
             Thread.sleep(50)
         }
         val ready = ArrayBlockingQueue<Boolean>(1)
-        act.runOnUiThread {
+        onMain {
             pageReady = { ready.offer(true) }
             web?.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+            true
         }
-        await(ready, 30) ?: throw PageError(t("страница не загрузилась", "the page did not load"))
-        for (i in 0 until 40) {
+        await(ready, 60) ?: throw PageError(t("страница не загрузилась", "the page did not load"))
+        for (i in 0 until 100) {
             if (js("window.__lv?__lv.ready():'ERR:'").let { it.contains('x') && !it.startsWith("0x") }) break
             Thread.sleep(50)
         }
         check(js("window.__lv?__lv.start():'ERR:no page'"))
     }
 
-    /** Moves the page to [ms] of its time without a picture. */
-    fun step(ms: Double) = check(js("__lv.step(" + String.format(java.util.Locale.US, "%.2f", ms) + ")"))
+    private fun num(ms: Double) = String.format(java.util.Locale.US, "%.2f", ms)
 
-    /** Asks for the frame at [ms] of the page drawn into [into]; the returned function waits for it. */
-    fun frame(ms: Double, into: Bitmap): () -> Unit {
-        val q = ArrayBlockingQueue<String>(1)
-        val script = "__lv.step(" + String.format(java.util.Locale.US, "%.2f", ms) + ")"
-        act.runOnUiThread {
-            val w = web
-            if (w == null) q.offer("ERR:closed") else w.evaluateJavascript(script) { r ->
-                if (r == null || "ERR:" in r) q.offer(runCatching { JSONArray("[$r]").getString(0) }.getOrDefault("ERR:" + r)) else {
-                    // the page has moved; the picture is right only when the changes have reached the view
-                    w.postVisualStateCallback(++ticket, object : WebView.VisualStateCallback() {
-                        override fun onComplete(requestId: Long) {
-                            q.offer(try {
-                                into.eraseColor(Color.BLACK)
-                                w.draw(Canvas(into))
-                                "OK"
-                            } catch (e: Throwable) {
-                                "ERR:" + (e.message ?: e.javaClass.simpleName)
-                            })
-                        }
-                    })
-                }
+    /** Moves the page through [times] (ms of the page) without pictures. */
+    fun run(times: List<Double>) = times.chunked(15).forEach { l ->
+        alive()
+        check(js("__lv.run([" + l.joinToString(",") { num(it) } + "])"))
+    }
+
+    /** Milliseconds a step of the page takes so far. */
+    fun cost(): Double = js("''+__lv.cost()").toDoubleOrNull() ?: 0.0
+
+    /** Brings the page to [ms]; [waitFrame] then waits until this very moment is in [cam]. */
+    fun ask(ms: Double) {
+        val n = ++ticket
+        main.post {
+            web?.evaluateJavascript("__lv.go(" + num(ms) + "," + n + ")") { r -> text(r).let { if (it.startsWith("ERR:")) failure = it } }
+        }
+    }
+
+    fun waitFrame() {
+        var since = System.currentTimeMillis()
+        var asleep = false
+        val power = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+        while (!cam.await(ticket and HtmlShow.MARKS, 250)) {
+            alive()
+            if (dead) gone()
+            if (failure.isNotEmpty()) check(failure)
+            if (!power.isInteractive) {
+                // some phones stop drawing with the screen off: the work goes on when it is lit again
+                asleep = true
+                since = System.currentTimeMillis()
+            } else if (asleep || System.currentTimeMillis() - since > 4000) {
+                // the frame was lost: the same moment is painted again
+                asleep = false
+                main.post { web?.evaluateJavascript("__lv.again()", null) }
+                if (System.currentTimeMillis() - since > 45_000) throw PageError(t("кадр не нарисовался: страница слишком тяжёлая для телефона", "the frame was not drawn: the page is too heavy for the phone"))
             }
         }
-        return { check(await(q, 30) ?: throw PageError(t("кадр не нарисовался: не сворачивайте приложение и не гасите экран во время сборки",
-            "the frame was not drawn: keep the app open and the screen on while building"))) }
+        if (failure.isNotEmpty()) check(failure)
     }
 }

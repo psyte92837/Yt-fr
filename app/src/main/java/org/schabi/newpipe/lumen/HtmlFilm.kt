@@ -262,7 +262,7 @@ internal class HtmlPiece(private val raw: File, w: Int, h: Int, fps: Int) : java
 /** Makes videos and preview pictures of the pages of [HtmlShow]; no screen is needed. All calls are for worker threads. */
 internal object HtmlFilm {
     /** Pictures of the page at [times] (ms of the page), [k] times smaller than [w]×[h]. */
-    fun shots(ctx: Context, html: String, times: List<Double>, w: Int, h: Int, k: Int, alive: () -> Unit, log: (String) -> Unit = {}, say: (Int) -> Unit): List<Bitmap> = HtmlCam(w, h, null).use { cam ->
+    fun shots(ctx: Context, html: String, times: List<Double>, w: Int, h: Int, k: Int, alive: () -> Unit, log: (String) -> Unit = {}, moved: (Int) -> Unit = {}, say: (Int) -> Unit): List<Bitmap> = HtmlCam(w, h, null).use { cam ->
         HtmlHost(ctx, w, h, cam, alive).use { host ->
             host.load(html)
             log("page: " + host.info())
@@ -276,7 +276,9 @@ internal object HtmlFilm {
                 host.ask(to)
                 host.waitFrame()
                 val now = cam.print()
-                log("shot ${i + 1} at ${to.toLong()} ms" + if (i == 0) "" else ": ${HtmlShow.moved(was, now)}% of the picture changed")
+                val m = HtmlShow.moved(was, now)
+                if (i > 0) moved(m)
+                log("shot ${i + 1} at ${to.toLong()} ms" + if (i == 0) "" else ": $m% of the picture changed")
                 was = now
                 cam.shot(k)
             }.also { log("page: " + host.info()) }

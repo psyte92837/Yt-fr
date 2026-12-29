@@ -255,6 +255,27 @@ class HtmlShowTest {
     }
 
     @Test
+    fun shortenedPageIsNotTaken() {
+        val old = "<!DOCTYPE html><html>" + "function hero(){draw()}".repeat(5000) + "</html>"
+        assertNull(HtmlShow.lost(old, old.take(105_000), 0.8))
+        assertTrue(HtmlShow.lost(old, old.take(42_000), 0.8) != null)
+        assertTrue(HtmlShow.lost(old, old.take(42_000), 0.5) != null)
+        assertTrue(HtmlShow.lost(old, "$old// ... остальной код без изменений", 0.8) != null)
+        assertTrue(HtmlShow.lost(old, "$old/* ... rest of the code */", 0.8) != null)
+        assertNull(HtmlShow.lost(old, "$old// рисуем героя и фон", 0.8))
+        assertFalse(HtmlShow.pageModels("gemini-3.1-flash-lite").any { "lite" in it })
+        assertEquals("gemini-pro-latest", HtmlShow.pageModels("gemini-pro-latest").first())
+        val st = HtmlStore(tmp.root)
+        val p = st.create("Н", StudioAspect.SQUARE, 1)
+        val e = st.add(p.id, doc(), "", 2)!!
+        st.replace(p.id, e.id, "<html>2</html>", 3)
+        assertEquals(doc(), st.prevFile(p.id, e.id).readText())
+        st.replace(p.id, e.id, st.prevFile(p.id, e.id).readText(), 4)
+        assertEquals(doc(), st.html(p.id, e.id))
+        assertEquals("<html>2</html>", st.prevFile(p.id, e.id).readText())
+    }
+
+    @Test
     fun scriptInAnotherLanguage() {
         val ru = "Полночь в лесу. Дровосек ещё не знает, кто следит за ним из темноты."
         val tt = "Шүрәле урманда яши, бик көчле һәм көлкеле."

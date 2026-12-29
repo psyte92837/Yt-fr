@@ -35,6 +35,7 @@ class HtmlActivity : LumenBase() {
     companion object {
         private const val EXTRA_PID = "pid"
         private const val REQ_HTML = 7440
+        private const val REQ_SWAP = 7449
         private const val REQ_MIC = 7441
         private const val REQ_AUDIO = 7442
         private const val TASK = HtmlJob.KEY
@@ -291,6 +292,12 @@ class HtmlActivity : LumenBase() {
             muted(t("Анимация ", "Animation ") + Studio.clock(i.durationMs) + (if (i.scenes.isNotEmpty()) t(" · сцен: ", " · scenes: ") + i.scenes.size else "") +
                 (if (i.heroes.isNotEmpty()) " · " + i.heroes.joinToString(", ") else "") + (if (p.template?.id == e.id) t(" · шаблон серии", " · template of the series") else ""))
             HtmlShow.problems(html).forEach { muted("⚠ $it") }
+            if (HtmlJob.id(p.id, e.id) in HtmlJob.still) {
+                add(text(ctx, t("⚠ Анимация почти не двигается: кадры в начале, середине и конце одинаковые. Скорее всего, ИИ потерял часть кода. Верните прежнюю версию или загрузите исходный файл.",
+                    "⚠ The animation hardly moves: its frames are the same all along. Most likely the AI lost a part of the code. Bring the previous version back or load the original file."), 14f, color = Palette.BAD), 6)
+                if (idle) button(t("📂 Заменить исходным файлом", "📂 Replace with the original file"), style = BtnStyle.TONAL) { pick(REQ_SWAP, "*/*") }
+            }
+            if (idle && store.prevFile(p.id, e.id).exists()) button(t("↩ Вернуть прежнюю анимацию", "↩ Bring the previous animation back"), style = BtnStyle.TEXT) { replaced(p.id, e.id, store.prevFile(p.id, e.id).readText()) }
             HtmlJob.previews[HtmlJob.id(p.id, e.id)]?.takeIf { it.isNotEmpty() }?.let { add(thumbs(it), 8) }
             if (idle) {
                 row(
@@ -299,11 +306,8 @@ class HtmlActivity : LumenBase() {
                     btn(ctx, t("⋯ Ещё", "⋯ More"), style = BtnStyle.TEXT) { more(p, e, i) }
                 )
                 if (!i.known) {
-                    muted(t("В этом файле нет разметки сцен. Автосценарий ниже справится и так: реплики привяжутся к моментам анимации. Для самой точной синхронизации Gemini может переписать тайминг файла.",
-                        "This file has no scene marks. The auto script below copes with that: the lines are tied to the moments of the animation. For the most exact sync Gemini can rewrite the timing of the file."))
-                    button(t("✨ Подготовить под озвучку", "✨ Prepare for the voice-over"), style = BtnStyle.TONAL) {
-                        fix(p, e, "Приведи страницу к протоколу lumen.html: добавь паспорт со сценами и текстом диктора к тому, что происходит в кадре, и сделай тайминг от window.LUMEN. Внешний вид, героев и движения не меняй.")
-                    }
+                    muted(t("В этом файле нет разметки сцен. Автосценарий ниже справится и так: реплики привяжутся к моментам анимации. Код анимации при этом не меняется.",
+                        "This file has no scene marks. The auto script below copes with that: the lines are tied to the moments of the animation. The code of the animation stays as it is."))
                 }
             }
         }
@@ -381,9 +385,9 @@ class HtmlActivity : LumenBase() {
                 }
                 check(t("Полное качество 1080p (без него 720p — быстрее)", "Full quality 1080p (720p without it — faster)"), full) { full = it }
                 val fresh = voice && e.voiced.trim() == e.text.trim()
-                if (!fresh) button(if (e.text.isBlank()) t("🚀 Сценарий, озвучка и сборка сразу", "🚀 Script, voice and video at once") else t("🚀 Озвучить в Gemini и собрать", "🚀 Voice with Gemini and build"), primary = true) { voiceGemini(p, e.id, thenBuild = true) }
+                if (!fresh) button(if (e.text.isBlank()) t("🚀 Сценарий, озвучка и сборка сразу", "🚀 Script, voice and video at once") else t("🚀 Озвучить в Gemini и собрать", "🚀 Voice with Gemini and build"), primary = true) { moving(p.id, e.id) { voiceGemini(p, e.id, thenBuild = true) } }
                 button(if (fresh) t("🎬 Собрать видео", "🎬 Build the video") else if (voice) t("🎬 Собрать с прежней озвучкой", "🎬 Build with the present voice") else t("🎬 Собрать без озвучки", "🎬 Build without a voice"),
-                    primary = fresh, style = if (fresh) BtnStyle.FILLED else BtnStyle.TEXT) { build() }
+                    primary = fresh, style = if (fresh) BtnStyle.FILLED else BtnStyle.TEXT) { moving(p.id, e.id) { build() } }
             }
             if (e.post.isNotBlank()) {
                 muted(t("Для публикации:", "For the post:"))
@@ -473,6 +477,7 @@ class HtmlActivity : LumenBase() {
             }
         }
         act(t("🐞 Журнал ролика", "🐞 Log of the video")) { HtmlLog.sheet(this@HtmlActivity, p.id, e.id) }
+        act(t("📂 Заменить анимацию файлом", "📂 Replace the animation with a file")) { pick(REQ_SWAP, "*/*") }
         act(t("⧉ Скопировать код HTML", "⧉ Copy the HTML code")) {
             copy(store.html(p.id, e.id))
             toast(t("Код скопирован", "Code copied"))
@@ -510,7 +515,7 @@ class HtmlActivity : LumenBase() {
         if (resultCode != RESULT_OK) return
         val p = pid ?: return
         when (requestCode) {
-            REQ_HTML -> Lumen.async({
+            REQ_HTML, REQ_SWAP -> Lumen.async({
                 contentResolver.openInputStream(uri)!!.use { s ->
                     // a wrong pick (a video, an archive) is not read to the end
                     val out = java.io.ByteArrayOutputStream()
@@ -523,7 +528,7 @@ class HtmlActivity : LumenBase() {
                     }
                     HtmlShow.extract(String(out.toByteArray(), Charsets.UTF_8).removePrefix("\uFEFF"))
                 }.also { if (it.isBlank()) error(t("В файле нет HTML-страницы. Выберите файл .html, который сделал ИИ.", "There is no HTML page in the file. Pick the .html file made by the AI.")) }
-            }, { err(it) }) { take(p, it) }
+            }, { err(it) }) { if (requestCode == REQ_SWAP) replaced(p, eid, it) else take(p, it) }
             REQ_AUDIO -> {
                 val id = eid
                 val says = needText(id) ?: return
@@ -613,7 +618,9 @@ class HtmlActivity : LumenBase() {
 
     private fun replaced(p: String, id: String, html: String) {
         saveInputs()
+        val was = store.htmlFile(p, id).length()
         store.replace(p, id, html, now())
+        HtmlLog.i(p, id, "the page is replaced: $was → ${store.htmlFile(p, id).length()} B")
         if (isDestroyed || pid != p) return
         // the text may have changed with the page
         textBox = null
@@ -627,10 +634,32 @@ class HtmlActivity : LumenBase() {
     /** The language chosen in the project, else that of the text itself. */
     private fun lang(s: String): String = project?.lang.orEmpty().ifBlank { VoiceLangs.of(s) ?: Settings.lang }
 
-    /** Asks for a page; an answer that ends too early is continued (worker thread). */
-    private fun ask(task: BgTasks.Task, prov: Provider, user: String): String {
-        fun call(u: String) = Llm.complete(prov, prov.smartModel, HtmlShow.SYSTEM, u, maxTokens = if (prov.kind == ApiKind.GEMINI) 60_000 else 32_000,
-            task = "studio_html", pid = "studio", media = MediaOpts(thinkingLevel = "low"))
+    /**
+     * Asks for a page; an answer that ends too early is continued. The code is written by the strong models only, one after
+     * another; a page that lost the drawing of [old] ([share] of its size) is not taken (worker thread).
+     */
+    private fun ask(task: BgTasks.Task, prov: Provider, user: String, old: String, share: Double, log: (String) -> Unit): String {
+        val models = if (prov.kind == ApiKind.GEMINI) HtmlShow.pageModels(prov.smartModel) else listOf(prov.smartModel)
+        var last: Exception? = null
+        for (m in models) try {
+            val html = ask(task, prov, m, user)
+            val why = HtmlShow.lost(old, html, share)
+            log("page by $m: ${old.length} → ${html.length} B" + if (why == null) "" else " · rejected: $why")
+            if (why == null) return html
+            last = IllegalStateException(why + " " + t("Прежняя анимация осталась на месте. Попробуйте ещё раз или сделайте это в чате с моделью Pro.", "The present animation is kept. Try again or do it in a chat with the Pro model."))
+            task.message = t("ИИ потерял часть кода, пробую другую модель…", "The AI lost a part of the code, trying another model…")
+        } catch (e: LlmException) {
+            log("page by $m: ${e.message}")
+            if (e.code != 429 && e.code != 404 && e.code !in 500..599) throw e
+            last = e
+            task.message = t("Модель занята, пробую следующую…", "The model is busy, trying the next one…")
+        }
+        throw last ?: IllegalStateException("no model")
+    }
+
+    private fun ask(task: BgTasks.Task, prov: Provider, model: String, user: String): String {
+        fun call(u: String) = Llm.complete(prov, model, HtmlShow.SYSTEM, u, maxTokens = if (prov.kind == ApiKind.GEMINI) 60_000 else 32_000,
+            task = "studio_html", pid = "studio", media = MediaOpts(thinkingLevel = "low"), neighbours = false)
         var r = call(user)
         var got = r.text
         var k = 0
@@ -649,13 +678,13 @@ class HtmlActivity : LumenBase() {
     /** Gemini first (the section is built around it), another connected AI without its key. */
     private fun provider(): Provider = Provider.GEMINI.takeIf { it.isConfigured } ?: AiTasks.requireProvider()
 
-    private fun aiTask(p: HtmlProject, title: String, user: () -> String, done: (String) -> Unit) {
+    private fun aiTask(p: HtmlProject, from: String, share: Double, title: String, user: () -> String, done: (String) -> Unit) {
         val prov = try { provider() } catch (e: Exception) { return err(e) }
         lastError = ""
         note = ""
         BgTasks.run(this, TASK + p.id, title, intent(this, p.id, eid), { task ->
             task.message = "$title… " + t("обычно 1–4 минуты", "usually 1–4 minutes")
-            ask(task, prov, user())
+            HtmlLog.step(p.id, from, title) { ask(task, prov, user(), store.html(p.id, from), share) { HtmlLog.i(p.id, from, it) } }
         }, { e -> if (!isDestroyed) { render(); err(e) } }) { html ->
             // after the task has left the list: the page is drawn right away
             Lumen.ui { done(html) }
@@ -668,7 +697,7 @@ class HtmlActivity : LumenBase() {
         val tpl = p.template ?: return
         if (topic.isBlank()) return toast(t("Напишите тему нового ролика", "Write the topic of the new video"))
         val (tp, w, s, l) = listOf(topic, wish, seconds.toString(), langName(topic))
-        aiTask(p, t("Gemini продолжает шаблон", "Gemini continues the template"), { HtmlShow.nextBrief(store.html(p.id, tpl.id), tp, w, s.toInt(), l, p.aspect) }) { html ->
+        aiTask(p, tpl.id, 0.5, t("Gemini продолжает шаблон", "Gemini continues the template"), { HtmlShow.nextBrief(store.html(p.id, tpl.id), tp, w, s.toInt(), l, p.aspect) }) { html ->
             if (isDestroyed || pid != p.id) store.add(p.id, html, tp.trim(), now()) else {
                 topic = tp
                 topicBox = null
@@ -700,7 +729,7 @@ class HtmlActivity : LumenBase() {
     private fun fix(p: HtmlProject, e: HtmlEpisode, wish: String) {
         val problem = lastError
         saveInputs()
-        aiTask(p, t("Gemini правит анимацию", "Gemini is changing the animation"), { HtmlShow.fixBrief(store.html(p.id, e.id), wish, problem, p.aspect) }) { replaced(p.id, e.id, it) }
+        aiTask(p, e.id, 0.8, t("Gemini правит анимацию", "Gemini is changing the animation"), { HtmlShow.fixBrief(store.html(p.id, e.id), wish, problem, p.aspect) }) { replaced(p.id, e.id, it) }
     }
 
     // ---------- voice ----------
@@ -1210,6 +1239,13 @@ class HtmlActivity : LumenBase() {
     }
 
     private val side: Int get() = if (full) 1080 else 720
+
+    /** Asks before a long work on a page that hardly moves. */
+    private fun moving(p: String, id: String, go: () -> Unit) {
+        if (HtmlJob.id(p, id) !in HtmlJob.still) return go()
+        confirm(t("Анимация почти не двигается", "The animation hardly moves"), t("В видео будет стоячая картинка. Лучше сначала вернуть прежнюю анимацию или загрузить исходный файл.", "The video will be a still picture. Better bring the previous animation back or load the original file first."),
+            t("Всё равно собрать", "Build anyway")) { go() }
+    }
 
     private fun build() {
         val p = project ?: return

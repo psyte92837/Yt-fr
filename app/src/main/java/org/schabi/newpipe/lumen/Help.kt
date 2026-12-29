@@ -344,7 +344,7 @@ object Help {
             ),
             listOf(
                 t("Без ключа Gemini: «⧉ Сделать в чате» скопирует запрос вместе с шаблоном. Если чат, где он сделан, ещё открыт, хватит короткого запроса.", "Without a Gemini key: \"⧉ Do it in a chat\" copies the request with the template. If the chat that made it is still open, the short request is enough."),
-                t("Автосценарий привязывает реплики к моментам анимации. Со своим текстом анимация без разметки сцен растягивается целиком. «✨ Подготовить под озвучку» привяжет её сцены к словам.", "The auto script ties the lines to the moments of the animation. With your own text an animation without scene marks is stretched as a whole. \"✨ Prepare for the voice-over\" ties its scenes to the words."),
+                t("Автосценарий привязывает реплики к моментам анимации. Со своим текстом анимация без разметки сцен растягивается целиком. Если ИИ испортил страницу — «↩ Вернуть прежнюю анимацию» или «⋯ Ещё» → «📂 Заменить анимацию файлом».", "The auto script ties the lines to the moments of the animation. With your own text an animation without scene marks is stretched as a whole. If the AI spoiled the page tap \"↩ Bring the previous animation back\" or \"⋯ More\" → \"📂 Replace the animation with a file\"."),
                 t("«⋯ Ещё» → «⭐ Сделать шаблоном серии»: новые ролики пойдут от удачного выпуска.", "\"⋯ More\" → \"⭐ Make it the template of the series\": the next videos follow a good one."),
                 t("Страница работает без интернета: библиотеки, шрифты и картинки по ссылкам и 3D (WebGL) в ролик не попадут.", "The page runs without internet: libraries, fonts and pictures by link and 3D (WebGL) do not get into the video.")
             )),

@@ -27,6 +27,11 @@ internal object HtmlJob {
     val errors = ConcurrentHashMap<String, String>()
     val previews = ConcurrentHashMap<String, List<Bitmap>>()
 
+    /** Episodes whose frames are nearly the same all along: the page itself hardly moves. */
+    val still: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Less than this share of the picture (percent) changes between far moments. */
+    private const val STILL = 3
+
     /** The pages of two videos at once are too much for a phone: the second one waits. */
     private val turn = ReentrantLock(true)
 
@@ -37,6 +42,7 @@ internal object HtmlJob {
     fun forget(pid: String, eid: String) {
         errors.remove(id(pid, eid))
         previews.remove(id(pid, eid))
+        still.remove(id(pid, eid))
     }
 
     fun info(st: HtmlStore, p: HtmlProject, e: HtmlEpisode): HtmlShow.Info = HtmlShow.info(st.html(p.id, e.id)).let { if (e.pageMs > 0) it.copy(durationMs = e.pageMs) else it }
@@ -102,11 +108,13 @@ internal object HtmlJob {
         val pl = plan(st, p, e, info(st, p, e))
         val (w, h) = p.aspect.size(720)
         inTurn(task) {
+            var most = 0
             say(task, t("Рисую кадры…", "Drawing the frames…"))
-            val shots = HtmlFilm.shots(app, HtmlShow.page(st.html(pid, eid), pl.lumen), listOf(0.08, 0.33, 0.6, 0.86).map { pl.clock.at((pl.totalMs * it).toLong()) }, w, h, 3, { BgTasks.checkpoint() }, { HtmlLog.i(pid, eid, it) }) {
+            val shots = HtmlFilm.shots(app, HtmlShow.page(st.html(pid, eid), pl.lumen), listOf(0.08, 0.33, 0.6, 0.86).map { pl.clock.at((pl.totalMs * it).toLong()) }, w, h, 3, { BgTasks.checkpoint() }, { HtmlLog.i(pid, eid, it) }, { most = maxOf(most, it) }) {
                 say(task, t("Кадр ${it + 1} из 4…", "Frame ${it + 1} of 4…"))
             }
             previews[id(pid, eid)] = shots
+            if (most < STILL) still += id(pid, eid) else still -= id(pid, eid)
         }
     } }
 

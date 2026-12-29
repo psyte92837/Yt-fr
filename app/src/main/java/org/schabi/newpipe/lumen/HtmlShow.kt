@@ -401,6 +401,28 @@ info:function(){var l=[];try{l=D.getAnimations()}catch(e){}
         }
     }
 
+    // ---------- an answer that lost the drawing ----------
+
+    private val SKIPPED = Regex("(?:/[/*]|<!--)[^\\n]{0,40}(?:\\.\\.\\.|…)?[^\\n]{0,40}(?:остальн\\S+ (?:код|функц)|без изменений|как (?:раньше|в шаблоне|было)|rest of (?:the )?(?:code|function)|remains? (?:the same|unchanged)|same as (?:before|above|in the template)|existing code|omitted)", RegexOption.IGNORE_CASE)
+
+    /**
+     * Why the page [new] cannot take the place of [old]: weak models "shorten" the code and the drawing of the heroes is gone,
+     * the picture then stands still. [share] — how much of the old size has to be left. Null — it is fine. Pure, tested.
+     */
+    fun lost(old: String, new: String, share: Double): String? {
+        val a = HtmlScript.code(old).length
+        val b = HtmlScript.code(new).length
+        if (a > 8000 && b < a * share) return t("ИИ сократил код анимации: было ${a / 1000} КБ, стало ${b / 1000} КБ, движения и герои потерялись бы.", "The AI shortened the code of the animation from ${a / 1000} to ${b / 1000} KB: the moves and heroes would be lost.")
+        if (SKIPPED.containsMatchIn(new) && !SKIPPED.containsMatchIn(old)) return t("ИИ пропустил часть кода анимации и оставил вместо неё пометку.", "The AI skipped a part of the code of the animation and left a note in its place.")
+        return null
+    }
+
+    /** Gemini models that write a page: a light one ([smart] of the settings may be such) drops half of the code. Pure, tested. */
+    fun pageModels(smart: String): List<String> =
+        (listOf(smart).filter { LlmTier.of(it) > 1 } + listOf("gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-flash-latest")).distinct()
+
+    private const val WHOLE = "Код верни ЦЕЛИКОМ, от <!DOCTYPE html> до </html>: ничего не сокращай, не упрощай и не заменяй комментариями вроде «остальной код без изменений». Функции рисования и движения героев и фона перенеси дословно.\n"
+
     // ---------- requests to the AI ----------
 
     const val SYSTEM = "You are a motion designer and scriptwriter who makes animated HTML5 videos with recurring characters. Answer with one complete HTML page in a single ```html code block only."
@@ -425,12 +447,12 @@ info:function(){var l=[];try{l=D.getAnimations()}catch(e){}
         "\n\nЗАДАНИЕ. Это следующий ролик той же серии. " +
         (if (html == null) "Шаблон — последняя HTML-страница, которую ты сделал в этом чате. " else "Шаблон серии — код в конце. ") +
         "Сохрани героев один в один (внешность, пропорции, цвета, характер, предметы), их «кости» и функции движения, палитру, шрифты, фон и стиль карточек. " +
-        "Новые — тема, текст диктора, сцены, графика, надписи и действия героев: не повторяй сцены шаблона. Если шаблон сделан не по протоколу lumen.html — приведи его к протоколу.\n" +
+        "Новые — тема, текст диктора, сцены, графика, надписи и действия героев: не повторяй сцены шаблона. Если шаблон сделан не по протоколу lumen.html — приведи его к протоколу.\n" + WHOLE +
         task(topic, wish, seconds, lang, aspect) +
         (if (html == null) "" else "\nШАБЛОН:\n```html\n" + html.trim() + "\n```")
 
     fun fixBrief(html: String, wish: String, problem: String, aspect: StudioAspect): String = protocol(aspect) +
-        "\n\nЗАДАНИЕ. Исправь страницу и верни её ПОЛНЫЙ код. Чего не просят — не меняй.\n" +
+        "\n\nЗАДАНИЕ. Исправь страницу и верни её ПОЛНЫЙ код. Чего не просят — не меняй.\n" + WHOLE +
         (if (problem.isBlank()) "" else "Ошибка: ${problem.trim()}\n") + (if (wish.isBlank()) "" else "Что изменить: ${wish.trim()}\n") +
         "\nСТРАНИЦА:\n```html\n" + html.trim() + "\n```"
 }

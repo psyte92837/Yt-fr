@@ -92,6 +92,8 @@ class HtmlStore(private val root: File) {
     fun voiceFile(pid: String, eid: String) = File(dir(pid), "ep_$eid.wav")
     fun videoFile(pid: String, eid: String) = File(dir(pid), "ep_$eid.mp4")
 
+    /** The page before its last change. */
+    fun prevFile(pid: String, eid: String) = File(dir(pid), "ep_$eid.prev.html")
     fun logFile(pid: String, eid: String) = File(dir(pid), "ep_$eid.log")
 
     fun list(): List<HtmlProject> = root.listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { get(it.name) }.sortedByDescending { it.updated }
@@ -140,6 +142,7 @@ class HtmlStore(private val root: File) {
     /** New code for the same episode. A text the author did not touch follows the page; the voice stays with its own text. */
     fun replace(pid: String, eid: String, html: String, now: Long): HtmlProject? {
         val old = HtmlShow.textOf(HtmlShow.info(html(pid, eid)))
+        if (htmlFile(pid, eid).exists()) htmlFile(pid, eid).copyTo(prevFile(pid, eid), overwrite = true)
         htmlFile(pid, eid).writeText(html)
         val new = HtmlShow.textOf(HtmlShow.info(html))
         return editEpisode(pid, eid, now) { e ->
@@ -150,7 +153,7 @@ class HtmlStore(private val root: File) {
     }
 
     fun removeEpisode(pid: String, eid: String, now: Long): HtmlProject? = edit(pid, now) { p ->
-        listOf(htmlFile(pid, eid), voiceFile(pid, eid), videoFile(pid, eid), logFile(pid, eid)).forEach { it.delete() }
+        listOf(htmlFile(pid, eid), voiceFile(pid, eid), videoFile(pid, eid), logFile(pid, eid), prevFile(pid, eid)).forEach { it.delete() }
         val left = p.episodes.filter { it.id != eid }
         p.copy(episodes = left, templateId = if (p.templateId == eid) left.firstOrNull()?.id.orEmpty() else p.templateId)
     }

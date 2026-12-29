@@ -32,7 +32,7 @@ jobs:
 
       - name: Fetch FreeLLMAPI data (no install, no scripts)
         run: |
-          pip install --quiet cryptography
+          pip install --quiet cryptography==51.0.1
           git clone --quiet --depth 1 https://github.com/tashfeenahmed/freellmapi.git "$RUNNER_TEMP/freellmapi"
           echo "upstream=$(git -C "$RUNNER_TEMP/freellmapi" rev-parse --short HEAD)" >> "$GITHUB_ENV"
 

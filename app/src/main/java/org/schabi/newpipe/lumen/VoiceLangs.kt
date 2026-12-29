@@ -57,6 +57,24 @@ object VoiceLangs {
         return EdgeTts.detectLang(text)
     }
 
+    private val TOLD = setOf("tt", "ba", "kk")
+
+    /**
+     * Is a ready [text] in another language than the [chosen] one? [made] — the language the AI wrote it in, "" — not known:
+     * then only a clear difference counts, the author's own words are not translated by a guess.
+     */
+    fun other(text: String, made: String, chosen: String): Boolean {
+        if (chosen.isBlank() || text.isBlank()) return false
+        if (!fits(text, chosen)) return true
+        if (made.isNotBlank() && fits(text, made)) return made != chosen
+        val l = of(text) ?: return false
+        return l != chosen && (l in TOLD || chosen in TOLD && l == "ru" && text.count { it.isLetter() } > 40)
+    }
+
+    /** Language a ready [text] is read in; null — not known. */
+    fun read(text: String, made: String, chosen: String): String? =
+        if (chosen.isNotBlank() && !other(text, made, chosen)) chosen else made.takeIf { it.isNotBlank() && fits(text, it) } ?: of(text)
+
     /** Language of a page: by the words in it (its titles and lines), not by its English code; null — not known. */
     fun page(html: String): String? {
         val said = WORDS.findAll(html).joinToString(" ") { it.value }

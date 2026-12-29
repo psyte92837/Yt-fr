@@ -76,6 +76,10 @@ internal object HtmlScript {
         "Верни строго JSON {\"lines\":[\"…\"]}: ровно ${lines.size} реплик в том же порядке, без имён и номеров.\n\n" +
         lines.withIndex().joinToString("\n") { (i, s) -> "${i + 1}. " + who.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { "[$it] " }.orEmpty() + s }
 
+    fun translatePrompt(lines: List<String>, who: List<String>, lang: String): String = "Переведи сценарий озвучки короткого ролика. Переводи живо и разговорно, как сказал бы носитель языка: шутки и характер героев сохрани, " +
+        "имена и марки оставь, длину реплик держи близкой к исходной. Верни строго JSON {\"lines\":[\"…\"]}: ровно ${lines.size} реплик в том же порядке, без имён и номеров." + VoiceLangs.rule(lang) + "\n\n" +
+        lines.withIndex().joinToString("\n") { (i, s) -> "${i + 1}. " + who.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { "[$it] " }.orEmpty() + s }
+
     fun proofread(answer: String, count: Int, lang: String): List<String>? {
         val a = JsonText.firstObject(JsonFix.tidy(answer))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("lines") ?: return null
         val l = (0 until a.length()).map { k -> (a.optJSONObject(k)?.optString("text") ?: a.optString(k)).trim().replace(Regex("\\s+"), " ") }

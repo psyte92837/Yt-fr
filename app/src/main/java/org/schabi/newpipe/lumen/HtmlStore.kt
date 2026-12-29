@@ -26,12 +26,14 @@ data class HtmlEpisode(
     /** Moments of the page the paragraphs belong to, by the script of the AI. */
     val marks: List<Long> = emptyList(),
     /** Title, description and tags for the post. */
-    val post: String = ""
+    val post: String = "",
+    /** Language the AI wrote the text in, "" — not known. */
+    val lang: String = ""
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("topic", topic).put("text", text).put("voiced", voiced)
         .put("words", JSONArray().apply { words.forEach { put(JSONArray().put(it.text).put(it.startMs).put(it.endMs)) } })
         .put("voiceMs", voiceMs).put("voiceBy", voiceBy).put("fit", fit.name).put("pageMs", pageMs).put("created", created).put("saved", saved)
-        .put("marks", HtmlScript.marksJson(marks)).put("post", post).apply { given?.let { put("given", it.json()) } }
+        .put("marks", HtmlScript.marksJson(marks)).put("post", post).put("lang", lang).apply { given?.let { put("given", it.json()) } }
 
     companion object {
         fun of(o: JSONObject): HtmlEpisode? {
@@ -42,7 +44,7 @@ data class HtmlEpisode(
                 o.optLong("voiceMs"), o.optString("voiceBy"), HtmlShow.Fit.entries.firstOrNull { it.name == o.optString("fit") } ?: HtmlShow.Fit.AUTO,
                 o.optLong("pageMs"), o.optLong("created"), o.optString("saved"),
                 CutsCast.from(o.optJSONObject("given")?.toString()),
-                o.optJSONArray("marks")?.let { a -> (0 until a.length()).map { a.optLong(it) } }.orEmpty(), o.optString("post"))
+                o.optJSONArray("marks")?.let { a -> (0 until a.length()).map { a.optLong(it) } }.orEmpty(), o.optString("post"), o.optString("lang"))
         }
     }
 }
@@ -143,7 +145,7 @@ class HtmlStore(private val root: File) {
         return editEpisode(pid, eid, now) { e ->
             // the moments belonged to the old page
             val x = e.copy(marks = emptyList())
-            if (new.isNotBlank() && (e.text.isBlank() || e.text.trim() == old.trim())) x.copy(text = new, given = null) else x
+            if (new.isNotBlank() && (e.text.isBlank() || e.text.trim() == old.trim())) x.copy(text = new, given = null, lang = "") else x
         }
     }
 

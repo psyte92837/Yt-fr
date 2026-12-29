@@ -255,6 +255,25 @@ class HtmlShowTest {
     }
 
     @Test
+    fun scriptInAnotherLanguage() {
+        val ru = "Полночь в лесу. Дровосек ещё не знает, кто следит за ним из темноты."
+        val tt = "Шүрәле урманда яши, бик көчле һәм көлкеле."
+        assertFalse(VoiceLangs.other(ru, "", ""))
+        assertFalse(VoiceLangs.other(ru, "", "ru"))
+        assertTrue(VoiceLangs.other(ru, "", "en"))
+        assertTrue(VoiceLangs.other(ru, "ru", "tt"))
+        assertTrue(VoiceLangs.other(ru, "", "tt"))
+        assertTrue(VoiceLangs.other(tt, "", "ru"))
+        assertFalse(VoiceLangs.other(tt, "tt", "tt"))
+        // German or English cannot be told by the letters: the author's words stay
+        assertFalse(VoiceLangs.other("Der Wald ist dunkel und still", "", "de"))
+        assertTrue(VoiceLangs.other("The forest is dark and quiet", "en", "de"))
+        assertEquals("ru", VoiceLangs.read(ru, "ru", "tt"))
+        assertEquals("tt", VoiceLangs.read(tt, "", ""))
+        assertTrue(HtmlScript.translatePrompt(listOf("Раз"), listOf("Тим"), "tt").contains("1. [Тим] Раз"))
+    }
+
+    @Test
     fun endingAndSubtitles() {
         val s = HtmlScript.Script(listOf("Раз.", "Два."), listOf(0, 4000), emptyList(), listOf("А", "Б"), listOf("sad", ""), 0)
         val x = HtmlScript.withTail(s, " Подпишись! ", 10_000)

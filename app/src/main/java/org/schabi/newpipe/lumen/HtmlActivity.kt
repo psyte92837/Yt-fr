@@ -311,6 +311,11 @@ class HtmlActivity : LumenBase() {
         c.card {
             add(text(ctx, t("🎙 Озвучка", "🎙 Voice-over"), Type.TITLE_M, bold = true), 0)
             val tr = HtmlShow.paragraphs(e.text).isEmpty()
+            if (idle) langSpinner(p.id) { render() }
+            if (idle && !tr && VoiceLangs.other(e.text, e.lang, p.lang)) {
+                muted(t("Сценарий сейчас на другом языке. При озвучке в Gemini он переведётся сам, герои и интонации останутся.", "The script is in another language now. Voicing with Gemini translates it, the heroes and intonations stay."))
+                button("🌐 " + t("Перевести сейчас: ", "Translate now: ") + Studio.langName(p.lang), style = BtnStyle.TONAL) { translateNow(p.id, e.id) }
+            }
             if (tr && idle) muted(t("Писать самому не нужно: ИИ разберёт анимацию, придумает реплики и озвучит каждого героя своим голосом.", "No need to write it yourself: the AI studies the animation, writes the lines and gives every hero a voice."))
             if (idle) button(if (tr) t("🪄 Автосценарий и озвучка", "🪄 Auto script and voice") else t("🪄 Переписать сценарий", "🪄 Rewrite the script"), primary = tr, style = if (tr) BtnStyle.FILLED else BtnStyle.TEXT) { textSheet(p, e.id) }
             // a task may be writing the text now: the box would put the old one back
@@ -750,7 +755,10 @@ class HtmlActivity : LumenBase() {
             store.edit(p.id, now()) { if (it.cast.used) it else it.copy(cast = it.cast.copy(on = true, emote = true)) }
             return auto(p.id, id, "", voice = true, build = thenBuild)
         }
-        voiceTask(p.id, id, t("Gemini озвучивает", "Gemini is voicing"), thenBuild) { geminiTake(p.id, id, it) }
+        // the text is still in the old language: it is translated on the way
+        val other = VoiceLangs.other(e.text, e.lang, project?.lang.orEmpty())
+        val prov = if (!other) null else try { provider() } catch (x: Exception) { return err(x) }
+        voiceTask(p.id, id, t("Gemini озвучивает", "Gemini is voicing"), thenBuild, prov?.let { a -> { task: BgTasks.Task -> translate(a, p.id, id, task) } }) { geminiTake(p.id, id, it) }
     }
 
     /** The text of the episode in the voices of its heroes (worker thread). */
@@ -761,7 +769,7 @@ class HtmlActivity : LumenBase() {
         val narrator = GeminiVoice.voice(StudioPrefs.geminiVoice).name
         // the words are ready: their own letters say more than a setting
         val said = says.joinToString(" ")
-        val lang = p.lang.takeIf { it.isNotBlank() && VoiceLangs.fits(said, it) } ?: VoiceLangs.of(said) ?: Settings.lang
+        val lang = VoiceLangs.read(said, e.lang, p.lang) ?: Settings.lang
         val o = p.cast
         val key = HtmlScript.key(says.size, o, narrator)
         val g = if (!o.used) null else e.given?.takeIf { it.of == key && it.who.size == says.size } ?: run {
@@ -781,7 +789,7 @@ class HtmlActivity : LumenBase() {
         val ru = Settings.lang == "ru"
         bottomSheet(t("🎙 Как озвучить", "🎙 How to voice"), onDismiss = { stopPlayer(); if (!isDestroyed) render() }) { dismiss ->
             langSpinner(p.id)
-            muted(t("Готовый текст читается на своём языке. Чтобы сменить язык, выберите его и нажмите «🪄 Переписать сценарий».", "A ready text is read in its own language. To change it pick a language and tap \"🪄 Rewrite the script\"."))
+            muted(t("Готовый сценарий на другом языке перед озвучкой переведётся сам. Надписи в самой анимации не меняются.", "A ready script in another language is translated before the voicing. The writing in the animation itself does not change."))
             spinner(t("Голос", "Voice"), MyVoices.choices(ru), GeminiVoice.voice(StudioPrefs.geminiVoice).name) { StudioPrefs.geminiVoice = it }
             button(t("▶ Послушать голос", "▶ Listen to the voice"), style = BtnStyle.TONAL) { tryVoice() }
             muted(t("Новый пример — один запрос из дневного лимита, повторно — бесплатно.", "A new sample is one request of the daily limit, playing it again is free."))
@@ -899,8 +907,14 @@ class HtmlActivity : LumenBase() {
         }
     }
 
-    private fun Col.langSpinner(pid: String) = spinner(t("🌐 Язык озвучки", "🌐 Language of the voice-over"),
-        VoiceLangs.ALL.map { (id, r, e) -> id to if (id.isEmpty()) t("Как в анимации", "As in the animation") else if (Settings.lang == "ru") r else e }, store.get(pid)?.lang.orEmpty()) { l -> store.edit(pid, now()) { it.copy(lang = l) } }
+    private fun Col.langSpinner(pid: String, then: () -> Unit = {}) = spinner(t("🌐 Язык сценария и озвучки", "🌐 Language of the script and voice"),
+        VoiceLangs.ALL.map { (id, r, e) -> id to if (id.isEmpty()) t("Как в анимации", "As in the animation") else if (Settings.lang == "ru") r else e }, store.get(pid)?.lang.orEmpty()) { l ->
+            if (l != store.get(pid)?.lang) {
+                saveInputs()
+                store.edit(pid, now()) { it.copy(lang = l) }
+                then()
+            }
+        }
 
     private fun auto(pid: String, id: String, ask: String, voice: Boolean, build: Boolean) {
         val prov = try { provider() } catch (x: Exception) { return err(x) }
@@ -950,11 +964,37 @@ class HtmlActivity : LumenBase() {
         val given = if (!o.used) null else CutsCast(HtmlScript.key(r.lines.size, o, narrator), HtmlVoice.keep(VoiceCast.voiced(r.roles, o, narrator), p.roles), r.who, r.how)
         store.edit(pid, now()) { x ->
             x.copy(roles = HtmlVoice.withNew(x.roles, given), episodes = x.episodes.map {
-                if (it.id != id) it else it.copy(text = r.lines.joinToString("\n\n"), marks = r.marks, given = given, post = r.post.ifBlank { it.post },
+                if (it.id != id) it else it.copy(text = r.lines.joinToString("\n\n"), marks = r.marks, given = given, post = r.post.ifBlank { it.post }, lang = lang,
                     // the length was not found in the code of the page
                     pageMs = if (!i.known && it.pageMs == 0L && i.durationMs == HtmlShow.DEFAULT_MS) r.pageMs else it.pageMs)
             })
         }
+    }
+
+    /** The script in the language of the project; the heroes, intonations and moments stay (worker thread). */
+    private fun translate(prov: Provider, pid: String, id: String, task: BgTasks.Task) {
+        val p = store.get(pid) ?: throw CancellationException()
+        val e = p.episodes.firstOrNull { it.id == id } ?: throw CancellationException()
+        val says = HtmlShow.paragraphs(e.text)
+        task.message = t("Перевожу сценарий: ", "Translating the script: ") + Studio.langName(p.lang) + "…"
+        val l = LlmJson.call(prov, prov.smartModel, "Ты переводчик и носитель языка. Отвечаешь только JSON.", HtmlScript.translatePrompt(says, e.given?.who.orEmpty(), p.lang),
+            "studio_html_translate", "studio", 8_000, { HtmlScript.proofread(it, says.size, p.lang) }, hint = "{\"lines\":[\"…\"]}", fullRetries = 2).value
+        HtmlLog.i(pid, id, "translated to ${p.lang}: " + l.joinToString(" | "))
+        store.editEpisode(pid, id, now()) { it.copy(text = l.joinToString("\n\n"), lang = p.lang) }
+    }
+
+    private fun translateNow(pid: String, id: String) {
+        val prov = try { provider() } catch (x: Exception) { return err(x) }
+        if (BgTasks.find(TASK + pid) != null) return
+        saveInputs()
+        note = ""
+        BgTasks.run(this, TASK + pid, t("Перевод сценария", "Translating the script"), intent(this, pid, id), { HtmlLog.step(pid, id, "translate") { translate(prov, pid, id, it) } }, { x -> failed(x) }) {
+            if (!isDestroyed) {
+                note = "✅ " + t("Сценарий переведён: проверьте и озвучьте.", "The script is translated: check it and voice it.")
+                render()
+            }
+        }
+        render()
     }
 
     /** Who says every line and how, changed by hand. */

@@ -15,6 +15,26 @@ import org.json.JSONObject
  */
 object HtmlShow {
     const val MAX_HTML = 600_000
+
+    // ---------- the number of a frame ----------
+
+    /** Height in pixels of the strip under the picture where the page paints the number of the frame ([HtmlCam] reads it). */
+    const val STRIP = 16
+    /** Black and white cells of the strip: a white and a black one, 14 bits, then the same bits inverted, a black and a white one. */
+    const val CELLS = 32
+    const val MARKS = 0x3FFF
+
+    /** The number in the brightness of the [cells], -1 — there is none. Pure, tested. */
+    fun marker(cells: IntArray): Int {
+        fun on(i: Int) = cells[i] > 127
+        if (cells.size < CELLS || !on(0) || on(1) || on(30) || !on(31)) return -1
+        var n = 0
+        for (i in 0 until 14) {
+            if (on(2 + i) == on(16 + i)) return -1
+            if (on(2 + i)) n = n or (1 shl i)
+        }
+        return n
+    }
     /** Spoken words per second of a brisk Shorts voice-over. */
     const val WORDS_PER_SEC = 2.4
 
@@ -40,6 +60,10 @@ lumen.html v1 — анимированный ролик одним файлом 
 (function(){
 var W=window,D=document,vt=0,seq=1,timers=[],rafs=[],base=1767225600000,seed=1,seen=new WeakMap();
 W.__lvErr='';
+var real=W.performance.now.bind(W.performance),spent=0,steps=0,strip=null,cells=[],mark=0,again=0;
+var SH=16/(W.devicePixelRatio||1);
+function ih(){return D.documentElement.clientHeight-SH}
+try{Object.defineProperty(W,'innerHeight',{get:function(){return Math.round(ih())},configurable:true})}catch(e){}
 function fail(e){if(!W.__lvErr)W.__lvErr=String(e&&e.message||e||'error')}
 W.addEventListener('error',function(e){fail((e.message||'error')+(e.lineno?' ('+e.lineno+')':''))});
 W.addEventListener('unhandledrejection',function(e){fail(e.reason)});
@@ -62,8 +86,6 @@ W.alert=function(){};W.confirm=function(){return true};W.prompt=function(){retur
 function box(){var m={};return{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}}}
 ['localStorage','sessionStorage'].forEach(function(n){try{Object.defineProperty(W,n,{value:box(),configurable:true})}catch(e){}});
 if(W.HTMLMediaElement)HTMLMediaElement.prototype.play=function(){return Promise.resolve()};
-var gc=HTMLCanvasElement.prototype.getContext;
-HTMLCanvasElement.prototype.getContext=function(k,o){if(k==='2d'){o=Object.assign({},o||{},{willReadFrequently:true})}return gc.call(this,k,o)};
 function call(f,a){try{if(typeof f==='function')f.apply(W,a||[])}catch(e){fail(e)}}
 function anims(){
  var l=[];try{l=D.getAnimations?D.getAnimations():[]}catch(e){}
@@ -79,7 +101,7 @@ function anims(){
  [].forEach.call(D.querySelectorAll('svg'),function(s){try{if(!s.ownerSVGElement&&s.pauseAnimations){s.pauseAnimations();s.setCurrentTime(vt/1000)}}catch(e){}});
 }
 function step(to){
- var guard=0;
+ var guard=0,t0=real();
  while(guard++<5000){
   var n=null;timers.forEach(function(x){if(x.at<=to&&(!n||x.at<n.at||(x.at===n.at&&x.id<n.id)))n=x});
   if(!n)break;
@@ -90,6 +112,7 @@ function step(to){
  vt=Math.max(vt,to);
  var q=rafs;rafs=[];q.forEach(function(x){call(x.f,[vt])});
  anims();
+ spent+=real()-t0;steps++;
  return W.__lvErr?'ERR:'+W.__lvErr:'OK';
 }
 function css(e,o){for(var k in o)e.style.setProperty(k,o[k],'important')}
@@ -102,7 +125,12 @@ function pick(vw,vh){
   if(e.ownerSVGElement||/^(SCRIPT|STYLE|BUTTON|INPUT)$/.test(e.tagName))return;
   var r=e.getBoundingClientRect(),a=r.width*r.height;
   if(a<min||a<=ba*1.001||Math.abs(r.width/r.height/want-1)>0.03||controls(e))return;
+  if(best&&best.contains(e))return;
   best=e;ba=a});
+ while(best){
+  var kids=[].filter.call(best.children,function(x){return !/^(SCRIPT|STYLE)$/.test(x.tagName)}),k=kids[0];
+  if(kids.length!==1||!k.offsetWidth||Math.abs(area(k)/ba-1)>0.03||Math.abs(k.offsetWidth/k.offsetHeight/want-1)>0.03)break;
+  best=k}
  if(best)return best;
  [].forEach.call(D.querySelectorAll('svg,canvas'),function(e){if(e.ownerSVGElement)return;var a=area(e);if(a>ba){ba=a;best=e}});
  if(!best||ba<vw*vh*0.08)return null;
@@ -113,7 +141,8 @@ function pick(vw,vh){
  return best;
 }
 function fit(){
- var vw=W.innerWidth,vh=W.innerHeight,s=pick(vw,vh);
+ var vw=W.innerWidth,vh=ih(),s=pick(vw,vh);
+ [].forEach.call(D.querySelectorAll('*'),function(e){var c=getComputedStyle(e).willChange;if(c&&c!=='auto')css(e,{'will-change':'auto',isolation:'isolate'})});
  css(D.documentElement,{overflow:'hidden'});css(D.body,{overflow:'hidden'});
  if(!s){[].forEach.call(D.querySelectorAll('button,input,select,.controls'),function(e){css(e,{visibility:'hidden'})});return 'page'}
  css(s,{'flex-shrink':'0'});
@@ -129,7 +158,18 @@ function fit(){
   'box-sizing':'border-box',transform:'scale('+kx+','+ky+')','transform-origin':'0 0','border-radius':'0','box-shadow':'none',transition:'none','z-index':'2147483000'});
  return 'stage';
 }
-W.__lv={step:step,start:function(){var a=step(0);if(a!=='OK')return a;return fit()},ready:function(){return (!D.fonts||D.fonts.status==='loaded')?W.innerWidth+'x'+W.innerHeight:''}};
+function paint(){
+ if(!strip){
+  strip=D.createElement('div');
+  css(strip,{position:'fixed',left:'0',right:'0',bottom:'0',top:'auto',width:'auto',height:SH+'px',margin:'0',padding:'0',display:'flex',background:'#000','z-index':'2147483647',opacity:'1',visibility:'visible',transform:'none'});
+  for(var i=0;i<32;i++){var c=D.createElement('i');css(c,{flex:'1 1 0',height:'100%',display:'block',margin:'0',padding:'0',border:'0',visibility:'visible'});strip.appendChild(c);cells.push(c)}
+  D.documentElement.appendChild(strip)}
+ cells.forEach(function(c,i){var on=i===0||i===31||(i>1&&i<16&&(mark>>(i-2)&1))||(i>15&&i<30&&!(mark>>(i-16)&1));c.style.setProperty('background',on?'#fff':again&&!on?'#010101':'#000','important')});
+}
+W.__lv={step:step,cost:function(){return steps?spent/steps:0},
+run:function(l){spent=steps=0;for(var i=0;i<l.length;i++){var r=step(l[i]);if(r!=='OK')return r}return 'OK'},
+go:function(ms,n){var r=step(ms);mark=n&16383;paint();return r},
+again:function(){again=again?0:1;paint()},start:function(){var a=step(0);if(a!=='OK')return a;return fit()},ready:function(){return (!D.fonts||D.fonts.status==='loaded')?W.innerWidth+'x'+D.documentElement.clientHeight:''}};
 })();
 """.trim()
 

@@ -774,7 +774,7 @@ class HtmlActivity : LumenBase() {
                 val p = store.create(t("🎬 Пересказ", "🎬 Retelling"), aspect, now())
                 enter(p.id)
                 store.edit(p.id, now()) { it.copy(lang = lang) }
-                copyRequest(link + "\n\n" + HtmlRetell.newBrief(HtmlRetell.style(style), wishBox.text.toString(), secs, retellLangs(shown, lang), aspect, promos))
+                copyRequest(link + "\n\n" + HtmlRetell.newBrief(HtmlRetell.style(style), wishBox.text.toString(), secs, retellLangs(shown, lang), aspect, promos, frameId))
                 note = t("Запрос со ссылкой скопирован. Вставьте его в Gemini (лучше модель Pro), скачайте файл .html или скопируйте код и вернитесь сюда — Lumen увидит его.",
                     "The request with the link is copied. Paste it into Gemini (the Pro model is better), download the .html file or copy the code and come back here — Lumen sees it.")
                 render()
@@ -787,8 +787,15 @@ class HtmlActivity : LumenBase() {
         get() = prefs.getStringSet("html_promos", setOf("shock", "comment"))?.toSet().orEmpty()
         set(v) = prefs.edit().putStringSet("html_promos", v).apply()
 
-    /** Quick choice of hooks and calls: several at once. */
+    /** The frame of the story, kept between the videos ("" — none). */
+    private var frameId: String
+        get() = prefs.getString("html_frame", "").orEmpty()
+        set(v) = prefs.edit().putString("html_frame", v).apply()
+
+    /** Quick choice of the frame of the story, hooks and calls (several at once). */
     private fun promoChips(c: Col) {
+        c.add(text(this, t("📐 Каркас сюжета", "📐 Frame of the story"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+        c.add(choiceChips(this, HtmlRetell.FRAMES.map { it.id to it.name }, frameId) { frameId = it }, 4)
         c.add(text(this, t("🚀 Продвижение: хуки и призывы (можно несколько)", "🚀 Promotion: hooks and calls (several at once)"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
         val views = ArrayList<TextView>()
         HtmlRetell.PROMOS.forEach { pr ->
@@ -827,7 +834,7 @@ class HtmlActivity : LumenBase() {
             val tpl = p.template
             log("retell $link · ${style.id} · picture $shown · voice $lang · tone ${StudioPrefs.tone} · $secs s · " + (if (tpl == null) "new template" else "series ${p.name}"))
             if (tpl == null) {
-                val user = HtmlRetell.newBrief(style, wish, secs, langs, p.aspect, promos)
+                val user = HtmlRetell.newBrief(style, wish, secs, langs, p.aspect, promos, frameId)
                 // a light model draws a bare page: the next one is asked, the bare page is kept for the worst case
                 var plain: Pair<String, String>? = null
                 try {
@@ -850,7 +857,7 @@ class HtmlActivity : LumenBase() {
                 val old = store.html(p.id, tpl.id)
                 val story = busy(HtmlShow.pageModels(prov.smartModel), say, log) { m ->
                     say(t("Gemini смотрит видео и пишет сценарий…", "Gemini watches the video and writes the script…"))
-                    Llm.complete(prov, m, "You are a scriptwriter of short animated videos.", HtmlRetell.storyBrief(HtmlShow.info(old).heroes, style, wish, secs, langs, promos),
+                    Llm.complete(prov, m, "You are a scriptwriter of short animated videos.", HtmlRetell.storyBrief(HtmlShow.info(old).heroes, style, wish, secs, langs, promos, frameId),
                         fileUri = link, lowMedia = true, maxTokens = 8_000, task = "studio_html_retell", pid = "studio", media = MediaOpts(thinkingLevel = "low"), neighbours = false).text.trim()
                 }
                 log("story: " + story.replace("\n", " | ").take(1500))
@@ -960,7 +967,7 @@ class HtmlActivity : LumenBase() {
         saveInputs()
         val tpl = p.template ?: return
         if (topic.isBlank()) return toast(t("Напишите тему нового ролика", "Write the topic of the new video"))
-        val (tp, w, s, l) = listOf(topic, listOf(wish.trim(), HtmlRetell.promo(promos)).filter { it.isNotEmpty() }.joinToString("\n"), seconds.toString(), langName(topic))
+        val (tp, w, s, l) = listOf(topic, listOf(wish.trim(), HtmlRetell.framing(frameId), HtmlRetell.promo(promos)).filter { it.isNotEmpty() }.joinToString("\n"), seconds.toString(), langName(topic))
         aiTask(p, tpl.id, 0.5, t("Gemini продолжает шаблон", "Gemini continues the template"), { HtmlShow.nextBrief(store.html(p.id, tpl.id), tp, w, s.toInt(), l, p.aspect) }, tp,
             { old, seen -> HtmlShow.nextEdits(old, tp, w, s.toInt(), l, p.aspect, seen) }) { html ->
             if (isDestroyed || pid != p.id) store.add(p.id, html, tp.trim(), now()) else {

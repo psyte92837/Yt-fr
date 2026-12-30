@@ -282,6 +282,12 @@ class HtmlShowTest {
         assertTrue(pr.startsWith("Продвижение") && pr.contains("вопроса прямо к зрителю") && pr.contains("для комментариев") && pr.lines().size == 3)
         assertTrue(HtmlRetell.newBrief(HtmlRetell.style("motion"), "", 30, HtmlRetell.Langs("English", "English"), a, listOf("shock")).contains("неожиданный факт"))
         assertEquals(HtmlRetell.PROMOS.size, HtmlRetell.PROMOS.map { it.id }.toSet().size)
+        assertEquals(HtmlRetell.FRAMES.size, HtmlRetell.FRAMES.map { it.id }.toSet().size)
+        assertEquals("", HtmlRetell.framing(""))
+        assertEquals("", HtmlRetell.framing("nope"))
+        val fr = HtmlRetell.newBrief(HtmlRetell.style("story"), "", 45, HtmlRetell.Langs("English", "English"), a, emptyList(), "whatif")
+        assertTrue(fr.contains("Каркас сюжета (обязательно)") && fr.contains("кольцевой финал") && fr.contains("речевая метка"))
+        assertTrue(HtmlRetell.storyBrief(emptyList(), HtmlRetell.style("story"), "", 30, HtmlRetell.Langs("English", "English"), listOf("plotcta"), "mystery").let { it.contains("ложный след") && it.contains("внутри сюжета") || it.contains("частью сюжета") })
         assertTrue(HtmlRetell.bare("<html>" + "x".repeat(5000) + "</html>"))
         assertFalse(HtmlRetell.bare(doc() + "x".repeat(20_000)))
     }

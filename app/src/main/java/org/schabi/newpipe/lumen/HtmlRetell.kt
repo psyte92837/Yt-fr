@@ -69,8 +69,51 @@ object HtmlRetell {
         Promo("comment", "💬 Вопрос для комментариев", "💬 A question for comments",
             "Финал: спорный или личный вопрос к зрителю для комментариев, крупно на экране и в речи."),
         Promo("follow", "➕ Подписка на серию", "➕ Follow the series",
-            "Финал: короткий призыв подписаться, чтобы не пропустить следующую серию, с тизером её темы.")
+            "Финал: короткий призыв подписаться, чтобы не пропустить следующую серию, с тизером её темы."),
+        Promo("plotcta", "🎯 Подписка внутри сюжета", "🎯 A call inside the story",
+            "Один раз, на пике интереса (перед разгадкой), попроси подписаться так, чтобы просьба была частью сюжета: герой не может нажать кнопку, а зритель может. Без давления и без «почти никто не подписан».")
     )
+
+    /** The frame of the whole story: the order of its beats, the way the lines and the feelings work. */
+    class Frame(val id: String, val ru: String, val en: String, val ask: String) {
+        val name: String get() = t(ru, en)
+    }
+
+    private const val LINES = "Диалоги: реплика работает как удар — рассказчик готовит ситуацию, герой добивает парой слов; подтекст вместо объяснений; у каждого героя своя речевая метка " +
+        "(словечко, манера); повтор фразы в конце меняет её смысл; самое сильное сказано просто. Обращайся к зрителю на «ты», в настоящем времени."
+
+    val FRAMES = listOf(
+        Frame("", "Без каркаса", "No frame", ""),
+        Frame("whatif", "💔 «Что если» с личной историей", "💔 \"What if\" with a personal story",
+            "Каркас «невозможная ситуация, но про тебя». Фантастика даёт клик, удерживают личное: чувство вины, несправедливость, тайна, желание быть замеченным. Шаги: " +
+                "1) невозможная ситуация сталкивается с бытовой мелочью в первой фразе («Тебе осталось 14 часов, и первый ты тратишь на…»); 2) обещание финала («ты узнаешь, кто…»); " +
+                "3) герой с изъяном, в котором легко узнать себя; 4) видимая шкала прогресса (уровень, дни, рейтинг — цифра на экране); 5) подъём, потом обвал — ложный вывод и потеря; " +
+                "6) решение приходит из ранней детали, которая казалась мусором; 7) кольцевой финал: предмет или фраза из первой сцены возвращаются с новым смыслом; 8) вопрос зрителю. " +
+                "Начни с предпоследнего шага: придумай предмет или фразу для финала и спрячь их в первых секундах. Зритель может знать больше героя. " + LINES),
+        Frame("tour", "🌍 Экскурсия по мирам с оценками", "🌍 A tour of worlds with ratings",
+            "Каркас «экскурсия»: одна тема в 4–6 мирах, эпохах или странах подряд, на каждый — одна смешная деталь и оценка на экране (звёзды или баллы), в конце — победитель и неожиданный худший. " +
+                "Держится на шутках и быстрой смене декораций; один сквозной герой-гид реагирует на каждый мир."),
+        Frame("game", "🎮 Жизнь как игра", "🎮 Life as a game",
+            "Каркас «игра»: у героя уровни, шкалы (здоровье, деньги, доверие) и задания на экране; каждая сцена меняет цифры — рост, потом обвал; " +
+                "финальный уровень проходится навыком, который в начале казался бесполезным. " + LINES),
+        Frame("mystery", "🕵 Тайна и разгадка", "🕵 A mystery and its answer",
+            "Каркас «тайна»: в первой сцене — загадка или незакрытый вопрос (записка, пустая строка поиска, дверь с «???»); улики по одной в каждой сцене; " +
+                "ложный след ведёт не туда; разгадка — в последней сцене и меняет смысл первой. " + LINES),
+        Frame("versus", "🥊 Батл: А против Б", "🥊 A versus B",
+            "Каркас «батл»: два варианта или героя соревнуются в 3–5 раундах, счёт на экране после каждого раунда, неожиданный поворот в последнем раунде, итог и вопрос «а ты за кого?»."),
+        Frame("timeline", "⏳ Хронология: тогда → сейчас → будущее", "⏳ A timeline: then → now → future",
+            "Каркас «хронология»: тема от прошлого к будущему, на экране — даты и шкала времени, у каждой эпохи свой цвет; финал — смелый, но обоснованный прогноз."),
+        Frame("day", "🕐 Один день из жизни (POV)", "🕐 A day in the life (POV)",
+            "Каркас «один день»: «POV: ты …» — день час за часом с часами на экране, каждая сцена — одно время суток и одна неожиданная деталь; " +
+                "вечером первая утренняя деталь возвращается с новым смыслом. " + LINES),
+        Frame("countdown", "⏱ Обратный отсчёт до события", "⏱ A countdown to an event",
+            "Каркас «отсчёт»: таймер на экране идёт к событию, с каждой сценой ставки растут; за секунды до нуля — поворот; финал — что случилось на нуле.")
+    )
+
+    fun frame(id: String): Frame = FRAMES.firstOrNull { it.id == id } ?: FRAMES.first()
+
+    /** What the request says about the frame [id]; "" — none. */
+    fun framing(id: String): String = frame(id).ask.takeIf { it.isNotEmpty() }?.let { "Каркас сюжета (обязательно): $it" }.orEmpty()
 
     /** What the request says about the chosen [ids] of [PROMOS]; "" — none chosen. */
     fun promo(ids: Collection<String>): String = PROMOS.filter { it.id in ids }.takeIf { it.isNotEmpty() }
@@ -97,9 +140,10 @@ object HtmlRetell {
             (if (tone.isBlank()) "" else "Тон диктора: $tone — пиши текст в этом тоне.\n")
     }
 
-    private fun task(style: Style, wish: String, seconds: Int, lang: Langs, aspect: StudioAspect, promos: Collection<String>): String = buildString {
+    private fun task(style: Style, wish: String, seconds: Int, lang: Langs, aspect: StudioAspect, promos: Collection<String>, frame: String): String = buildString {
         append("Стиль: ").append(style.ask).append('\n')
         if (wish.isNotBlank()) append("Пожелания автора (главное): ").append(wish.trim()).append('\n')
+        framing(frame).takeIf { it.isNotEmpty() }?.let { append(it).append('\n') }
         promo(promos).takeIf { it.isNotEmpty() }?.let { append(it).append('\n') }
         append("Кадр ").append(aspect.label).append(", для просмотра на телефоне; длина около ").append(seconds).append(" секунд, текста диктора — примерно ")
             .append((seconds * HtmlShow.WORDS_PER_SEC).toInt()).append(" слов.\n")
@@ -107,19 +151,19 @@ object HtmlRetell {
     }
 
     /** A new animation of the video: it becomes the template of a series. */
-    fun newBrief(style: Style, wish: String, seconds: Int, lang: Langs, aspect: StudioAspect, promos: Collection<String> = emptyList()): String = HtmlShow.protocolFor(aspect) +
+    fun newBrief(style: Style, wish: String, seconds: Int, lang: Langs, aspect: StudioAspect, promos: Collection<String> = emptyList(), frame: String = ""): String = HtmlShow.protocolFor(aspect) +
         "\n\nЗАДАНИЕ. Перескажи суть видео по ссылке в анимации. " + WATCH + "\n" +
         "Разработай: персонажей (разный силуэт, цвет и характер, у каждого свой предмет или жест; по ним узнают серию, они будут и в следующих роликах), " +
         "место и стиль, раскадровку по сценам и движения: персонажи действуют и реагируют, графика и надписи раскрывают факты, а не повторяют речь. " +
         "Персонажей и их части рисуй отдельными функциями и группами с понятными именами — по ним потом сделают новые выпуски.\n" +
-        task(style, wish, seconds, lang, aspect, promos)
+        task(style, wish, seconds, lang, aspect, promos, frame)
 
     /** What Gemini says about the video before a template of a series is edited for it. */
-    fun storyBrief(heroes: List<String>, style: Style, wish: String, seconds: Int, lang: Langs, promos: Collection<String> = emptyList()): String =
+    fun storyBrief(heroes: List<String>, style: Style, wish: String, seconds: Int, lang: Langs, promos: Collection<String> = emptyList(), frame: String = ""): String =
         "ЗАДАНИЕ. " + WATCH + "\nНапиши по нему сценарий ролика той же длины для анимированной серии" +
             (if (heroes.isEmpty()) "" else " с героями: " + heroes.joinToString(", ")) + ". Герои серии разыгрывают суть видео: кто что делает и говорит в каждой сцене.\n" +
             "Длина около $seconds секунд, текста диктора — примерно ${(seconds * HtmlShow.WORDS_PER_SEC).toInt()} слов. " + lang.say() +
-            "Стиль: ${style.ask}\n" + (if (wish.isBlank()) "" else "Пожелания автора (главное): ${wish.trim()}\n") + promo(promos).let { if (it.isEmpty()) "" else it + "\n" } +
+            "Стиль: ${style.ask}\n" + (if (wish.isBlank()) "" else "Пожелания автора (главное): ${wish.trim()}\n") + (framing(frame) + "\n" + promo(promos)).trim().let { if (it.isEmpty()) "" else it + "\n" } +
             "Ответ — обычным текстом, без кода: первой строкой короткое название ролика, дальше 4–8 сцен: секунды, что в кадре (действия героев, предметы, графика, надписи), реплика."
 
     /** A page too small for characters and scenes (a light model drew a few boxes). */

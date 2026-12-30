@@ -287,7 +287,7 @@ object VoiceSync {
     fun chunk(says: List<String>, c: GeminiVoice.Chunk, pcm: ShortArray, rate: Int, lang: String = "", style: String = ""): Synced? {
         val per = c.scenes.map { Studio.tokens(says[it]) }
         val flat = per.flatten()
-        val notes = if (style.isBlank()) emptyList() else Studio.tokens(GeminiVoice.script("", style))
+        val notes = if (style.isBlank()) emptyList() else Studio.tokens(GeminiVoice.lead(style))
         val own = flat.map { said(it, lang) }
         val heard = find(own, pcm, rate, notes) ?: return null
         // a breath or the first sound taken for the directions: nobody says them that fast

@@ -65,7 +65,7 @@ class GeminiVoiceTest {
         assertEquals("AUDIO", o.getJSONObject("generationConfig").getJSONArray("responseModalities").getString(0))
         assertEquals("Puck", o.getJSONObject("generationConfig").getJSONObject("speechConfig").getJSONObject("voiceConfig")
             .getJSONObject("prebuiltVoiceConfig").getString("voiceName"))
-        assertEquals("# DIRECTOR'S NOTES (never spoken)\nПрочитай бодро\n\n# TRANSCRIPT (speak only this)\nПривет", o.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text"))
+        assertEquals(GeminiVoice.script("Привет", "Прочитай бодро:"), o.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text"))
     }
 
     @Test
@@ -76,6 +76,26 @@ class GeminiVoiceTest {
         assertFalse(GeminiVoice.leaked("Ишенәсезме? Джефф Безос яңа машина чыгарган. Слейд дип атала.", style, text))
         assertFalse(GeminiVoice.leaked("", style, text))
         assertEquals("Привет", GeminiVoice.script("Привет", ""))
+        val sent = GeminiVoice.script("Привет", style)
+        assertTrue(sent.endsWith("\n\n<speak>\nПривет\n</speak>"))
+        assertTrue(style.trim().trimEnd(':') in sent.substringBefore("\n\n<speak>"))
+        // the order itself read aloud is heard too
+        assertTrue(GeminiVoice.leaked("Voice only the text between speak and speak, word for word. Ишанегыз", style, text))
+    }
+
+    @Test
+    fun directionInAnotherLanguageOrInTheMiddleIsHeard() {
+        val style = "Прочитай на языке: english, забавно и игриво, в бодром темпе, меняя интонацию по смыслу"
+        val text = "This tiny electric car costs less than a phone. Engineers hid the battery under the seat.\n\nNobody expected it to win the race."
+        assertFalse(GeminiVoice.leaked(text, style, text))
+        assertFalse(GeminiVoice.leaked("[laughs loudly] This tiny electrical car costs less than a phone. Engineers hit the battery under the seat. Nobody expected it to win the race.", style, text))
+        // Russian words in an English text, wherever they are
+        assertTrue(GeminiVoice.leaked("Читаем очень весело. $text", style, text))
+        assertTrue(GeminiVoice.leaked("This tiny electric car costs less than a phone. Забавно и игриво, в бодром темпе. Nobody expected it to win the race.", style, text))
+        // the voice translated the direction
+        assertTrue(GeminiVoice.leaked("Read in English, funny and playful, at a brisk pace, changing the intonation by meaning. $text", style, text))
+        // a listener that writes the language in his own letters tells nothing
+        assertFalse(GeminiVoice.leaked("Tön urtası Kırlay urmanında bıltır agaç kisä kuak artında kemder", "", "Төн уртасы. Кырлай урманында Былтыр агач кисә."))
     }
 
     @Test

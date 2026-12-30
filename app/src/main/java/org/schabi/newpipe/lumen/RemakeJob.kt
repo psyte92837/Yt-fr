@@ -695,12 +695,12 @@ object RemakeJob {
                 }.let { a ->
                     val ms = Studio.durationMs(a.first.size, a.second)
                     if (off && marks.isEmpty() || style.isEmpty() && marks.isEmpty()) return@let a
-                    // the phone hears by itself whether the wishes were read, and they are cut off below
-                    if (RemakePrefs.voiceSync && VoiceSync.chunk(texts, c, a.first, a.second, lang, style) != null) return@let a
+                    // wishes read before the text are cut off below; what is left is listened to
+                    val clean = (if (RemakePrefs.voiceSync) VoiceSync.chunk(texts, c, a.first, a.second, lang, style) else null)?.pcm
                     val said = GeminiVoice.text(spoken, c)
-                    val long = Remake.wishHeard(ms, said)
+                    val long = clean == null && Remake.wishHeard(ms, said)
                     if (!long) say(t("Проверяю озвучку…", "Checking the voice…"))
-                    if (!long && !wishRead(i.id, a.first, a.second, "$style $marks", said) { checkBy = it }) a else {
+                    if (!long && !wishRead(i.id, clean ?: a.first, a.second, "$style $marks", said) { checkBy = it }) a else {
                         RemakeLog.w(i.id, if (long) "$ms ms is too long for this text: the wishes were probably read aloud, once more without them" else "the wishes were read aloud, once more without them")
                         ask(c, "", head, plain = true).also { off = true }
                     }
@@ -784,25 +784,13 @@ object RemakeJob {
         o.getInt("rate") to out
     }.getOrNull()
 
-    /** Listens to the first seconds of the speech: are the wishes for the voice in it? Nobody to listen — the speech is taken as it is. */
+    /** Listens to the speech: are the wishes for the voice in it? Nobody to listen — the speech is taken as it is. */
     private fun wishRead(id: String, pcm: ShortArray, rate: Int, style: String, text: String, by: (String) -> Unit): Boolean {
-        val head = Studio.resample(pcm.copyOf(minOf(pcm.size, rate * 12)), rate, 16_000)
-        val b = java.nio.ByteBuffer.allocate(head.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        b.asShortBuffer().put(head)
-        val sound = android.util.Base64.encodeToString(Studio.wavHeader(head.size * 2, 16_000) + b.array(), android.util.Base64.NO_WRAP)
-        for (m in listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")) try {
-            val heard = Llm.complete(Provider.GEMINI, m, "You transcribe speech exactly. Answer with the plain text only.",
-                "Write down every word you hear from the very beginning, each in the language it is spoken in (it may change on the way). Do not translate.",
-                maxTokens = 2048, task = Remake.VOICE_CHECK, image = sound, imageMime = "audio/wav").text
-            by(Remake.by(m, GeminiPool.used))
-            val bad = GeminiVoice.leaked(heard, style, text)
-            RemakeLog.i(id, "voice checked by ear · $m · " + (if (bad) "wishes heard" else "clean") + " · " + heard.replace(Regex("\\s+"), " ").take(160))
-            return bad
-        } catch (e: Exception) {
-            if (e is java.util.concurrent.CancellationException) throw e
-            RemakeLog.w(id, "voice not checked by $m: ${e.message?.take(120)}")
-        }
-        return false
+        val heard = VoiceEar.listen(pcm, rate, Remake.VOICE_CHECK) { RemakeLog.w(id, it) } ?: return false
+        by(Remake.by(heard.model, GeminiPool.used))
+        val bad = GeminiVoice.leaked(heard.text, style, text)
+        RemakeLog.i(id, "voice checked by ear · ${heard.model} · " + (if (bad) "wishes heard" else "clean") + " · " + heard.text.replace(Regex("\\s+"), " ").take(2000))
+        return bad
     }
 
     private fun wav(f: File, pcm: ShortArray, rate: Int) {

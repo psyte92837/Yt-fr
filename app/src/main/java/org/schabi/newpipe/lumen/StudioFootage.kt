@@ -67,6 +67,13 @@ object StudioFootage {
         "picks" to arr(obj("scene" to type("INTEGER"), "shot" to type("INTEGER"), "fit" to type("INTEGER")))
     ).toString()
 
+    /** The rule of the language of the search queries; "" — none, as the prompt says. */
+    fun langRule(lang: String): String {
+        val l = VoiceLangs.ALL.firstOrNull { it.first == lang && lang.isNotEmpty() } ?: return ""
+        return "\n\nЯЗЫК ПОИСКА (обязательно): все запросы пиши на языке «${l.second}» (${l.third}), даже если фразы озвучки, тема и пожелание написаны на другом языке. " +
+            "Переводи смысл, а не слова; точные названия моделей, брендов, мест и имён пиши так, как их ищут на этом языке."
+    }
+
     val QUERY_SCHEMA: String get() = obj("queries" to arr(type("STRING"))).toString()
 
     private fun root(s: String): JSONObject? = JsonText.firstObject(JsonFix.tidy(s))?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -249,6 +256,10 @@ object CutsPrefs {
     var wish: String
         get() = p.getString("cuts_foot_wish", "") ?: ""
         set(v) = p.edit().putString("cuts_foot_wish", v).apply()
+    /** Language of the YouTube search for the footage, "" — Gemini chooses (half in English). */
+    var searchLang: String
+        get() = p.getString("cuts_foot_lang", "") ?: ""
+        set(v) = p.edit().putString("cuts_foot_lang", v).apply()
     /** Model that watches the videos, "" — the one of "Clips". */
     var model: String
         get() = p.getString("cuts_foot_model", "") ?: ""

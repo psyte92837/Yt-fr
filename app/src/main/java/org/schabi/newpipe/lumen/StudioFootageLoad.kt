@@ -18,7 +18,9 @@ class FootageAsk(
     val clips: List<SClip>,
     /** Look for new videos on YouTube, not only at [clips]. */
     val search: Boolean,
-    val count: Int, val maxSec: Int, val minFit: Int, val noText: Boolean, val portrait: Boolean
+    val count: Int, val maxSec: Int, val minFit: Int, val noText: Boolean, val portrait: Boolean,
+    /** Language of the search queries ([VoiceLangs] id), "" — as Gemini sees fit. */
+    val searchLang: String = ""
 )
 
 class FootageFound(val clips: List<SClip>, val aims: List<SAim>, val by: String, val watched: Int, val errors: List<String>)
@@ -45,11 +47,11 @@ object StudioFootageLoad {
         if (a.search && a.clips.size < StudioCuts.MAX_CLIPS) {
             say(t("Gemini придумывает запросы для поиска…", "Gemini is writing the search queries…"))
             val queries = RemakeJob.ask("", "footage queries", models(true), { by = it }) { m ->
-                val r = Llm.complete(Provider.GEMINI, m, StudioFootage.SYSTEM, Prompts.fill(StudioFootage.QUERIES, mapOf("wish" to wish, "phrases" to phrases)),
+                val r = Llm.complete(Provider.GEMINI, m, StudioFootage.SYSTEM, Prompts.fill(StudioFootage.QUERIES, mapOf("wish" to wish, "phrases" to phrases)) + StudioFootage.langRule(a.searchLang),
                     json = true, maxTokens = 4000, neighbours = false, task = StudioFootage.QUERIES, media = MediaOpts(schema = StudioFootage.QUERY_SCHEMA, thinkingLevel = "low"))
                 StudioFootage.parseQueries(r.text) ?: throw LlmException(t("Gemini не прислал запросы", "Gemini sent no queries"), code = 500)
             }
-            RemakeLog.i("", "footage: queries ${queries.joinToString(" | ")}")
+            RemakeLog.i("", "footage: queries (${a.searchLang.ifEmpty { "auto" }}) ${queries.joinToString(" | ")}")
             check()
             val hits = search(queries, a, cancel, say)
             check()

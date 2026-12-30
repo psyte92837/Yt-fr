@@ -35,7 +35,8 @@ object StudioCutsLoad {
 /** The search of shots needs YouTube: see app/…/lumen/StudioFootageLoad.kt. */
 class FootageAsk(
     val says: List<String>, val lang: String, val wish: String, val clips: List<SClip>, val search: Boolean,
-    val count: Int, val maxSec: Int, val minFit: Int, val noText: Boolean, val portrait: Boolean
+    val count: Int, val maxSec: Int, val minFit: Int, val noText: Boolean, val portrait: Boolean,
+    @Suppress("unused") val searchLang: String = ""
 )
 
 class FootageFound(val clips: List<SClip>, val aims: List<SAim>, val by: String, val watched: Int, val errors: List<String>)

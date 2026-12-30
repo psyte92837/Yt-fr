@@ -972,6 +972,11 @@ class StudioActivity : LumenBase() {
         override fun afterTextChanged(s: android.text.Editable?) = f(s?.toString().orEmpty())
     }
 
+    /** The language the footage is searched on YouTube in, whatever the language of the text. */
+    private fun searchLangSpinner(c: Col) = c.spinner(t("🌐 Язык поиска видео на YouTube", "🌐 Language of the YouTube search"),
+        listOf("" to t("Авто: половина на английском", "Auto: half in English")) + VoiceLangs.ALL.filter { it.first.isNotEmpty() }.map { (id, r, e) -> id to if (Settings.lang == "ru") r else e },
+        CutsPrefs.searchLang) { CutsPrefs.searchLang = it }
+
     /** Quick wishes of the footage over [box]: a tap adds one to the wish. */
     private fun footageChips(c: Col, box: android.widget.EditText) = c.chips(HtmlRetell.FOOTAGE.map { (label, add) ->
         chip(this, label, false) { box.setText(HtmlRetell.plus(box.text.toString(), add)); box.setSelection(box.text.length) }
@@ -992,6 +997,7 @@ class StudioActivity : LumenBase() {
         h2(t("🎯 Пожелания к видеокадрам", "🎯 Wishes for the shots"))
         val foot = edit(t("Например: съёмка с дрона, без людей (по желанию)", "E.g. drone shots, no people (optional)"), CutsPrefs.wish, multiline = true)
         footageChips(this, foot)
+        searchLangSpinner(this)
         spinner(t("Длительность", "Length"), listOf(15 to "15 с", 30 to "30 с", 45 to "45 с", 60 to "60 с", 90 to "90 с", 120 to "2 мин"), StudioPrefs.seconds) { StudioPrefs.seconds = it }
         var whole = Lumen.prefs.getBoolean("cuts_retell_whole", true)
         check(t("🚀 Сразу подобрать кадры, озвучить и собрать", "🚀 Find the shots, voice and build at once"), whole) { whole = it; Lumen.prefs.edit().putBoolean("cuts_retell_whole", it).apply() }
@@ -1058,6 +1064,7 @@ class StudioActivity : LumenBase() {
         w.addTextChangedListener(typed { CutsPrefs.wish = it.trim() })
         footageChips(this, w)
         if (CutsPrefs.search) {
+            searchLangSpinner(this)
             spinner(t("Сколько видео посмотреть", "How many videos to watch"), StudioFootage.COUNTS.map { it to t("$it · запросов к Gemini: ${it + 2}", "$it · requests to Gemini: ${it + 2}") }, CutsPrefs.count) { CutsPrefs.count = it }
             spinner(t("Длина видео", "Video length"), StudioFootage.LENGTHS.map { it to t("до ${it / 60} мин", "up to ${it / 60} min") }, CutsPrefs.maxSec) { CutsPrefs.maxSec = it }
         }
@@ -3476,7 +3483,7 @@ class StudioActivity : LumenBase() {
         footageStop = stop
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         render()
-        val ask = FootageAsk(says, aiLang(), CutsPrefs.wish, cutClips, search, CutsPrefs.count, CutsPrefs.maxSec, CutsPrefs.fit, CutsPrefs.noText, aspect() == StudioAspect.PORTRAIT)
+        val ask = FootageAsk(says, aiLang(), CutsPrefs.wish, cutClips, search, CutsPrefs.count, CutsPrefs.maxSec, CutsPrefs.fit, CutsPrefs.noText, aspect() == StudioAspect.PORTRAIT, CutsPrefs.searchLang)
         val end = { busy = ""; footageStop = null; window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         job("footage", { StudioFootageLoad.find(ask, stop) { report("footage", it) } }, { e ->
             end()

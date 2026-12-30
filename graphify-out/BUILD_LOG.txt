@@ -84,13 +84,13 @@ cluster exit=0
 graph_map: 304 communities named, 383 files mapped
 map exit=0
 total 23456
-drwxr-xr-x 3 runner runner     4096 Dec 30 06:16 .
-drwxr-xr-x 4 runner runner     4096 Dec 30 06:15 ..
--rw-r--r-- 1 runner runner   897278 Dec 30 06:16 .graphify_analysis.json
+drwxr-xr-x 3 runner runner     4096 Dec 30 06:17 .
+drwxr-xr-x 4 runner runner     4096 Dec 30 06:16 ..
+-rw-r--r-- 1 runner runner   897278 Dec 30 06:17 .graphify_analysis.json
 -rw-r--r-- 1 runner runner   813917 Dec 30 06:16 .graphify_partition_cache.json
 -rw-r--r-- 1 runner runner       27 Dec 30 06:16 .graphify_root
--rw-r--r-- 1 runner runner     6661 Dec 30 06:16 BUILD_LOG.txt
--rw-r--r-- 1 runner runner   108062 Dec 30 06:16 GRAPH_REPORT.md
+-rw-r--r-- 1 runner runner     6661 Dec 30 06:17 BUILD_LOG.txt
+-rw-r--r-- 1 runner runner   108062 Dec 30 06:17 GRAPH_REPORT.md
 drwxr-xr-x 3 runner runner     4096 Dec 30 06:16 cache
--rw-r--r-- 1 runner runner 22069350 Dec 30 06:16 graph.json
--rw-r--r-- 1 runner runner    93038 Dec 30 06:16 manifest.json
+-rw-r--r-- 1 runner runner 22069350 Dec 30 06:17 graph.json
+-rw-r--r-- 1 runner runner    93001 Dec 30 06:16 manifest.json

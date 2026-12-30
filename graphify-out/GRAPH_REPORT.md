@@ -4,7 +4,7 @@
 - cluster-only mode — file stats not available
 
 ## Summary
-- 10678 nodes · 38456 edges · 284 communities (199 shown, 85 thin omitted)
+- 10678 nodes · 38457 edges · 284 communities (199 shown, 85 thin omitted)
 - Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 3818 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
@@ -69,10 +69,10 @@
 - Community 57: RetellMusic + AlgoCore (max) — 56 симв.
 - Community 58: Models + YouTube (SearchFilters) — 55 симв.
 - Community 59: UxLogic + UxLogicTest (show) — 55 симв.
-- Community 60: StudioRender + AudioEngine (StudioRender.kt) — 54 симв.
-- Community 61: Tasks + HtmlJob (BgTasks) — 54 симв.
-- Community 62: LangGame + LangGameTest (LangGame) — 54 симв.
-- Community 63: BotCoreTest + BotJs (BotCoreTest) — 53 симв.
+- Community 60: Tasks + HtmlJob (BgTasks) — 54 симв.
+- Community 61: LangGame + LangGameTest (LangGame) — 54 симв.
+- Community 62: BotCoreTest + BotJs (BotCoreTest) — 53 симв.
+- Community 63: PlayerActivity + PlayerData (PlayerActivity.kt) — 52 симв.
 - Community 64: HtmlStore + HtmlShowTest (HtmlStore) — 52 симв.
 - Community 66: Watch + WatchDigestTest (.apply) — 51 симв.
 - Community 65: AudioEditorActivity + AudioEdit (AudioEditorActivity.kt) — 51 симв.
@@ -85,12 +85,12 @@
 - Community 73: CrashLog + CrashTextTest (Context) — 45 симв.
 - Community 74: Remake + RemakeJob (RItem) — 45 симв.
 - Community 75: StudioCharEditor + StudioChar (StudioCharEditor) — 45 симв.
-- Community 76: StudioStock + StudioMusic (StudioStock) — 44 симв.
-- Community 77: AudioDsp + AudioEdit (AMixer) — 43 симв.
-- Community 78: PredictTab + Services (PredictTab.kt) — 43 симв.
-- Community 79: EditInsert + EditInsertTest (EditBrief) — 43 симв.
-- Community 80: RemakeBatch + RemakeBatchTest (.find) — 43 симв.
-- Community 81: PlayerActivity + PlayerData (PlayerActivity.kt) — 42 симв.
+- Community 76: StudioRender + AudioEngine (StudioRender.kt) — 44 симв.
+- Community 77: StudioStock + StudioMusic (StudioStock) — 44 симв.
+- Community 78: AudioDsp + AudioEdit (AMixer) — 43 симв.
+- Community 79: PredictTab + Services (PredictTab.kt) — 43 симв.
+- Community 80: EditInsert + EditInsertTest (EditBrief) — 43 симв.
+- Community 81: RemakeBatch + RemakeBatchTest (.find) — 43 симв.
 - Community 82: TtsActivity + TtsService (TtsActivity) — 42 симв.
 - Community 83: PlaylistLinksActivity + PlaylistText (PlaylistText) — 42 симв.
 - Community 84: StudioOverlay + StudioOverlayUi (StudioOverlay) — 42 симв.
@@ -421,7 +421,7 @@
 - `HtmlLog.kt` (10): .i():21, .report():63, .sheet():90, .step():50, HtmlLog:15, .write():24
 - `HtmlRetell.kt` (11): HtmlRetell:15, .newBrief():66, .onCreate():91, Style:17, .bare():82, .link():47
 - `HtmlScript.kt` (18): HtmlScript:15, .parse():45, .proofread():83, .rule():37, .key():111, .withTail():66
-- `HtmlShow.kt` (36): HtmlShow:16, .paragraphs():332, Clock:367, .extract():253, .nextBrief():448, Info:303
+- `HtmlShow.kt` (36): HtmlShow:16, .paragraphs():368, Clock:403, .extract():289, .nextBrief():484, Info:339
 - `HtmlStore.kt` (28): HtmlProject:53, HtmlStore:88, HtmlEpisode:12, .get():101, .add():132, .removeEpisode():155
 - `HtmlSubs.kt` (6): .at():32, .groups():17, HtmlSubs:11, .json():41, HtmlSubs.kt:1, HtmlCaptions:46
 - `HtmlVoice.kt` (14): .gemini():72, HtmlVoice:12, .recorded():40, .roles():168, Take:13, .keep():183
@@ -573,7 +573,7 @@
 - `WeakAi.kt` (8): WeakAi:15, .show():76, WeakAi.kt:1, .answered():34, .line():57, .why():63
 - `WebLayer.kt` (38): WebLayer:23, WebLayer.kt:1, LayerStore:334, FrameEncoder:369, SavedLayer:318, .extract():153
 - `WebLayerActivity.kt` (33): .render():482, WebLayerActivity:35, .renderVideo():377, WebLayerActivity.kt:1, .aiWrite():207, .requestSheet():240
-- `YouTube.kt` (18): .search():91, .collect():232, YouTube:25, YouTube.kt:1, .passes():50, .importList():139
+- `YouTube.kt` (18): .search():92, .collect():240, YouTube.kt:1, YouTube:26, .passes():51, .importList():147
 - `YtFallback.kt` (9): .message():33, .isBotCheck():15, .fetch():56, .parse():41, YtFallback.kt:1, OEmbed:37
 - `AgentCoreTest.kt` (8): AgentCoreTest:11, .findByRelevanceThenViews():36, .topCommentsSkipRepliesAndSortByLikes():55, AgentCoreTest.kt:1, .clipKeepsShortAndCutsOnLine():26, .limitDefaultsAndCaps():18
 - `AiStatsTest.kt` (7): AiStatsTest:11, .jsonRoundTripAndBadLine():36, .periodFilterAndTotals():27, AiStatsTest.kt:1, .formatsTokens():43, .groupsByProjectSortedByTokens():17
@@ -935,17 +935,21 @@ Nodes (9): CollectConfig, Comment, MonitorConfig, SearchFilters, SeoContext, str
 Cohesion: 0.07
 Nodes (18): kindName(), onCreate(), onSaveInstanceState(), row(), SearchActivity, show(), A11yText, FieldMemo (+10 more)
 
-### Community 61 - "Tasks + HtmlJob (BgTasks)"
+### Community 60 - "Tasks + HtmlJob (BgTasks)"
 Cohesion: 0.08
 Nodes (8): HtmlJob, HtmlLog, HtmlSubs, get(), remove(), task(), BgTasks, Task
 
-### Community 62 - "LangGame + LangGameTest (LangGame)"
+### Community 61 - "LangGame + LangGameTest (LangGame)"
 Cohesion: 0.10
 Nodes (9): LangGame, Doc, Kind, PODCAST, SEO, SHORTS, VIDEO, Term (+1 more)
 
-### Community 63 - "BotCoreTest + BotJs (BotCoreTest)"
+### Community 62 - "BotCoreTest + BotJs (BotCoreTest)"
 Cohesion: 0.08
 Nodes (7): BotJsError, BotRuntime, Meta, BotCoreTest, NoopBotHost, Rec, NoopBotHost
+
+### Community 63 - "PlayerActivity + PlayerData (PlayerActivity.kt)"
+Cohesion: 0.04
+Nodes (4): TextWatcher, QualityResolver, PlayerAi, PlayerSearch
 
 ### Community 65 - "AudioEditorActivity + AudioEdit (AudioEditorActivity.kt)"
 Cohesion: 0.11
@@ -991,29 +995,25 @@ Nodes (10): RItem, ROptions, create(), list(), output(), put(), RemakePrefs, wri
 Cohesion: 0.13
 Nodes (3): StudioCharImage, ToonImage, StudioCharEditor
 
-### Community 76 - "StudioStock + StudioMusic (StudioStock)"
+### Community 77 - "StudioStock + StudioMusic (StudioStock)"
 Cohesion: 0.10
 Nodes (6): BrollHit, StudioBrollCatalog, StudioBroll, StockClip, StudioStock, StudioStockTest
 
-### Community 77 - "AudioDsp + AudioEdit (AMixer)"
+### Community 78 - "AudioDsp + AudioEdit (AMixer)"
 Cohesion: 0.09
 Nodes (10): AMeter, AMixer, FxRun, Run, AudioGen, Group, Lp, Osc (+2 more)
 
-### Community 78 - "PredictTab + Services (PredictTab.kt)"
+### Community 79 - "PredictTab + Services (PredictTab.kt)"
 Cohesion: 0.07
 Nodes (9): checkText(), copyText(), dur(), featLabel(), predictOpen(), predictToggle(), rangeText(), MonitorJob (+1 more)
 
-### Community 79 - "EditInsert + EditInsertTest (EditBrief)"
+### Community 80 - "EditInsert + EditInsertTest (EditBrief)"
 Cohesion: 0.11
 Nodes (4): BriefRow, EditBrief, EditInsertBlurTest, EditInsertTest
 
-### Community 80 - "RemakeBatch + RemakeBatchTest (.find)"
+### Community 81 - "RemakeBatch + RemakeBatchTest (.find)"
 Cohesion: 0.09
 Nodes (5): RAnswer, RemakeBatch, RemakeFind, RemakeMorningJob, RemakeBatchTest
-
-### Community 81 - "PlayerActivity + PlayerData (PlayerActivity.kt)"
-Cohesion: 0.05
-Nodes (4): TextWatcher, QualityResolver, PlayerAi, PlayerSearch
 
 ### Community 83 - "PlaylistLinksActivity + PlaylistText (PlaylistText)"
 Cohesion: 0.11
@@ -1511,16 +1511,16 @@ Nodes (3): BPlan, closePlan(), startPlan()
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `t()` connect `Community 2` to `Community 0`, `Community 1`, `Community 3`, `Community 4`, `Community 5`, `Community 8`, `Community 11`, `Community 15`, `Community 17`, `Community 19`, `Community 20`, `Community 22`, `Community 23`, `Community 28`, `Community 40`, `Community 41`, `Community 43`, `Community 45`, `Community 47`, `Community 48`, `Community 49`, `Community 51`, `Community 52`, `Community 53`, `Community 55`, `Community 62`, `Community 67`, `Community 74`, `Community 82`, `Community 83`, `Community 93`, `Community 95`, `Community 101`, `Community 104`, `Community 106`, `Community 111`, `Community 119`, `Community 121`, `Community 123`, `Community 124`, `Community 129`, `Community 131`, `Community 133`, `Community 134`, `Community 137`, `Community 138`, `Community 141`, `Community 151`, `Community 154`, `Community 160`, `Community 167`, `Community 174`, `Community 176`, `Community 189`, `Community 209`, `Community 230`, `Community 239`, `Community 241`, `Community 248`, `Community 253`, `Community 263`?**
-  _High betweenness centrality (0.151) - this node is a cross-community bridge._
+- **Why does `t()` connect `Community 2` to `Community 0`, `Community 1`, `Community 3`, `Community 4`, `Community 5`, `Community 8`, `Community 11`, `Community 15`, `Community 17`, `Community 19`, `Community 20`, `Community 22`, `Community 23`, `Community 28`, `Community 40`, `Community 41`, `Community 43`, `Community 45`, `Community 47`, `Community 48`, `Community 49`, `Community 51`, `Community 52`, `Community 53`, `Community 55`, `Community 61`, `Community 67`, `Community 74`, `Community 82`, `Community 83`, `Community 93`, `Community 95`, `Community 101`, `Community 104`, `Community 106`, `Community 111`, `Community 119`, `Community 121`, `Community 123`, `Community 124`, `Community 129`, `Community 131`, `Community 133`, `Community 134`, `Community 137`, `Community 138`, `Community 141`, `Community 151`, `Community 154`, `Community 160`, `Community 167`, `Community 174`, `Community 176`, `Community 189`, `Community 209`, `Community 230`, `Community 239`, `Community 241`, `Community 248`, `Community 253`, `Community 263`?**
+  _High betweenness centrality (0.155) - this node is a cross-community bridge._
 - **Are the 599 inferred relationships involving `t()` (e.g. with `AiJournalActivity` and `.render()`) actually correct?**
   _`t()` has 599 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Comic`, `Lang`, `Fresh` to the rest of the system?**
   _179 weakly-connected nodes found - possible missing edges._
 - **Should `Community 0` be split into smaller, more focused modules?**
   _Cohesion score 0.03219855777293309 - nodes in this community are weakly interconnected._
-- **Why does `toast()` connect `Community 0` to `Community 1`, `Community 2`, `Community 4`, `Community 5`, `Community 6`, `Community 8`, `Community 11`, `Community 15`, `Community 17`, `Community 19`, `Community 20`, `Community 21`, `Community 22`, `Community 23`, `Community 28`, `Community 29`, `Community 40`, `Community 41`, `Community 43`, `Community 45`, `Community 47`, `Community 49`, `Community 52`, `Community 55`, `Community 62`, `Community 65`, `Community 74`, `Community 78`, `Community 82`, `Community 83`, `Community 101`, `Community 103`, `Community 118`, `Community 123`, `Community 124`, `Community 129`, `Community 131`, `Community 134`, `Community 149`, `Community 153`, `Community 154`, `Community 167`, `Community 176`, `Community 188`, `Community 189`, `Community 209`, `Community 226`, `Community 239`, `Community 241`, `Community 253`, `Community 263`, `Community 266`, `Community 274`, `Community 283`?**
-  _High betweenness centrality (0.057) - this node is a cross-community bridge._
+- **Why does `toast()` connect `Community 0` to `Community 1`, `Community 2`, `Community 4`, `Community 5`, `Community 6`, `Community 8`, `Community 11`, `Community 15`, `Community 17`, `Community 19`, `Community 20`, `Community 21`, `Community 22`, `Community 23`, `Community 28`, `Community 29`, `Community 40`, `Community 41`, `Community 43`, `Community 45`, `Community 47`, `Community 49`, `Community 52`, `Community 55`, `Community 61`, `Community 65`, `Community 74`, `Community 79`, `Community 82`, `Community 83`, `Community 101`, `Community 103`, `Community 118`, `Community 123`, `Community 124`, `Community 129`, `Community 131`, `Community 134`, `Community 149`, `Community 153`, `Community 154`, `Community 167`, `Community 176`, `Community 188`, `Community 189`, `Community 209`, `Community 226`, `Community 239`, `Community 241`, `Community 253`, `Community 263`, `Community 266`, `Community 274`, `Community 283`?**
+  _High betweenness centrality (0.056) - this node is a cross-community bridge._
 - **Are the 299 inferred relationships involving `toast()` (e.g. with `.render()` and `.ai()`) actually correct?**
   _`toast()` has 299 INFERRED edges - model-reasoned connections that need verification._
 - **Should `Community 1` be split into smaller, more focused modules?**

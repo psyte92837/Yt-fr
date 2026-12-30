@@ -71,7 +71,7 @@ class RemakeLiveTest {
         var hz = 24_000
         for (c in Remake.chunks(plan, o.voiceName)) {
             val sent = GeminiVoice.text(spoken.mapIndexed { i, s -> VoiceCast.marked(s, plan.lines[i].say) }, c)
-            val raw = first(listOf("gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"), JSONObject(GeminiVoice.body(sent, c.voice, "")))
+            val raw = first(listOf("gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview"), JSONObject(GeminiVoice.body(sent, c.voice)))
             val (sound, r) = GeminiVoice.audio(raw)
             hz = r
             println("VOICE ${c.voice} lines ${c.scenes} ${Studio.durationMs(sound.size, r)} ms")
@@ -137,7 +137,7 @@ class RemakeLiveTest {
         val rawVoice = File(dir, "voice.json")
         if (!rawVoice.exists()) {
             // like the app: "Auto" goes to the next voice model when one is at its limit
-            val body = JSONObject(GeminiVoice.body(GeminiVoice.text(texts, c), "Charon", ""))
+            val body = JSONObject(GeminiVoice.body(GeminiVoice.text(texts, c), "Charon"))
             rawVoice.writeText(GeminiVoice.chain(GeminiVoice.AUTO).firstNotNullOfOrNull { m -> runCatching { post(m, body) }.onFailure { println(it.message) }.getOrNull() } ?: error("no voice"))
         }
         val (pcm, rate) = GeminiVoice.audio(rawVoice.readText())

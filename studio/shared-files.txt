@@ -139,3 +139,4 @@ Ending.kt
 EndingUi.kt
 PcmWav.kt
 VoiceRead.kt
+VoiceScript.kt

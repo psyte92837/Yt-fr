@@ -138,7 +138,7 @@ class VoiceCastTest {
 
     @Test
     fun ownVoices() {
-        val v = JSONObject(GeminiVoice.body("текст", "voice_abc", "")).getJSONObject("generationConfig").getJSONObject("speechConfig").getJSONObject("voiceConfig")
+        val v = JSONObject(GeminiVoice.body("текст", "voice_abc")).getJSONObject("generationConfig").getJSONObject("speechConfig").getJSONObject("voiceConfig")
         assertEquals("voice_abc", v.getString("voice"))
         assertFalse(v.has("prebuiltVoiceConfig"))
         assertEquals("voice_abc", GeminiVoice.voice("voice_abc").name)

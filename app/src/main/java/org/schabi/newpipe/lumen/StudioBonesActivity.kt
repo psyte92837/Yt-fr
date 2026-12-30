@@ -548,20 +548,8 @@ class StudioBonesActivity : LumenBase() {
             if (task.cancelled) throw CancellationException()
             // an empty list = a silent scene (Par.mapAll takes no nulls)
             val r: List<Pair<ShortArray, List<SWord>>> = if (Studio.tokens(s.say).isEmpty()) emptyList() else {
-                val pieces = StudioTtsCache.load(dir, keys[i]) ?: (EdgeTts.synthesizeWords(s.say, o) { task.cancelled } ?: throw CancellationException())
-                    .also { StudioTtsCache.store(dir, keys[i], it) }
-                val pcm = mutableListOf<ShortArray>()
-                val words = mutableListOf<SWord>()
-                var len = 0
-                pieces.forEachIndexed { k, (mp3, ws) ->
-                    val f = File(dir, "dec_${i}_$k.mp3").apply { writeBytes(mp3) }
-                    val d = StudioAudio.decode(f).also { f.delete() }
-                    val shift = Studio.durationMs(len, rate)
-                    words += Studio.dress(ws, Studio.tokens(s.say)).map { it.copy(startMs = it.startMs + shift, endMs = it.endMs + shift) }
-                    pcm += Studio.resample(d.data, d.rate, rate)
-                    len += pcm.last().size
-                }
-                listOf(Studio.concat(pcm) to words.toList())
+                val v = CachedSpeaker(EdgeSpeaker(o, dir) { task.cancelled }) { File(dir, keys[i] + ".wav") }.read(VoicePart(name, listOf(s.say)))
+                listOf(Studio.resample(v.pcm, v.rate, rate) to v.words)
             }
             BgTasks.progress(task.key, t("Озвучка сцен ${ready.incrementAndGet()}/$n", "Voicing scenes ${ready.get()}/$n"))
             r

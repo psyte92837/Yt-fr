@@ -69,21 +69,24 @@ object HtmlVoice {
         var rate = 24_000
         val models = order.joinToString(",").ifEmpty { model }
         val script = VoiceScript(says, lang, note, marks, ending)
-        val reader = ChunkReader(GeminiSpeaker(model, order, "studio_html_voice", "studio"), script, object : VoiceWatch {
+        val checked = CheckedSpeaker(GeminiSpeaker(model, order, "studio_html_voice", "studio"), object : VoiceWatch {
             override fun listening() = progress(t("Проверяю озвучку на слух…", "Listening to the voice…"))
             override fun info(s: String) = log(s)
             override fun warn(s: String) = log("⚠ $s")
-        }, leaked = ::leaked) { pcm, r -> VoiceEar.listen(pcm, r, VoiceEar.STUDIO, "studio") { log("⚠ $it") } }
+        }, leaked = { heard, p -> leaked(heard, ScriptFormat.note(p), ScriptFormat.marks(p), p.text) }) { pcm, r -> VoiceEar.listen(pcm, r, VoiceEar.STUDIO, "studio") { log("⚠ $it") } }
+        val reader = CachedSpeaker(checked) { File(cache, "html2" + ScriptFormat.key(it, "$models\n$note") + ".wav") }
         chunks.forEachIndexed { k, c ->
             BgTasks.checkpoint()
+            val part = script.part(c)
+            val directions = ScriptFormat.note(part)
             progress(t("Gemini озвучивает ${k + 1}/${chunks.size}…", "Gemini is voicing ${k + 1}/${chunks.size}…"))
-            log("voice ${k + 1}/${chunks.size}: ${c.voice} · ${c.scenes.size} lines · $lang · directions «${script.note(c)}» · intonations «${script.marks(c)}»")
+            log("voice ${k + 1}/${chunks.size}: ${c.voice} · ${c.scenes.size} lines · $lang · directions «$directions» · intonations «${ScriptFormat.marks(part)}»")
             val t0 = System.currentTimeMillis()
-            val got = reader.read(c, File(cache, "html2" + script.key("$models\n$note", c) + ".wav"))
-            log(if (got.kept) "made before" else "${got.sound.model} · ${got.sound.ms} ms of speech · took ${(System.currentTimeMillis() - t0) / 1000} s")
-            if (k == 0) rate = got.sound.rate
-            var pcm = if (got.sound.rate == rate) got.sound.pcm else Studio.resample(got.sound.pcm, got.sound.rate, rate)
-            val s = VoiceSync.chunk(says, c, pcm, rate, lang, script.note(c))
+            val got = reader.read(part)
+            log(if (got.kept) "made before" else "${got.model} · ${got.ms} ms of speech · took ${(System.currentTimeMillis() - t0) / 1000} s")
+            if (k == 0) rate = got.rate
+            var pcm = if (got.rate == rate) got.pcm else Studio.resample(got.pcm, got.rate, rate)
+            val s = VoiceSync.chunk(says, c, pcm, rate, lang, directions)
             if (s != null) pcm = s.pcm
             log(if (s == null) "words placed by the pauses" else "words found in the voice" + if (s.lead > 0) ", ${s.lead} ms of directions cut off" else "")
             cut(pcm, rate, s?.scenes ?: GeminiVoice.words(says, c, pcm, rate)).forEachIndexed { i, x -> done[c.scenes[i]] = x }

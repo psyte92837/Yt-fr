@@ -522,10 +522,9 @@ object RemakeJob {
         if (i.opt.tail.isBlank() || i.opt.mode == Remake.BY_TEXT) return made
         val p = made.plan ?: return made
         RemakeLog.i(i.id, "author's ending at ${Remake.tailMs(i.opt.tail, i.durMs)} ms before the end: ${i.opt.tail.take(80)}")
-        val lang = Endings.langOf(p.lines.map { it.text }, p.lang, i.opt.lang)
-        say(t("Готовлю концовку…", "Preparing the ending…"))
-        val said = Endings.inLang(i.opt.tail, lang, RemakeAsk(i.id, "ending", RemakePrefs.models(i.opt.model, true))) { RemakeLog.w(i.id, it) }
-        if (said != i.opt.tail) RemakeLog.i(i.id, "the ending in the language of the script ($lang): $said")
+        val lang = VoiceLangs.script(p.lines.map { it.text }, p.lang, i.opt.lang)
+        val said = Endings.said(i.opt.tail, p.ending, lang)
+        RemakeLog.i(i.id, "the ending, the script is in \"$lang\": $said · came with the lines: ${p.ending.ifEmpty { "nothing" }.take(200)}")
         return save { it.copy(plan = Remake.withTail(p, said, i.durMs)) }
     }
 
@@ -569,7 +568,7 @@ object RemakeJob {
             val a = Llm.complete(Provider.GEMINI, m, if (blind) Remake.BLIND_SYSTEM else Remake.SYSTEM, text, json = true, fileUri = url, maxTokens = 32_000, task = Remake.TASK,
                 media = MediaOpts(fps = Remake.fps(i.durMs), thinkingLevel = "low"), neighbours = false,
                 schema = (if (own) Remake.placeSchema(i.opt.lang.isBlank() && !shorten, if (shorten) 1 else phrases.size) else if (shots) Remake.SHOT_SCHEMA else Remake.SCHEMA)
-                    .let { s -> VoiceCast.withCast(if (auto) Remake.withManner(s) else s, cast) })
+                    .let { s -> if (own) s else Endings.withField(s, i.opt.tail) }.let { s -> VoiceCast.withCast(if (auto) Remake.withManner(s) else s, cast) })
             // an answer without lines is as good as none: the next model is asked
             val got = if (own) Remake.parsePlaced(a.text, phrases, i.durMs, i.opt.lang, shorten) else Remake.parse(a.text, i.durMs, shots)
             if (got == null) RemakeLog.w(i.id, "no lines in the answer of $m (${a.text.length} chars): ${a.text.take(1500)}")
@@ -653,7 +652,7 @@ object RemakeJob {
         val style = Remake.voiceStyle(i.opt, i.plan!!.manner, lang)
         if (style.isNotEmpty()) RemakeLog.i(i.id, "wishes for the voice: ${style.trim()}")
         val end = lines.indexOfLast { it.detail == Remake.TAIL }.takeIf { it >= 0 }
-            ?.let { n -> EndingLine(n, Endings.langOf(texts.filterIndexed { k, _ -> k != n }, i.plan!!.lang, i.opt.lang)) }
+            ?.let { n -> EndingLine(n, VoiceLangs.script(texts.filterIndexed { k, _ -> k != n }, i.plan!!.lang, i.opt.lang)) }
         // intonations stand before the lines and are never spoken
         val script = VoiceScript(texts, lang, style, lines.map { it.say }, end)
         val spoken = script.plain
@@ -667,7 +666,7 @@ object RemakeJob {
                 RemakeLog.w(i.id, "spare voice model: $m")
             } else say(head)
         }
-        val reader = ChunkReader(speaker, script, object : VoiceWatch {
+        val checked = CheckedSpeaker(speaker, object : VoiceWatch {
             override fun listening() = say(t("Проверяю озвучку…", "Checking the voice…"))
             override fun info(s: String) { RemakeLog.i(i.id, s) }
             override fun warn(s: String) { RemakeLog.w(i.id, s) }
@@ -684,17 +683,19 @@ object RemakeJob {
             head = t("Озвучиваю ", "Voicing ") + "${k + 1}/${chunks.size}…"
             say(head)
             val t0 = System.currentTimeMillis()
-            if (script.hasEnding(c)) RemakeLog.i(i.id, "directions with the ending: ${script.note(c)}")
+            val part = script.part(c)
+            val note = ScriptFormat.note(part)
+            if (part.ending != null) RemakeLog.i(i.id, "directions with the ending: $note")
             // a chunk voiced before an error is not asked for again
-            val got = reader.read(c, File(pdir, "voice_raw_$k.wav"))
-            val raw = got.sound.pcm
-            val r = got.sound.rate
+            val got = CachedSpeaker(checked) { File(pdir, "voice_raw_$k.wav") }.read(part)
+            val raw = got.pcm
+            val r = got.rate
             // what read the part, and what listened to it
-            val voiceBy = if (got.kept) "" else Remake.by(got.sound.model, got.sound.key)
+            val voiceBy = if (got.kept) "" else Remake.by(got.model, got.key)
             // kept at once: after an error the finished parts are not asked for again
             if (!got.kept) {
-                used = got.sound.model
-                off = got.bare && script.marks(c).isNotEmpty() || style.isNotEmpty() && (got.bare || !got.sound.noted)
+                used = got.model
+                off = got.bare && ScriptFormat.marks(part).isNotEmpty() || style.isNotEmpty() && (got.bare || !got.noted)
                 save { x ->
                     val before = if (k == 0) emptyList() else x.by["voice"].orEmpty().split("; ").filter { it.isNotBlank() }
                     x.copy(by = x.by + ("voice" to (before + voiceBy).distinct().joinToString("; ")) + (got.heard?.let { mapOf("check" to Remake.by(it.model, it.key)) } ?: emptyMap()))
@@ -704,7 +705,7 @@ object RemakeJob {
             if (k == 0) rate = r
             val pcm = if (r == rate) raw else Studio.resample(raw, r, rate)
             val t1 = System.currentTimeMillis()
-            val sync = if (RemakePrefs.voiceSync) VoiceSync.chunk(texts, c, pcm, rate, lang, script.note(c)) else null
+            val sync = if (RemakePrefs.voiceSync) VoiceSync.chunk(texts, c, pcm, rate, lang, note) else null
             if (RemakePrefs.voiceSync) RemakeLog.i(i.id, (if (sync == null) "words not found in the voice, placed by the pauses" else "words found in the voice" +
                 if (sync.lead > 0) ", the wishes were read aloud: ${sync.lead} ms cut off" else "") + " · ${System.currentTimeMillis() - t1} ms of work")
             (if (sync != null) Remake.cut(sync, rate) else Remake.cut(texts, c, pcm, rate, spoken)).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }

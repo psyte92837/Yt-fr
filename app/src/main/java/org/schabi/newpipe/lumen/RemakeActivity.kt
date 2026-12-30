@@ -1153,7 +1153,7 @@ class RemakeActivity : LumenBase() {
         val f = File(cacheDir, "remake_try.wav")
         Lumen.async({
             val s = GeminiSpeaker(o.voiceModel, RemakePrefs.voiceOrder, "remake_voice_try")
-                .read(VoiceCast.marked(VoiceSync.said(line, lang), if (o.cast.emote) i.plan?.lines?.firstOrNull()?.say.orEmpty() else ""), voice, style)
+                .read(VoicePart(voice, listOf(VoiceSync.said(line, lang)), listOf(if (o.cast.emote) i.plan?.lines?.firstOrNull()?.say.orEmpty() else ""), style))
             PcmWav.write(f, s.pcm, s.rate)
             s.model
         }, ::err) { m ->

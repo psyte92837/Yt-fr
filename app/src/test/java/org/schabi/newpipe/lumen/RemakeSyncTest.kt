@@ -63,6 +63,8 @@ class RemakeSyncTest {
         // a line that started inside the ending is gone, one that reached into it is cut short
         assertEquals(listOf("раз", "два", tail), w.lines.map { it.text })
         assertTrue(w.lines[1].toMs < w.lines.last().fromMs)
+        // it comes with the lines, in their language
+        assertEquals("Каналга язылыгыз!", Remake.parse("{\"lang\":\"tt\",\"ending\":\" Каналга  язылыгыз! \",\"lines\":[{\"from\":0,\"to\":3,\"text\":\"Сәлам\"}]}", 30_000)!!.ending)
         // added once
         assertEquals(w, Remake.withTail(w, tail, 30_000))
         // a long ending takes at most 40 % of the video

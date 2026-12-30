@@ -28,12 +28,14 @@ data class HtmlEpisode(
     /** Title, description and tags for the post. */
     val post: String = "",
     /** Language the AI wrote the text in, "" — not known. */
-    val lang: String = ""
+    val lang: String = "",
+    /** The author's ending as it stands in [text]: in the language of the script. */
+    val ending: String = ""
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("topic", topic).put("text", text).put("voiced", voiced)
         .put("words", JSONArray().apply { words.forEach { put(JSONArray().put(it.text).put(it.startMs).put(it.endMs)) } })
         .put("voiceMs", voiceMs).put("voiceBy", voiceBy).put("fit", fit.name).put("pageMs", pageMs).put("created", created).put("saved", saved)
-        .put("marks", HtmlScript.marksJson(marks)).put("post", post).put("lang", lang).apply { given?.let { put("given", it.json()) } }
+        .put("marks", HtmlScript.marksJson(marks)).put("post", post).put("lang", lang).put("ending", ending).apply { given?.let { put("given", it.json()) } }
 
     companion object {
         fun of(o: JSONObject): HtmlEpisode? {
@@ -44,7 +46,7 @@ data class HtmlEpisode(
                 o.optLong("voiceMs"), o.optString("voiceBy"), HtmlShow.Fit.entries.firstOrNull { it.name == o.optString("fit") } ?: HtmlShow.Fit.AUTO,
                 o.optLong("pageMs"), o.optLong("created"), o.optString("saved"),
                 CutsCast.from(o.optJSONObject("given")?.toString()),
-                o.optJSONArray("marks")?.let { a -> (0 until a.length()).map { a.optLong(it) } }.orEmpty(), o.optString("post"), o.optString("lang"))
+                o.optJSONArray("marks")?.let { a -> (0 until a.length()).map { a.optLong(it) } }.orEmpty(), o.optString("post"), o.optString("lang"), o.optString("ending"))
         }
     }
 }

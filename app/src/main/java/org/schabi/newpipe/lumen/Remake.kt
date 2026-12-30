@@ -188,7 +188,9 @@ data class RPlan(
     /** Who speaks, with their voices ([ROptions.cast]). */
     val roles: List<CastRole> = emptyList(),
     /** Which kind of headline plate suits the news, by Gemini ([HeadStyles.KINDS]). */
-    val plate: String = ""
+    val plate: String = "",
+    /** The author's ending as it came with the lines, until it becomes one of them ([Remake.withTail]). */
+    val ending: String = ""
 )
 
 
@@ -583,7 +585,7 @@ object Remake {
     /** The plan of answer [o] with ready [lines]. */
     private fun head(o: JSONObject, durMs: Long, lines: List<RLine>): RPlan =
         RPlan(o.optString("title").trim(), o.optString("lang").trim().lowercase().substringBefore('-'), o.optString("summary").trim(),
-            o.optBoolean("speech_in_source"), o.optString("source_sound").trim(), scenes(o, durMs), lines, o.optString("manner").trim(), VoiceCast.roles(o.optJSONArray("roles"), lines.map { it.who }))
+            o.optBoolean("speech_in_source"), o.optString("source_sound").trim(), scenes(o, durMs), lines, o.optString("manner").trim(), VoiceCast.roles(o.optJSONArray("roles"), lines.map { it.who }), ending = Endings.of(o))
 
     /** [p] with what [opt] asks for: voices for its roles, or no roles and intonations at all. */
     fun cast(p: RPlan, opt: ROptions): RPlan {
@@ -673,7 +675,7 @@ object Remake {
     /** Added to the request: the last seconds are left for the author's ending, the text leads to it. */
     fun tailRule(tail: String, durMs: Long): String = if (tail.isBlank()) "" else
         "\n\nКОНЦОВКА АВТОРА: последние ${String.format(java.util.Locale.US, "%.1f", tailMs(tail, durMs) / 1000.0)} с видео оставь без реплик — " +
-            "там прозвучит концовка автора: ${tail.trim()}\nПодведи текст к ней, не повторяй её своими словами."
+            "там прозвучит концовка автора: ${tail.trim()}\nПодведи текст к ней, не повторяй её своими словами." + Endings.rule(tail)
 
     /** [p] with the author's ending as the last line, on the last seconds; lines that reach into them are cut short. */
     fun withTail(p: RPlan, tail: String, durMs: Long): RPlan {
@@ -681,7 +683,7 @@ object Remake {
         if (text.isEmpty() || p.lines.any { it.detail == TAIL }) return p
         val at = max(0L, durMs - tailMs(text, durMs))
         val kept = p.lines.filter { it.fromMs < at - 700 }.map { if (it.toMs > at - GAP_MS) it.copy(toMs = max(it.fromMs + 700, at - GAP_MS)) else it }
-        return p.copy(lines = kept + RLine(at, max(at + 700, durMs - TAIL_MS), text, text, detail = TAIL))
+        return p.copy(ending = "", lines = kept + RLine(at, max(at + 700, durMs - TAIL_MS), text, text, detail = TAIL))
     }
 
     /** [RLine.detail] of the author's ending: it is not proofread and stays the author's own (in the language of the script, [Endings]). */

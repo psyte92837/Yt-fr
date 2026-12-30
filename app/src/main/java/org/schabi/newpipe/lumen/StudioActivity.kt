@@ -1670,7 +1670,7 @@ class StudioActivity : LumenBase() {
         toast(t("Gemini озвучивает пример…", "Gemini is voicing a sample…"))
         val sample = voiceSample(MyVoices.nameOf(name), lang())
         Lumen.async({
-            GeminiSpeaker(model, order, "studio_tts_gemini_try").read(sample, name, geminiDirection()).let { PcmWav.write(f, it.pcm, it.rate) }
+            GeminiSpeaker(model, order, "studio_tts_gemini_try").read(VoicePart(name, listOf(sample), style = geminiDirection())).let { PcmWav.write(f, it.pcm, it.rate) }
         }, { e -> if (!voiceSpent(e) { tryGemini(name) }) err(e) }) { playSample(f) }
     }
 
@@ -3544,11 +3544,12 @@ class StudioActivity : LumenBase() {
         val cuts = task == StudioTask.CUTS
         val cast = StudioPrefs.cast
         job("ai_script", {
+            var ending = ""
             val sc = aiScript(if (cartoon) "studio_script_cartoon" else if (long) "studio_script_video" else "studio_script", mapOf(
                 "topic" to topic, "seconds" to sec.toString(), "words" to Studio.wordsFor(sec).toString(),
-                "lang" to aiLang(), "extra" to (if (cuts) listOf(extra, StudioFootage.SCRIPT_RULE, VoiceCast.comicRule(CutsPrefs.cast.comic).trim()).filter { it.isNotBlank() }.joinToString("\n") else extra),
+                "lang" to aiLang(), "extra" to (if (cuts) listOf(extra, StudioFootage.SCRIPT_RULE, VoiceCast.comicRule(CutsPrefs.cast.comic).trim(), Endings.rule(CutsPrefs.tail).trim()).filter { it.isNotBlank() }.joinToString("\n") else extra),
                 "visuals" to visuals(), "cast" to StudioToon.promptCast(cast)
-            ), if (long) 14_000 else 6000).let { if (cuts) finished(it) else it }
+            ), if (long) 14_000 else 6000) { if (cuts) ending = Endings.of(it) }.let { if (cuts) finished(it, ending) else it }
             // names as in the cast, so "@Name" finds its character
             if (cartoon) sc.copy(scenes = sc.scenes.map { s -> s.copy(who = cast.getOrNull(StudioToon.find(cast, s.who))?.name ?: "") }) else sc
         }, { e -> busy = ""; render(); err(e) }) { sc ->
@@ -3561,8 +3562,8 @@ class StudioActivity : LumenBase() {
         }
     }
 
-    /** A text of the Cuts just written: proofread when that is on, with the author's ending last, in the language of the text. */
-    private fun finished(sc0: SScript): SScript {
+    /** A text of the Cuts just written: proofread when that is on, with the author's ending last, as it [came] with the text. */
+    private fun finished(sc0: SScript, came: String): SScript {
         var sc = sc0
         if (CutsPrefs.proof) {
             report("ai_script", t("Вычитываю текст…", "Proofreading the text…"))
@@ -3573,11 +3574,12 @@ class StudioActivity : LumenBase() {
             }?.takeIf { it.scenes.size >= sc.scenes.size / 2 }?.let { sc = it }
         }
         val says = sc.scenes.map { it.say }
-        if (CutsPrefs.tail.isBlank() || Endings.find(says, CutsPrefs.tail, "", "") != null) return sc
-        report("ai_script", t("Готовлю концовку…", "Preparing the ending…"))
-        val prov = AiTasks.requireProvider()
-        val lang = Endings.langOf(says, lang(), StudioPrefs.voiceLang)
-        return sc.copy(scenes = sc.scenes + SScene(Endings.inLang(CutsPrefs.tail, lang, asker(prov, true)) { L.w("studio", it) }))
+        if (CutsPrefs.tail.isBlank()) return sc
+        val lang = VoiceLangs.script(says, "", StudioPrefs.voiceLang)
+        val said = Endings.said(CutsPrefs.tail, came, lang)
+        CutsPrefs.tailSaid = said
+        L.i("studio", "the ending, the script is in \"$lang\": $said · came with the text: ${came.ifEmpty { "nothing" }.take(200)}")
+        return if (Endings.find(says, CutsPrefs.tail, said) != null) sc else sc.copy(scenes = sc.scenes + SScene(said))
     }
 
     /** The laid out scenes still say what is in the text field (a recorded voice has no text of its own). */
@@ -3805,8 +3807,8 @@ class StudioActivity : LumenBase() {
      */
     private fun asker(prov: Provider, fast: Boolean) = ProviderAsk(prov, cutsModels(prov).ifEmpty { listOf(if (fast) prov.fastModel else prov.smartModel) }, fullRetries = 1) { cancel }
 
-    private fun aiScript(key: String, vars: Map<String, String>, limit: Int): SScript =
-        aiJson(key, vars, "You write scripts for explainer videos. Answer with JSON only.", limit) { Studio.parseScript(it) }
+    private fun aiScript(key: String, vars: Map<String, String>, limit: Int, seen: (String) -> Unit = {}): SScript =
+        aiJson(key, vars, "You write scripts for explainer videos. Answer with JSON only.", limit) { a -> Studio.parseScript(a)?.also { seen(a) } }
 
     /** JSON call with a retry and a larger limit when the answer is cut off; [parse] turns the reply into a result. */
     private fun <T : Any> aiJson(
@@ -4192,14 +4194,7 @@ class StudioActivity : LumenBase() {
             val ci = StudioToon.find(cast, scene.who)
             val so = if (ci >= 0) TtsOptions(castVoices[ci], StudioToon.rateOf(cast[ci], StudioPrefs.rate), StudioToon.pitchOf(cast[ci])) else o
             // a scene voiced in an earlier, interrupted attempt is taken from disk
-            val key = StudioTtsCache.key(scene.say, so)
-            val cached = StudioTtsCache.load(tmp, key)
-            val pieces = cached ?: (EdgeTts.synthesizeWords(scene.say, so) { cancel } ?: throw java.util.concurrent.CancellationException())
-            if (cached == null) StudioTtsCache.store(tmp, key, pieces)
-            val out = pieces.mapIndexed { k, (mp3, ws) ->
-                val f = File(tmp, "dec_${key}_$k.mp3").apply { writeBytes(mp3) }
-                StudioAudio.decode(f).also { f.delete() } to ws
-            }
+            val out = CachedSpeaker(EdgeSpeaker(so, tmp) { cancel }) { File(tmp, StudioTtsCache.key(scene.say, so) + ".wav") }.read(VoicePart(so.voice, listOf(scene.say)))
             report("analyse", t("Озвучка сцен ${ready.incrementAndGet()}/$n", "Voicing scenes ${ready.get()}/$n"))
             out
         } } catch (e: EdgeTts.TtsException) {
@@ -4213,16 +4208,15 @@ class StudioActivity : LumenBase() {
         // pieces are joined once at the end: no copying of the growing track for every scene
         val chunks = mutableListOf<ShortArray>()
         var len = 0
-        sc.scenes.forEachIndexed { i, scene ->
+        for (i in 0 until n) {
             val first = all.size
-            voiced[i].forEach { (p, ws) ->
-                val data = if (chunks.isEmpty() || p.rate == rate) p.data else Studio.resample(p.data, p.rate, rate)
-                if (chunks.isEmpty()) rate = p.rate
-                val shift = Studio.durationMs(len, rate)
-                all += Studio.dress(ws, Studio.tokens(scene.say)).map { it.copy(startMs = it.startMs + shift, endMs = it.endMs + shift) }
-                chunks += data
-                len += data.size
-            }
+            val s = voiced[i]
+            if (chunks.isEmpty()) rate = s.rate
+            val data = if (s.rate == rate) s.pcm else Studio.resample(s.pcm, s.rate, rate)
+            val shift = Studio.durationMs(len, rate)
+            all += s.words.map { it.copy(startMs = it.startMs + shift, endMs = it.endMs + shift) }
+            chunks += data
+            len += data.size
             rs += first until all.size
             val gap = Studio.silence(if (i < n - 1) 180 else 400, rate)
             chunks += gap
@@ -4235,7 +4229,7 @@ class StudioActivity : LumenBase() {
             val ci = StudioToon.find(cast, scene.who)
             StudioTtsCache.key(scene.say, if (ci >= 0) TtsOptions(castVoices[ci], StudioToon.rateOf(cast[ci], StudioPrefs.rate), StudioToon.pitchOf(cast[ci])) else o)
         }.toSet()
-        tmp.listFiles()?.filter { it.name.substringBefore('_') !in keep }?.forEach { it.delete() }
+        tmp.listFiles()?.filter { it.name.substringBefore('.') !in keep }?.forEach { it.delete() }
         if (all.isEmpty()) error(t("Сервис не вернул разметку слов. Попробуйте другой голос.", "The service returned no word timings. Try another voice."))
         val take = StudioAudio.Pcm(audio, rate)
         pcm = take
@@ -4274,7 +4268,7 @@ class StudioActivity : LumenBase() {
                 "⚠ " + t("Озвучивает запасная модель ", "A spare voice model is reading: ") + GeminiVoice.shortName(m) + "…")
         }
         val says = sc.scenes.map { it.say }
-        val end = if (task == StudioTask.CUTS) Endings.find(says, CutsPrefs.tail, "", StudioPrefs.voiceLang) else null
+        val end = if (task == StudioTask.CUTS) Endings.line(says, "", StudioPrefs.voiceLang, CutsPrefs.tail, CutsPrefs.tailSaid) else null
         if (end != null) L.i("studio", "the author's ending is said in the language of the script: ${end.lang.ifEmpty { "not named" }}")
         analyseChunked(sc, "Gemini", "gm", perScene, "gemini3:${if (order.isEmpty()) model else order.joinToString(",")}:$style", speaker,
             VoiceScript(says, lang(), style, given?.say.orEmpty(), end))
@@ -4337,14 +4331,14 @@ class StudioActivity : LumenBase() {
         val pieces = arrayOfNulls<Pair<ShortArray, List<SWord>>>(n)
         if (chunks.isEmpty()) error(t("Сценарий пустой", "The script is empty"))
         val tmp = File(cacheDir, "studio_tts").apply { mkdirs() }
-        val keys = chunks.map { c -> prefix + sent.key(salt, c) }
+        val keys = chunks.map { c -> prefix + ScriptFormat.key(sent.part(c), salt) }
         val chunks16 = mutableListOf<ShortArray>()
         val all = mutableListOf<SWord>()
         val rs = arrayOfNulls<IntRange>(n)
         var len = 0
         var rate = 24_000
         var part = 0
-        val reader = ChunkReader(speaker, sent, object : VoiceWatch {
+        val checked = CheckedSpeaker(speaker, object : VoiceWatch {
             override fun listening() = report("analyse", t("$who: проверяю озвучку на слух ${part + 1}/${chunks.size}…", "$who: listening to the voice ${part + 1}/${chunks.size}…"))
             override fun info(s: String) { L.i("studio", "voice ${part + 1}: $s") }
             override fun warn(s: String) { L.w("studio", "voice ${part + 1}: $s") }
@@ -4354,23 +4348,23 @@ class StudioActivity : LumenBase() {
             if (cancel) throw java.util.concurrent.CancellationException()
             // a chunk voiced in an earlier, interrupted attempt is taken from disk: no second request
             part = k
-            val got = try {
-                reader.read(c, File(tmp, keys[k] + ".wav"))
+            val toSay = sent.part(c)
+            val s = try {
+                CachedSpeaker(checked) { File(tmp, keys[k] + ".wav") }.read(toSay)
             } catch (e: LlmException) {
                 throw LlmException(e.message.orEmpty() + t(" Озвучено кусков: $k из ${chunks.size}, они сохранены — «🔍 Разметить сцены» продолжит с остальных.",
                     " Chunks voiced: $k of ${chunks.size}, they are kept: \"🔍 Lay out scenes\" continues with the rest."), e.raw, e.code)
             }
-            val s = got.sound
-            if (!got.kept && s.model.isNotEmpty()) {
+            if (!s.kept && s.model.isNotEmpty()) {
                 noteBy("voice", s.model, s.key)
-                L.i("studio", "voiced by ${s.model} · ${s.key} · ${c.voice} · ${sent.text(c).length} letters → ${s.ms} ms")
+                L.i("studio", "voiced by ${s.model} · ${s.key} · ${c.voice} · ${toSay.text.length} letters → ${s.ms} ms")
             }
             if (k == 0) rate = s.rate
             var data = if (s.rate == rate) s.pcm else Studio.resample(s.pcm, s.rate, rate)
             L.i("studio", "voice ${k + 1}/${chunks.size}: ${Studio.durationMs(data.size, rate)} ms")
             val sync = if (!StudioPrefs.voiceSync) null else {
                 report("analyse", t("$who: ищу слова в записи ${k + 1}/${chunks.size}…", "$who: finding the words in the sound ${k + 1}/${chunks.size}…"))
-                VoiceSync.chunk(says, c, data, rate, lang, sent.note(c)).also {
+                VoiceSync.chunk(says, c, data, rate, lang, ScriptFormat.note(toSay)).also {
                     L.i("studio", if (it == null) "words not found" else "words found" + if (it.lead > 0) ", the note was read aloud: ${it.lead} ms cut off" else "")
                 }
             }

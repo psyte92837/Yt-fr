@@ -280,8 +280,8 @@ object RemakeRetell {
         val text = Retell.prompt(Prompts.get("remake_retell"), if (link) a.copy(text = Retell.byLink(a.url)) else a, i.durMs, i.opt.lang, i.prompt, i.opt.tail, if (Settings.lang == "ru") "Русский" else "Английский") +
             Retell.lengthRule(i.durMs, i.opt.tail) + (if (link) Retell.linkRule(i.prompt.isBlank()) else "") +
             VoiceCast.comicRule(i.opt.cast.comic) + VoiceCast.rule(cast, false) + (if (auto) Remake.MANNER_RULE else "") +
-            (if (i.opt.lively) Retell.EMOJI_RULE else "") + (if (i.opt.music == RetellMusic.AUTO) RetellMusic.RULE else "") + if (plate) HeadStyles.RULE else ""
-        val schema = Retell.schema(i.opt.lively, i.opt.music == RetellMusic.AUTO, link, plate)
+            (if (i.opt.lively) Retell.EMOJI_RULE else "") + (if (i.opt.music == RetellMusic.AUTO) RetellMusic.RULE else "") + (if (plate) HeadStyles.RULE else "") + Endings.rule(i.opt.tail)
+        val schema = Endings.withField(Retell.schema(i.opt.lively, i.opt.music == RetellMusic.AUTO, link, plate), i.opt.tail)
         save { it.copy(sent = text) }
         val pics = sheet(i.id, a)
         var by = ""

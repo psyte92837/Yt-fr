@@ -14,7 +14,9 @@ import kotlin.math.max
  */
 internal object HtmlScript {
     /** [marks] — page time of every line, empty when the answer has none; [who] and [how] go by the lines. */
-    class Script(val lines: List<String>, val marks: List<Long>, val roles: List<CastRole>, val who: List<String>, val how: List<String>, val pageMs: Long, val post: String = "")
+    class Script(val lines: List<String>, val marks: List<Long>, val roles: List<CastRole>, val who: List<String>, val how: List<String>, val pageMs: Long, val post: String = "",
+                 /** The author's ending as it came with the lines. */
+                 val ending: String = "")
 
     /** A new project starts with a voice and an intonation for every hero. */
     val CAST = CastOpt(on = true, emote = true)
@@ -59,17 +61,17 @@ internal object HtmlScript {
         if (i.scenes.isNotEmpty() && marks.isNotEmpty() && groups(marks, i.scenes).toSet().size < i.scenes.size) return null
         return Script(all.map { it.optString("text") }, marks, roles, said.map { VoiceCast.roleOf(roles, it)?.name.orEmpty() },
             all.map { if (o.emote) VoiceCast.mark(it.optString("say")) else "" }, page,
-            listOf("title", "about", "tags").map { x.optString(it).trim() }.filter { it.isNotEmpty() }.joinToString("\n\n"))
+            listOf("title", "about", "tags").map { x.optString(it).trim() }.filter { it.isNotEmpty() }.joinToString("\n\n"), Endings.of(x))
     }
 
     /** [s] with the author's ending [tail] as the last line, said by the one who spoke last. */
     fun withTail(s: Script, tail: String, pageMs: Long): Script {
         val x = Endings.clean(tail)
         if (Studio.tokens(x).isEmpty() || s.lines.last().equals(x, true)) return s
-        return Script(s.lines + x, if (s.marks.isEmpty()) s.marks else s.marks + max(s.marks.last(), pageMs - HtmlShow.speechMs(x)), s.roles, s.who + s.who.last(), s.how + "", s.pageMs, s.post)
+        return Script(s.lines + x, if (s.marks.isEmpty()) s.marks else s.marks + max(s.marks.last(), pageMs - HtmlShow.speechMs(x)), s.roles, s.who + s.who.last(), s.how + "", s.pageMs, s.post, x)
     }
 
-    fun tailRule(tail: String): String = if (tail.isBlank()) "" else "\n\nКОНЦОВКА АВТОРА прозвучит сразу после твоих реплик: «${tail.trim()}». Подведи к ней и оставь ей время в конце, сам её не повторяй."
+    fun tailRule(tail: String): String = if (tail.isBlank()) "" else "\n\nКОНЦОВКА АВТОРА прозвучит сразу после твоих реплик: «${tail.trim()}». Подведи к ней и оставь ей время в конце, сам её не повторяй." + Endings.rule(tail)
 
     fun proofPrompt(lines: List<String>, who: List<String>, lang: String): String = "Реплики озвучки короткого ролика, язык — ${lang.lowercase()}. Проверь каждую как придирчивый носитель языка: исправь ошибки, кальку, " +
         "слова не к месту и бессмыслицу. Характер каждого героя сохрани, хорошие реплики не трогай, новых фактов не добавляй, длиннее не делай. " +

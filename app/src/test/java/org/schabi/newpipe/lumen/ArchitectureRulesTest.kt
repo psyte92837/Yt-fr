@@ -58,6 +58,8 @@ class ArchitectureRulesTest {
     fun voicesAreAskedOnlyThroughSpeaker() {
         // directions, the language of the author's ending and the check by ear live in VoiceRead.kt for every section
         rule("Gemini voice past GeminiSpeaker", grep(sources(lumen, studio).filter { it.name !in setOf("VoiceRead.kt", "Llm.kt") }, Regex("""\bLlm\.speech\(""")))
+        rule("Edge voice with words past EdgeSpeaker", grep(sources(lumen, studio).filter { it.name !in setOf("VoiceRead.kt", "Tts.kt") }, Regex("""\bsynthesizeWords\(""")))
+        rule("a request for a voice written past ScriptFormat", grep(sources(lumen, studio).filter { it.name != "VoiceScript.kt" }, Regex("""</speak>\"|<ending>""")).filter { it.file != "AzureSpeech.kt" && it.file != "Tts.kt" })
         rule("a WAV written past PcmWav", grep(sources(lumen, studio).filter { it.name !in setOf("PcmWav.kt", "StudioCore.kt", "AudioEngine.kt") }, Regex("""\bwavHeader\(""")))
     }
 

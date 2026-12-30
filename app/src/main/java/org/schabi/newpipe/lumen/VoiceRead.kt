@@ -5,21 +5,36 @@
 package org.schabi.newpipe.lumen
 
 import java.io.File
+import java.util.concurrent.CancellationException
 
-/** A voiced text. [model] and [key] — what read it ("" — unknown), [noted] — the directions really went with it. */
-class VoiceSound(val pcm: ShortArray, val rate: Int, val model: String = "", val key: String = "", val noted: Boolean = false) {
+/**
+ * A voiced part. [model] and [key] — what read it ("" — unknown), [noted] — the directions really went with it,
+ * [words] — their times when the voice tells them ([VoiceCan.times]).
+ */
+class VoiceSound(
+    val pcm: ShortArray, val rate: Int, val model: String = "", val key: String = "", val noted: Boolean = false, val words: List<SWord> = emptyList(),
+    /** Taken from the disk. */
+    val kept: Boolean = false,
+    /** Read without the directions after all. */
+    val bare: Boolean = false,
+    /** Who listened to it. */
+    val heard: VoiceEar.Heard? = null
+) {
     val ms: Long get() = Studio.durationMs(pcm.size, rate)
+    fun checked(bare: Boolean, heard: VoiceEar.Heard? = null) = VoiceSound(pcm, rate, model, key, noted, words, kept, bare, heard)
 }
 
 /** What a voice says about itself before it is chosen. */
 fun voiceSample(name: String, lang: String): String =
     if (lang == "ru") "Привет! Я $name. Так будет звучать ваш ролик." else "Hi! I'm $name. This is how your video will sound."
 
-/** A service that reads a text aloud (worker thread). */
+/** Reads a text aloud (worker thread). [can] says beforehand which wishes of a part it follows; the others are left out. */
 interface Speaker {
-    /** [note] — directions for the narrator, "" — none; a service that has no place for them leaves them out. */
-    fun read(text: String, voice: String, note: String): VoiceSound
+    val can: VoiceCan
+    fun read(p: VoicePart): VoiceSound
 }
+
+// ---------- services ----------
 
 /** Gemini by the author's [order] of models, or by [model] without one. */
 class GeminiSpeaker(
@@ -29,20 +44,26 @@ class GeminiSpeaker(
     private val pid: String = "",
     private val onModel: (String) -> Unit = {}
 ) : Speaker {
-    override fun read(text: String, voice: String, note: String): VoiceSound {
-        val (pcm, rate) = GeminiVoice.audio(Llm.speech(text, voice, model, note, task, pid, careful = true, order = order, onModel = onModel))
+    override val can = VoiceCan(directions = GeminiVoice.chain(model, order, true).any(GeminiVoice::obeys), marks = true)
+
+    override fun read(p: VoicePart): VoiceSound {
+        val noted = ScriptFormat.note(p).isNotBlank()
+        // every model of the chain gets the text in the form it understands
+        val (pcm, rate) = GeminiVoice.audio(Llm.speech({ m -> ScriptFormat.write(p, VoiceCan(GeminiVoice.obeys(m), marks = true)) }, noted, p.voice, model, task, pid, order, onModel))
         val used = Llm.speechUsed
-        return VoiceSound(pcm, rate, used, GeminiPool.used, note.isNotBlank() && GeminiVoice.obeys(used))
+        return VoiceSound(pcm, rate, used, GeminiPool.used, noted && GeminiVoice.obeys(used))
     }
 }
 
-/** Azure: the tone is a style of the voice in SSML. */
+/** Azure: the tone is a style of the voice in SSML, the language comes with the voice. */
 class AzureSpeaker(
     private val region: String, private val voices: List<AzureSpeech.Voice>, private val lang: String,
     private val tone: String, private val degree: Double, private val speed: Int, private val task: String = "studio_tts_azure"
 ) : Speaker {
-    override fun read(text: String, voice: String, note: String): VoiceSound {
-        val (pcm, rate) = Studio.readWav(wav(text, voice)) ?: error(t("Azure вернул не WAV", "Azure did not return a WAV"))
+    override val can = VoiceCan()
+
+    override fun read(p: VoicePart): VoiceSound {
+        val (pcm, rate) = Studio.readWav(wav(ScriptFormat.write(p, can), p.voice)) ?: error(t("Azure вернул не WAV", "Azure did not return a WAV"))
         return VoiceSound(pcm, rate)
     }
 
@@ -54,27 +75,51 @@ class AzureSpeaker(
     }
 }
 
-/**
- * What goes to the voice, built the same way in every section: figures in words where the voice needs it, intonations before
- * the lines, the directions — and for the author's [ending] an explicit order to say it in the language of the script.
- */
-class VoiceScript(
-    val says: List<String>, val lang: String, private val style: String = "",
-    private val marks: List<String> = emptyList(), private val ending: EndingLine? = null
-) {
-    /** The lines as they are said, without anything that must not be spoken. */
-    val plain: List<String> = says.map { VoiceSync.said(it, lang) }
-    private val sent = plain.mapIndexed { i, s -> VoiceCast.marked(s, marks.getOrElse(i) { "" }) }
+/** The free voices of Microsoft Edge with the speed and pitch of [o]: no directions, but the time of every word. [dir] — for the MP3 pieces. */
+class EdgeSpeaker(private val o: TtsOptions, private val dir: File, private val cancelled: () -> Boolean) : Speaker {
+    override val can = VoiceCan(times = true)
 
-    fun text(c: GeminiVoice.Chunk): String = GeminiVoice.text(sent, c)
-    fun bare(c: GeminiVoice.Chunk): String = GeminiVoice.text(plain, c)
-    fun hasEnding(c: GeminiVoice.Chunk): Boolean = ending != null && ending.at in c.scenes
-    fun note(c: GeminiVoice.Chunk): String = if (ending != null && hasEnding(c)) Endings.direction(style, ending.lang) else style
-    fun marks(c: GeminiVoice.Chunk): String = c.scenes.mapNotNull { marks.getOrNull(it)?.let(VoiceCast::mark)?.ifEmpty { null } }.distinct().joinToString(", ")
+    override fun read(p: VoicePart): VoiceSound {
+        val text = ScriptFormat.write(p, can)
+        val pieces = EdgeTts.synthesizeWords(text, o.copy(voice = p.voice), cancelled) ?: throw CancellationException()
+        val pcm = mutableListOf<ShortArray>()
+        val words = mutableListOf<SWord>()
+        var rate = 0
+        var len = 0
+        for ((mp3, ws) in pieces) {
+            val f = File.createTempFile("dec_", ".mp3", dir)
+            val d = try { f.writeBytes(mp3); StudioAudio.decode(f) } finally { f.delete() }
+            if (rate == 0) rate = d.rate
+            val shift = Studio.durationMs(len, rate)
+            words += ws.map { it.copy(startMs = it.startMs + shift, endMs = it.endMs + shift) }
+            pcm += if (d.rate == rate) d.data else Studio.resample(d.data, d.rate, rate)
+            len += pcm.last().size
+        }
+        // Edge drops the punctuation
+        return VoiceSound(Studio.concat(pcm), rate, words = Studio.dress(words, Studio.tokens(text)))
+    }
+}
 
-    /** Name of the cached sound of [c]; [salt] — the models and the style. */
-    fun key(salt: String, c: GeminiVoice.Chunk): String =
-        StudioTtsCache.key(salt + "\n" + (if (hasEnding(c)) note(c) + "\n" else "") + text(c), TtsOptions(c.voice))
+// ---------- what is put around any of them ----------
+
+/** A part kept on the disk as [file] is not asked for again. */
+class CachedSpeaker(private val of: Speaker, private val file: (VoicePart) -> File) : Speaker {
+    override val can get() = of.can
+
+    override fun read(p: VoicePart): VoiceSound {
+        val f = file(p)
+        val times = File(f.path.removeSuffix(".wav") + ".words.json")
+        val words = if (!can.times) emptyList() else times.takeIf { it.exists() }?.let { StudioTtsCache.parseWords(it.readText()) }
+        if (words != null && f.length() > 44) Studio.readWav(f.readBytes())?.let { (pcm, rate) -> return VoiceSound(pcm, rate, words = words, kept = true) }
+        return of.read(p).also {
+            if (can.times) times.writeText(StudioTtsCache.wordsJson(it.words))
+            // whole or not at all: scenes are voiced side by side, and a stopped writing must not pass for a voice
+            f.parentFile?.mkdirs()
+            val tmp = File.createTempFile("voice", ".tmp", f.parentFile)
+            PcmWav.write(tmp, it.pcm, it.rate)
+            f.takeOver(tmp)
+        }
+    }
 }
 
 /** What a reading tells about itself: the log and the progress line of its section. */
@@ -84,55 +129,46 @@ interface VoiceWatch {
     fun warn(s: String) {}
 }
 
-/**
- * Reads chunks of a [script] with any [speaker]. Directions read aloud instead of obeyed, or a silent answer to them, are caught
- * here for all sections: the chunk is asked for once more without them. A chunk kept on disk is not asked for again.
- */
-class ChunkReader(
-    private val speaker: Speaker,
-    private val script: VoiceScript,
+/** Directions read aloud instead of obeyed, or a silent answer to them, are caught here: the part is asked for once more without them. */
+class CheckedSpeaker(
+    private val of: Speaker,
     private val watch: VoiceWatch = object : VoiceWatch {},
     /** The words are looked for in the sound, so directions said before the text can be cut off. */
     private val sync: Boolean = true,
-    private val leaked: (heard: String, note: String, marks: String, text: String) -> Boolean = { h, n, m, x -> GeminiVoice.leaked(h, "$n $m".trim(), x) },
+    private val leaked: (heard: String, p: VoicePart) -> Boolean = ScriptFormat::leaked,
     private val ear: (ShortArray, Int) -> VoiceEar.Heard?
-) {
-    /** [kept] — taken from the disk; [bare] — read without the directions after all; [heard] — who listened to it. */
-    class Read(val sound: VoiceSound, val kept: Boolean = false, val bare: Boolean = false, val heard: VoiceEar.Heard? = null)
+) : Speaker {
+    override val can get() = of.can
 
-    fun read(c: GeminiVoice.Chunk, file: File): Read {
-        file.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }?.let { (pcm, rate) -> return Read(VoiceSound(pcm, rate), kept = true) }
-        return fresh(c).also { PcmWav.write(file, it.sound.pcm, it.sound.rate) }
-    }
-
-    private fun fresh(c: GeminiVoice.Chunk): Read {
-        val note = script.note(c)
-        val marks = script.marks(c)
-        val bare = script.bare(c)
-        val told = note.isNotBlank() || marks.isNotEmpty()
+    override fun read(p: VoicePart): VoiceSound {
+        val note = if (can.directions) ScriptFormat.note(p) else ""
+        val marked = can.marks && ScriptFormat.marks(p).isNotEmpty()
+        // nothing but the text is sent: nothing to be read aloud by mistake
+        if (note.isBlank() && !marked) return of.read(p)
         val s = try {
-            speaker.read(script.text(c), c.voice, note)
+            of.read(p)
         } catch (e: LlmException) {
-            if (e.code != GeminiVoice.NO_AUDIO || !told) throw e
+            if (e.code != GeminiVoice.NO_AUDIO) throw e
             watch.warn("${e.message}: once more without the directions")
-            return Read(speaker.read(bare, c.voice, ""), bare = true)
+            return again(p)
         }
-        // nothing but the text was sent: nothing to be read aloud by mistake
-        if (!s.noted && marks.isEmpty()) return Read(s)
-        val clean = (if (sync) VoiceSync.chunk(script.says, c, s.pcm, s.rate, script.lang, note) else null)?.pcm ?: s.pcm
+        if (!s.noted && !marked) return s
+        val clean = (if (sync) VoiceSync.chunk(p.lines, GeminiVoice.Chunk(p.voice, p.lines.indices.toList()), s.pcm, s.rate, style = note) else null)?.pcm ?: s.pcm
         val ms = Studio.durationMs(clean.size, s.rate)
-        if (tooLong(ms, bare)) {
-            watch.warn("$ms ms for ${bare.length} letters: the directions were probably read aloud, once more without them")
-            return Read(speaker.read(bare, c.voice, ""), bare = true)
+        if (tooLong(ms, p.text)) {
+            watch.warn("$ms ms for ${p.text.length} letters: the directions were probably read aloud, once more without them")
+            return again(p)
         }
         watch.listening()
-        val heard = ear(clean, s.rate) ?: return Read(s)
-        val bad = leaked(heard.text, note, marks, bare)
+        val heard = ear(clean, s.rate) ?: return s
+        val bad = leaked(heard.text, p) || s.noted && ScriptFormat.tagSaid(heard.text, p)
         watch.info("checked by ear · ${heard.model} · " + (if (bad) "directions heard" else "clean") + " · " + heard.text.replace(Regex("\\s+"), " ").take(2000))
-        if (!bad) return Read(s, heard = heard)
+        if (!bad) return s.checked(bare = false, heard = heard)
         watch.warn("the directions were read aloud, once more without them")
-        return Read(speaker.read(bare, c.voice, ""), bare = true, heard = heard)
+        return again(p, heard)
     }
+
+    private fun again(p: VoicePart, heard: VoiceEar.Heard? = null) = of.read(p.bare()).checked(bare = true, heard = heard)
 
     companion object {
         /** Speech much longer than its text. */

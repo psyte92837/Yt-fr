@@ -1421,7 +1421,6 @@ val STUDIO_PROMPTS = linkedMapOf(
             "Верни JSON: roles (если нужны роли) и lines — по одному объекту на каждую реплику, n — её номер.\n" +
             "Пометка [говорит Имя] — роль уже назначена автором: сохрани это имя.\n\nРеплики:\n{lines}"
         ),
-    Endings.TASK to Endings.PROMPT,
     "studio_script_edit" to (
         "Ты редактор сценариев коротких видео-объяснялок. Ниже текущий сценарий {format} в JSON. Язык: {lang}.\n" +
             "Просьба автора: {ask}\n" +
@@ -1694,24 +1693,5 @@ object StudioTtsCache {
         (0 until a.length()).map { i -> a.getJSONArray(i).let { SWord(it.getString(0), it.getLong(1), it.getLong(2)) } }
     } catch (e: Exception) {
         null
-    }
-
-    /** Pieces of a scene saved by [store]: "<key>_<k>.mp3" + "<key>_<k>.json" (words); null if incomplete. */
-    fun load(dir: java.io.File, key: String): List<Pair<ByteArray, List<SWord>>>? {
-        val n = java.io.File(dir, "${key}_n").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: return null
-        return (0 until n).map { k ->
-            val mp3 = java.io.File(dir, "${key}_$k.mp3").takeIf { it.exists() }?.readBytes() ?: return null
-            val ws = java.io.File(dir, "${key}_$k.json").takeIf { it.exists() }?.readText()?.let { parseWords(it) } ?: return null
-            mp3 to ws
-        }
-    }
-
-    /** Keeps the voiced [pieces] of a scene in [dir]. */
-    fun store(dir: java.io.File, key: String, pieces: List<Pair<ByteArray, List<SWord>>>) = runCatching {
-        pieces.forEachIndexed { k, (mp3, ws) ->
-            java.io.File(dir, "${key}_$k.mp3").writeBytes(mp3)
-            java.io.File(dir, "${key}_$k.json").writeText(wordsJson(ws))
-        }
-        java.io.File(dir, "${key}_n").writeText(pieces.size.toString())
     }
 }

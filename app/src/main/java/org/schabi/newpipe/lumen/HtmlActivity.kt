@@ -1246,7 +1246,7 @@ class HtmlActivity : LumenBase() {
             }
         }
         val voices = if (g == null || !o.on) says.map { narrator } else g.who.map { VoiceCast.voiceOf(g.roles, it, narrator) }
-        return narrator to HtmlVoice.gemini(says, voices, if (o.emote) g?.say.orEmpty() else emptyList(), StudioPrefs.geminiModel, ClipsKit.voiceOrder, style(lang), lang, Endings.find(says, p.tail, e.lang, p.lang), File(cacheDir, "html5_tts"), { HtmlLog.i(pid, id, it) }) { task.message = it }
+        return narrator to HtmlVoice.gemini(says, voices, if (o.emote) g?.say.orEmpty() else emptyList(), StudioPrefs.geminiModel, ClipsKit.voiceOrder, style(lang), lang, Endings.line(says, e.lang, p.lang, p.tail, e.ending), File(cacheDir, "html5_tts"), { HtmlLog.i(pid, id, it) }) { task.message = it }
     }
 
     /** The voice as in "🎬 Clips": manner, own wishes, several voices, own voices, models, the prompt. */
@@ -1331,7 +1331,7 @@ class HtmlActivity : LumenBase() {
         val sample = voiceSample(MyVoices.nameOf(name), lang)
         if (f.length() <= 44) toast(t("Gemini озвучивает пример…", "Gemini is voicing a sample…"))
         Lumen.async({
-            if (f.length() <= 44) GeminiSpeaker(model, order, "studio_tts_gemini_try").read(sample, name, style).let { PcmWav.write(f, it.pcm, it.rate) }
+            if (f.length() <= 44) GeminiSpeaker(model, order, "studio_tts_gemini_try").read(VoicePart(name, listOf(sample), style = style)).let { PcmWav.write(f, it.pcm, it.rate) }
         }, { err(it) }) {
             stopPlayer()
             if (!isDestroyed) play(f)
@@ -1419,21 +1419,22 @@ class HtmlActivity : LumenBase() {
             task.message = t("Редактор вычитывает реплики…", "The editor is reading the lines…")
             val l = LlmJson.call(prov, prov.smartModel, "Ты редактор и носитель языка. Отвечаешь только JSON.", HtmlScript.proofPrompt(r.lines, r.who, Studio.langName(lang)) + VoiceCast.comicRule(o.comic),
                 "studio_html_proof", "studio", 8_000, { HtmlScript.proofread(it, r.lines.size, lang) }).value
-            r = HtmlScript.Script(l, r.marks, r.roles, r.who, r.how, r.pageMs, r.post)
+            r = HtmlScript.Script(l, r.marks, r.roles, r.who, r.how, r.pageMs, r.post, r.ending)
         } catch (x: CancellationException) {
             throw x
         } catch (x: Exception) {
             HtmlLog.w(pid, id, "the script goes without proofreading: ${x.message?.take(120)}")
         }
-        if (p.tail.isNotBlank()) task.message = t("Готовлю концовку…", "Preparing the ending…")
-        r = HtmlScript.withTail(r, Endings.inLang(p.tail, lang, ProviderAsk(prov, listOf(prov.smartModel))) { HtmlLog.w(pid, id, it) }, i.durationMs)
+        val ending = Endings.said(p.tail, r.ending, lang)
+        if (ending.isNotEmpty()) HtmlLog.i(pid, id, "the ending in $lang: $ending · came with the script: ${r.ending.ifEmpty { "nothing" }.take(200)}")
+        r = HtmlScript.withTail(r, ending, i.durationMs)
         HtmlLog.i(pid, id, "script by ${prov.name} ${prov.smartModel} · $lang · page ${i.durationMs} ms (the AI says ${r.pageMs}) · " +
             r.lines.indices.joinToString(" | ") { k -> "${r.marks.getOrNull(k) ?: "?"} ${r.who.getOrElse(k) { "" }} [${r.how.getOrElse(k) { "" }}] ${r.lines[k]}" })
         val narrator = GeminiVoice.voice(StudioPrefs.geminiVoice).name
         val given = if (!o.used) null else CutsCast(HtmlScript.key(r.lines.size, o, narrator), HtmlVoice.keep(VoiceCast.voiced(r.roles, o, narrator), p.roles), r.who, r.how)
         store.edit(pid, now()) { x ->
             x.copy(roles = HtmlVoice.withNew(x.roles, given), episodes = x.episodes.map {
-                if (it.id != id) it else it.copy(text = r.lines.joinToString("\n\n"), marks = r.marks, given = given, post = r.post.ifBlank { it.post }, lang = lang,
+                if (it.id != id) it else it.copy(text = r.lines.joinToString("\n\n"), marks = r.marks, given = given, post = r.post.ifBlank { it.post }, lang = lang, ending = ending,
                     // the length was not found in the code of the page
                     pageMs = if (!i.known && it.pageMs == 0L && i.durationMs == HtmlShow.DEFAULT_MS) r.pageMs else it.pageMs)
             })
@@ -1449,9 +1450,9 @@ class HtmlActivity : LumenBase() {
         val l = LlmJson.call(prov, prov.smartModel, "Ты переводчик и носитель языка. Отвечаешь только JSON.", HtmlScript.translatePrompt(says, e.given?.who.orEmpty(), p.lang),
             "studio_html_translate", "studio", 8_000, { HtmlScript.proofread(it, says.size, p.lang) }, hint = "{\"lines\":[\"…\"]}", fullRetries = 2).value
         // the ending is known by its translation when the script is voiced
-        if (l.isNotEmpty() && Endings.find(says, p.tail, e.lang, "") != null) EndingPrefs.put(Endings.clean(p.tail), p.lang, Endings.clean(l.last()))
+        val ending = Endings.find(says, p.tail, e.ending)?.let { l.getOrNull(it) }.orEmpty()
         HtmlLog.i(pid, id, "translated to ${p.lang}: " + l.joinToString(" | "))
-        store.editEpisode(pid, id, now()) { it.copy(text = l.joinToString("\n\n"), lang = p.lang) }
+        store.editEpisode(pid, id, now()) { it.copy(text = l.joinToString("\n\n"), lang = p.lang, ending = ending) }
     }
 
     private fun translateNow(pid: String, id: String) {

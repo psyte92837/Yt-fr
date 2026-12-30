@@ -223,10 +223,14 @@ object CutsPrefs {
     var byPrompt: Boolean
         get() = p.getBoolean("cuts_by_prompt", true)
         set(v) = p.edit().putBoolean("cuts_by_prompt", v).apply()
-    /** Said last, word for word. */
+    /** Said last, in the language of the script. */
     var tail: String
         get() = p.getString("cuts_tail", "") ?: ""
         set(v) = p.edit().putString("cuts_tail", v).apply()
+    /** [tail] as it stands in the last written text. */
+    var tailSaid: String
+        get() = p.getString("cuts_tail_said", "") ?: ""
+        set(v) = p.edit().putString("cuts_tail_said", v).apply()
     var proof: Boolean
         get() = p.getBoolean("cuts_proof", false)
         set(v) = p.edit().putBoolean("cuts_proof", v).apply()

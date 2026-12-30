@@ -439,9 +439,9 @@ object Llm {
      * Gemini text-to-speech: the raw answer with base64 audio ([GeminiVoice.audio] reads it).
      * Journaled like a completion; not sent through SendGate (the author's own script, read aloud).
      */
-    fun speech(text: String, voice: String, model: String, style: String, task: String = "studio_tts_gemini", pid: String = "",
-               /** The style goes only to the models that do not read it aloud, and those are asked first. */
-               careful: Boolean = false,
+    fun speech(/** The request for a model: directions go only to those that do not read them aloud ([ScriptFormat]). */ text: (String) -> String,
+               /** There are directions: the models that follow them are asked first. */
+               toned: Boolean, voice: String, model: String, task: String = "studio_tts_gemini", pid: String = "",
                /** The author's own order of voice models instead of [model]. */
                order: List<String> = emptyList(), onModel: (String) -> Unit = {}): String {
         val key = geminiKey() ?: throw LlmException(t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini.", "A Gemini key is needed: Settings → AI → Google Gemini."))
@@ -449,7 +449,7 @@ object Llm {
         BgTasks.checkpoint()
         val e = LlmEndpoint(ApiKind.GEMINI, Provider.GEMINI.baseUrl, key)
         // "Auto": always from the best model on every key; a weaker one only when the better is spent on all of them
-        val asked = GeminiVoice.chain(model, order, careful && style.isNotBlank())
+        val asked = GeminiVoice.chain(model, order, toned)
         // the author's own voice lives with the key that made it, and only the 3.8 models read in it
         val ownKey = if (!GeminiVoice.isOwn(voice)) null else MyVoices.of(voice)?.let { MyVoices.keyOf(it) }
             ?: throw LlmException(t("Этот свой голос удалён, или убран ключ Gemini, которым он создан. Выберите другой голос.", "This voice of yours was deleted, or the Gemini key that made it was removed. Pick another voice."))
@@ -457,11 +457,11 @@ object Llm {
         var last: Exception? = null
         var mute: LlmException? = null
         for ((i, m) in chain.withIndex()) {
-            val st = if (careful && !GeminiVoice.obeys(m)) "" else style
+            val say = text(m)
             try {
                 onModel(m)
-                val a = if (ownKey != null) speechOne(e.copy(key = ownKey), m, text, voice, st, task, pid, started)
-                else GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, text, voice, st, task, pid, started) }
+                val a = if (ownKey != null) speechOne(e.copy(key = ownKey), m, say, voice, task, pid, started)
+                else GeminiPool.run(key, m) { k -> speechOne(e.copy(key = k), m, say, voice, task, pid, started) }
                 val why = GeminiVoice.silent(a)
                 if (why != null) {
                     // it happens now and then: the next model reads the same text
@@ -497,19 +497,19 @@ object Llm {
     @Volatile var speechUsed: String = ""
         private set
 
-    private fun speechOne(e: LlmEndpoint, model: String, text: String, voice: String, style: String, task: String, pid: String, started: Long): String {
+    private fun speechOne(e: LlmEndpoint, model: String, text: String, voice: String, task: String, pid: String, started: Long): String {
         return try {
             // a key at its limit is not asked again: the next key is
             val many = GeminiPool.switches()
-            val raw = Par.retrying(again = { x -> Par.transient(x) && (x !is LlmException || GeminiKeys.repeat(x.code, x.raw.ifBlank { x.message.orEmpty() }, many)) }) { http("${e.base}/models/$model:generateContent", "POST", authHeaders(e), GeminiVoice.body(text, voice, style)) }
+            val raw = Par.retrying(again = { x -> Par.transient(x) && (x !is LlmException || GeminiKeys.repeat(x.code, x.raw.ifBlank { x.message.orEmpty() }, many)) }) { http("${e.base}/models/$model:generateContent", "POST", authHeaders(e), GeminiVoice.body(text, voice)) }
             val usage = runCatching { JSONObject(raw).optJSONObject("usageMetadata") }.getOrNull()
-            AiJournal.record(pid, task, Provider.GEMINI.name, model, style, text, "♪ $voice", "", usage?.optInt("promptTokenCount") ?: 0,
+            AiJournal.record(pid, task, Provider.GEMINI.name, model, "", text, "♪ $voice", "", usage?.optInt("promptTokenCount") ?: 0,
                 usage?.optInt("candidatesTokenCount") ?: 0, "ok", null, System.currentTimeMillis() - started)
             BgTasks.checkpoint()
             raw
         } catch (x: Exception) {
             if (x is java.util.concurrent.CancellationException) throw x
-            AiJournal.record(pid, task, Provider.GEMINI.name, model, style, text, "", (x as? LlmException)?.raw ?: "", 0, 0,
+            AiJournal.record(pid, task, Provider.GEMINI.name, model, "", text, "", (x as? LlmException)?.raw ?: "", 0, 0,
                 "error", x.message ?: x.javaClass.simpleName, System.currentTimeMillis() - started)
             throw x
         }

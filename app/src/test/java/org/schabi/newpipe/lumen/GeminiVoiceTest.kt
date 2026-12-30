@@ -61,11 +61,11 @@ class GeminiVoiceTest {
 
     @Test
     fun bodyAsksForAudioInTheVoice() {
-        val o = JSONObject(GeminiVoice.body("Привет", "puck", "Прочитай бодро:"))
+        val o = JSONObject(GeminiVoice.body("Привет", "puck"))
         assertEquals("AUDIO", o.getJSONObject("generationConfig").getJSONArray("responseModalities").getString(0))
         assertEquals("Puck", o.getJSONObject("generationConfig").getJSONObject("speechConfig").getJSONObject("voiceConfig")
             .getJSONObject("prebuiltVoiceConfig").getString("voiceName"))
-        assertEquals(GeminiVoice.script("Привет", "Прочитай бодро:"), o.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text"))
+        assertEquals("Привет", o.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text"))
     }
 
     @Test
@@ -75,8 +75,8 @@ class GeminiVoiceTest {
         assertTrue(GeminiVoice.leaked("Прочитай по-татарски с юмором и аналогиями из татарской культуры. Ишанегыз, Джефф Безос", style, text))
         assertFalse(GeminiVoice.leaked("Ишенәсезме? Джефф Безос яңа машина чыгарган. Слейд дип атала.", style, text))
         assertFalse(GeminiVoice.leaked("", style, text))
-        assertEquals("Привет", GeminiVoice.script("Привет", ""))
-        val sent = GeminiVoice.script("Привет", style)
+        assertEquals("Привет", ScriptFormat.wrap("Привет", ""))
+        val sent = ScriptFormat.wrap("Привет", style)
         assertTrue(sent.endsWith("\n\n<speak>\nПривет\n</speak>"))
         assertTrue(style.trim().trimEnd(':') in sent.substringBefore("\n\n<speak>"))
         // the order itself read aloud is heard too

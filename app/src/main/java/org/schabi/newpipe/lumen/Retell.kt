@@ -236,7 +236,7 @@ object Retell {
         val at = Remake.layOut(got.map { it.text }, room).lines
         val lines = got.mapIndexed { k, l -> l.copy(fromMs = at[k].fromMs, toMs = at[k].toMs, pic = shown[k]) }
         return RPlan(o.optString("title").trim(), o.optString("lang").trim().lowercase().substringBefore('-'), o.optString("summary").trim(), false, o.optString("music").trim(), emptyList(), lines,
-            o.optString("manner").trim(), VoiceCast.roles(o.optJSONArray("roles"), lines.map { it.who }), o.optString("plate").trim())
+            o.optString("manner").trim(), VoiceCast.roles(o.optJSONArray("roles"), lines.map { it.who }), o.optString("plate").trim(), Endings.of(o))
     }
 
     /** One emoji of the answer; words and signs are not taken. */

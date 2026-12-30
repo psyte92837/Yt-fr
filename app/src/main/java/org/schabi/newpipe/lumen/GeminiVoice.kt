@@ -135,23 +135,12 @@ object GeminiVoice {
     /** Reading instruction: the [tone] ([VoiceTone]), the Studio's speech rate (−10 … 20) and the author's own [wish]. */
     fun style(rate: Int, wish: String, ru: Boolean, tone: String = VoiceTone.DEFAULT): String = VoiceTone.instruction(tone, rate, wish, ru)
 
-    /**
-     * What goes before the text: a plain order to voice only what is marked, then the direction. Under headings
-     * ("director's notes, never spoken") the direction was now and then read aloud, the heading too.
-     */
-    fun lead(style: String): String = if (style.isBlank()) "" else
-        "Voice only the text between <speak> and </speak>, word for word. Never say anything outside these tags, the tags themselves or the hints in [square brackets].\n" +
-            "Manner of reading (an instruction, do not say it): ${style.trim().trimEnd(':')}"
-
-    /** The text with the direction of [style], the text to be voiced is marked. */
-    fun script(text: String, style: String): String = if (style.isBlank()) text else "${lead(style)}\n\n<speak>\n$text\n</speak>"
-
     private val WORD = Regex("[\\p{L}]{4,}")
     private fun stems(s: String) = WORD.findAll(s.lowercase()).map { it.value.take(5) }.toSet()
 
     private val ASIDE = Regex("[\\[(][^\\])]*[\\])]")
     private val CYRILLIC = Regex("[\\u0400-\\u04FF]{3,}")
-    /** Telling words of [lead] and of a heading a voice may make up. */
+    /** Telling words of [ScriptFormat.lead] and of a heading a voice may make up. */
     private const val ORDER = "voice text between speak tags themselves square brackets manner reading instruction director notes transcript"
     /** So many words in a row that are not in the text are not a slip of the listener. */
     private const val FOREIGN_RUN = 6
@@ -174,10 +163,10 @@ object GeminiVoice {
         return said.any { known -> run = if (known) 0 else run + 1; run >= FOREIGN_RUN }
     }
 
-    /** Body of a generateContent request that answers with audio in [voice]. */
-    fun body(text: String, voice: String, style: String): String = JSONObject()
+    /** Body of a generateContent request that answers with [text] ([ScriptFormat]) as audio in [voice]. */
+    fun body(text: String, voice: String): String = JSONObject()
         .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject()
-            .put("text", script(text, style))))))
+            .put("text", text)))))
         .put("generationConfig", JSONObject()
             .put("responseModalities", JSONArray().put("AUDIO"))
             .put("speechConfig", JSONObject().put("voiceConfig", if (isOwn(voice)) JSONObject().put("voice", voice)

@@ -82,6 +82,21 @@ object VoiceLangs {
     fun read(text: String, made: String, chosen: String): String? =
         if (chosen.isNotBlank() && !other(text, made, chosen)) chosen else made.takeIf { it.isNotBlank() && fits(text, it) } ?: of(text)
 
+    private val GUESSED = setOf("", "ru", "en")
+    private val OWN_LETTERS = setOf("tt", "ba", "kk", "uk")
+
+    /**
+     * Language of a script by its lines [says] (without the author's ending); [made] — the one it was written in, [chosen] —
+     * the author's setting. "" — not sure: Latin letters alone do not tell German from English.
+     */
+    fun script(says: List<String>, made: String, chosen: String): String {
+        val text = says.joinToString(" ")
+        // the author asked for it in the prompt, the setting is "auto": letters of its own tell more than a guess
+        if (chosen.isBlank() && made in GUESSED) of(text)?.takeIf { it in OWN_LETTERS }?.let { return it }
+        val l = read(text, made, chosen) ?: return chosen
+        return if (l == "en" && made.isBlank() && chosen.isBlank()) "" else l
+    }
+
     /** Language of a page: by the words in it (its titles and lines), not by its English code; null — not known. */
     fun page(html: String): String? {
         val said = WORDS.findAll(html).joinToString(" ") { it.value }

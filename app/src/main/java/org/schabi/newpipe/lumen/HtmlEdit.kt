@@ -17,6 +17,13 @@ import java.io.ByteArrayOutputStream
  * other heroes.) Pure, tested.
  */
 object HtmlEdit {
+    /** [call] whose answer did not come in time fails as a busy model does: the next model is asked. Pure, tested. */
+    fun <T> timely(call: () -> T): T = try {
+        call()
+    } catch (e: java.net.SocketTimeoutException) {
+        throw LlmException(t("Модель не ответила вовремя. Попробуйте ещё раз чуть позже.", "The model did not answer in time. Try again a little later."), code = 504).apply { initCause(e) }
+    }
+
     private val DATA = Regex("data:[^\"')\\s]{200,}")
     private val HEAD = Regex("<<<\\s*(\\d+)\\s*(?:[-–—]\\s*(\\d+))?\\s*(\\+)?\\s*")
     private val NUM = Regex("^\\d+\\| ?")
@@ -146,10 +153,10 @@ internal class HtmlMaker(private val app: Context, private val prov: Provider, p
     private val sees = prov.kind == ApiKind.GEMINI
     private val models = if (sees) HtmlShow.pageModels(prov.smartModel) else listOf(prov.smartModel)
 
-    private fun ask(model: String, user: String, picture: Bitmap?): LlmReply = Llm.complete(prov, model, HtmlEdit.SYSTEM, user, maxTokens = if (sees) 60_000 else 32_000,
+    private fun ask(model: String, user: String, picture: Bitmap?): LlmReply = HtmlEdit.timely { Llm.complete(prov, model, HtmlEdit.SYSTEM, user, maxTokens = if (sees) 60_000 else 32_000,
         task = "studio_html", pid = "studio", image = picture?.let { b ->
             ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray().let { Base64.encodeToString(it, Base64.NO_WRAP) }
-        }, media = MediaOpts(thinkingLevel = "low"), neighbours = false)
+        }, media = MediaOpts(thinkingLevel = "low"), neighbours = false) }
 
     /** Edits of [model] on [html]; [least] — share of the shapes of [html] that must stay. */
     private fun edit(model: String, html: String, user: String, picture: Bitmap?, least: Double, what: String): String? {

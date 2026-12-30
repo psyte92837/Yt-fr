@@ -272,15 +272,23 @@ info:function(){var l=[];try{l=D.getAnimations()}catch(e){}
 
     private const val CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
         "img-src data: blob:; font-src data:; media-src data: blob:\">"
+    /**
+     * The page is as wide as the picture. Without this tag (or with a width of its own) a WebView lays the page out 980 pixels
+     * wide, and the strip with the number of the frame is out of sight: every frame looked as if it was never drawn.
+     */
+    private const val VIEW = "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no\">"
+    private val OWN_VIEW = Regex("<meta\\b[^>]*\\bname\\s*=\\s*[\"']?viewport\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val HEAD = Regex("<head(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
     private val HTML = Regex("<html(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
     private val DOCTYPE = Regex("<!doctype[^>]*>", RegexOption.IGNORE_CASE)
 
     /** The author's page with the clock and the times of the voice ([lumen], null = the page plays by its own). */
-    fun page(html: String, lumen: JSONObject?): String {
+    fun page(source: String, lumen: JSONObject?): String {
+        // the last tag wins: that of the author goes, its line breaks stay
+        val html = OWN_VIEW.replace(source) { m -> "\n".repeat(m.value.count { it == '\n' }) }
         val data = lumen?.toString()?.replace("<", "\\u003c") ?: "null"
         // on one line and without line breaks before the author's code: the line numbers of errors stay right
-        val add = CSP + "<script>" + PRELUDE.replace('\n', ' ') + "window.LUMEN=" + data + ";</script>"
+        val add = CSP + VIEW + "<script>" + PRELUDE.replace('\n', ' ') + "window.LUMEN=" + data + ";</script>"
         val at = (HEAD.find(html) ?: HTML.find(html) ?: DOCTYPE.find(html))?.range?.last?.plus(1) ?: 0
         return if (at == 0) "<!DOCTYPE html>$add$html" else html.substring(0, at) + add + html.substring(at)
     }

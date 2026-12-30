@@ -128,6 +128,8 @@ object BgTasks {
         @Volatile var auto = false
         /** The work posts its own "done"/"failed" notification: the generic one is not shown. */
         @Volatile var ownReport = false
+        /** A step of a chain that goes on after it: its "done" is not reported, a failure is. */
+        @Volatile var chained = false
         /** Above zero while the task waits for the user (review of the data sent to AI). */
         val waiting = AtomicInteger(0)
         internal val closed = AtomicBoolean(false)
@@ -323,6 +325,7 @@ object BgTasks {
         if (task.ownReport && !task.auto) return
         if (task.auto) return report(task, e)
         if (visible || e is java.util.concurrent.CancellationException || task.cancelled) return
+        if (e == null && task.chained) return
         // in a chain of steps only the last one (or a failure) is reported
         if (e == null && list.any { it.key == task.key }) return
         report(task, e)

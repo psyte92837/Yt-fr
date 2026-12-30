@@ -788,6 +788,8 @@ class StudioActivity : LumenBase() {
 
     /** Long work of the screen: runs through [BgTasks] with a notification, so it survives minimising or closing. */
     private fun <T> job(key: String, work: () -> T, fail: (Throwable) -> Unit, done: (T) -> Unit) {
+        // a step of "🎬 Make the video" is not reported as done: the video at the end is
+        val chained = autoAll
         BgTasks.run(this, "studio:$key", "Lumen Studio: " + jobTitle(key), BgTasks.reopen(this), { work() }, { e ->
             // a cancelled chain of the Cuts is over: the next step by hand must not build the video
             if (e !is java.util.concurrent.CancellationException || task == StudioTask.CUTS) {
@@ -797,7 +799,7 @@ class StudioActivity : LumenBase() {
             runCatching { fail(e) }.onFailure { L.w("studio", "$key: ${it.message}") }
         }, { cancel = true; footageStop?.set(true) }) { r ->
             runCatching { done(r) }.onFailure { L.w("studio", "$key: ${it.message}") }
-        }
+        }.chained = chained
     }
 
     private fun jobTitle(key: String) = when (key) {
@@ -1050,6 +1052,8 @@ class StudioActivity : LumenBase() {
         if (busy.isNotEmpty() || StudioJob.running) return toast(t("Дождитесь окончания текущей задачи", "Wait for the current task to end"))
         busy = "ai_script"
         cancel = false
+        // the whole chain reports once, at its end
+        autoAll = whole
         render()
         job("ai_script", {
             report("ai_script", t("Gemini смотрит видео и выписывает суть…", "Gemini watches the video and writes its point…"))
@@ -4129,7 +4133,15 @@ class StudioActivity : LumenBase() {
         val style = geminiDirection()
         val cast = if (task == StudioTask.CARTOON) StudioPrefs.cast else emptyList()
         val castVoices = if (cast.isEmpty()) emptyList() else GeminiVoice.castVoices(castFemale(cast), narrator)
-        val given = if (task == StudioTask.CUTS && CutsPrefs.cast.used) cutsCast(sc, narrator) else null
+        // roles that the AI did not give out in time leave one voice, not a failed voice-over
+        val given = if (task == StudioTask.CUTS && CutsPrefs.cast.used) try {
+            cutsCast(sc, narrator)
+        } catch (e: Exception) {
+            if (e is java.util.concurrent.CancellationException || cancel) throw e
+            L.w("studio", "roles not given (${e.javaClass.simpleName}: ${e.message}), one voice")
+            report("analyse", t("Роли не раздались — озвучиваю одним голосом…", "The roles were not given out: voicing with one voice…"))
+            null
+        } else null
         val perScene = if (given != null) given.who.map { VoiceCast.voiceOf(given.roles, it, narrator) }
         else sc.scenes.map { s -> StudioToon.find(cast, s.who).let { if (it >= 0) castVoices[it] else narrator } }
         L.i("studio", "voice: Gemini $model, narrator $narrator, ${sc.scenes.size} scenes, language ${lang()}, note: $style")
@@ -4153,7 +4165,7 @@ class StudioActivity : LumenBase() {
         report("analyse", t("ИИ раздаёт роли и интонации…", "AI is giving out the roles and intonations…"))
         val prov = AiTasks.requireProvider()
         val text = VoiceCast.givePrompt(Prompts.get("voice_cast"), says, o, sc.title, named) + "\n\nОтвет — строго JSON по схеме: " + VoiceCast.giveSchema(o)
-        val g = LlmJson.call(prov, prov.smartModel, VoiceCast.SYSTEM, text, "voice_cast", "studio", 12_000, { VoiceCast.given(it, says.size, o, named) }, fullRetries = 2).value
+        val g = LlmJson.call(prov, prov.smartModel, VoiceCast.SYSTEM, text, "voice_cast", "studio", 12_000, { VoiceCast.given(it, says.size, o, named) }, fullRetries = 1).value
         val roles = VoiceCast.voiced(g.roles, o, narrator)
         L.i("studio", "roles: " + roles.joinToString { "${it.name} → ${it.voice}" })
         return CutsCast(key, roles, g.who, g.say).also { CutsPrefs.given = it }

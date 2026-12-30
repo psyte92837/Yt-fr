@@ -4015,7 +4015,7 @@ class StudioActivity : LumenBase() {
         else sc.scenes.map { s -> StudioToon.find(cast, s.who).let { if (it >= 0) castVoices[it] else narrator } }
         L.i("studio", "voice: Gemini $model, narrator $narrator, ${sc.scenes.size} scenes, language ${lang()}, note: $style")
         runCatching { L.i("studio", "gemini keys: switching ${Settings.geminiRotate} · " + GeminiPool.status().let { l -> l.joinToString(" | ") { (k, st) -> GeminiPool.label(k, l.map { it.first }) + ": " + st } }) }
-        analyseChunked(sc, "Gemini", "gm", perScene, "gemini2:${if (order.isEmpty()) model else order.joinToString(",")}:$style", style, given?.say.orEmpty()) { text, voice, note ->
+        analyseChunked(sc, "Gemini", "gm", perScene, "gemini3:${if (order.isEmpty()) model else order.joinToString(",")}:$style", style, given?.say.orEmpty()) { text, voice, note ->
             GeminiVoice.audio(Llm.speech(text, voice, model, note, careful = true, order = order) { m ->
                 // only "Auto" slips to a weaker model by itself
                 if (order.isNotEmpty() && m != order.first() || order.isEmpty() && model == GeminiVoice.AUTO && m != GeminiVoice.BEST) report("analyse",
@@ -4107,12 +4107,17 @@ class StudioActivity : LumenBase() {
             val (data0, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) } ?: try {
                 val text = GeminiVoice.text(sent, c)
                 synth(text, c.voice, note).let { a ->
-                    // much longer than its text: the note was read aloud
-                    val ms = Studio.durationMs(a.first.size, a.second)
-                    if (note.isEmpty() && marks.all { it.isEmpty() } || ms < text.length * 200L + 3000 ||
-                        StudioPrefs.voiceSync && VoiceSync.chunk(says, c, a.first, a.second, lang, note) != null) a else {
-                        L.w("studio", "voice ${k + 1}: $ms ms for ${text.length} letters, once more without the note")
-                        synth(GeminiVoice.text(said, c), c.voice, "")
+                    val how = c.scenes.mapNotNull { marks.getOrNull(it)?.let(VoiceCast::mark)?.ifEmpty { null } }.distinct().joinToString(", ")
+                    if (note.isEmpty() && how.isEmpty()) a else {
+                        // a note read before the text is cut off below; what is left is listened to
+                        val clean = (if (StudioPrefs.voiceSync) VoiceSync.chunk(says, c, a.first, a.second, lang, note) else null)?.pcm
+                        val bare = GeminiVoice.text(said, c)
+                        val ms = Studio.durationMs(a.first.size, a.second)
+                        val long = clean == null && ms >= bare.length * 200L + 3000
+                        if (!long && !noteRead(clean ?: a.first, a.second, "$note $how", bare, who, k, chunks.size)) a else {
+                            L.w("studio", "voice ${k + 1}: " + (if (long) "$ms ms for ${bare.length} letters" else "the note was read aloud") + ", once more without the note")
+                            synth(bare, c.voice, "")
+                        }
                     }
                 }.also { (p, pr) -> writeWav(f, p, pr) }
             } catch (e: LlmException) {
@@ -4171,6 +4176,15 @@ class StudioActivity : LumenBase() {
         script = sc
         ranges = ranges0
         stats = VoiceStats(take.ms, take.ms, 0, 0, all.size)
+    }
+
+    /** Listens to a voiced chunk: are the note or the intonations in it? Nobody to listen — the chunk is taken as it is. */
+    private fun noteRead(pcm: ShortArray, rate: Int, note: String, text: String, who: String, k: Int, n: Int): Boolean {
+        report("analyse", t("$who: проверяю озвучку на слух ${k + 1}/$n…", "$who: listening to the voice ${k + 1}/$n…"))
+        val heard = VoiceEar.listen(pcm, rate, VoiceEar.STUDIO, "studio") { L.w("studio", it) } ?: return false
+        val bad = GeminiVoice.leaked(heard.text, note, text)
+        L.i("studio", "voice ${k + 1} checked by ear · ${heard.model} · " + (if (bad) "note heard" else "clean") + " · " + heard.text.replace(Regex("\\s+"), " ").take(2000))
+        return bad
     }
 
     /**

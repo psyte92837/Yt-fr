@@ -146,9 +146,28 @@ object GeminiVoice {
     private val WORD = Regex("[\\p{L}]{4,}")
     private fun stems(s: String) = WORD.findAll(s.lowercase()).map { it.value.take(5) }.toSet()
 
-    /** The direction is heard in [transcript], the beginning of the speech: two of its words that are not in [text]. */
-    fun leaked(transcript: String, style: String, text: String): Boolean =
-        ((stems(style) + stems("director notes never spoken transcript speak")) - stems(text)).intersect(stems(transcript)).size >= 2
+    private val ASIDE = Regex("[\\[(][^\\])]*[\\])]")
+    private val CYRILLIC = Regex("[\\u0400-\\u04FF]{3,}")
+    /** So many words in a row that are not in the text are not a slip of the listener. */
+    private const val FOREIGN_RUN = 6
+
+    /**
+     * The direction is heard in [transcript] of the speech: two of its words that are not in [text], Russian words (the
+     * directions are Russian) in a text without them, or a long run of words that are not in the text (the voice may
+     * translate the directions).
+     */
+    fun leaked(transcript: String, style: String, text: String): Boolean {
+        // "[laughs]" is a note of the one who listened
+        val heard = ASIDE.replace(transcript, " ")
+        val own = stems(text)
+        if (((stems(style) + stems("director notes never spoken transcript speak")) - own).intersect(stems(heard)).size >= 2) return true
+        if (!CYRILLIC.containsMatchIn(text) && CYRILLIC.findAll(heard).count() >= 3) return true
+        val said = WORD.findAll(heard.lowercase()).map { it.value.take(5) in own }.toList()
+        // most words differ: the listener writes this language in his own way, nothing can be told by single words
+        if (said.count { it } * 2 < said.size) return false
+        var run = 0
+        return said.any { known -> run = if (known) 0 else run + 1; run >= FOREIGN_RUN }
+    }
 
     fun body(text: String, voice: String, style: String): String = JSONObject()
         .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject()

@@ -79,6 +79,21 @@ class GeminiVoiceTest {
     }
 
     @Test
+    fun directionInAnotherLanguageOrInTheMiddleIsHeard() {
+        val style = "Прочитай на языке: english, забавно и игриво, в бодром темпе, меняя интонацию по смыслу"
+        val text = "This tiny electric car costs less than a phone. Engineers hid the battery under the seat.\n\nNobody expected it to win the race."
+        assertFalse(GeminiVoice.leaked(text, style, text))
+        assertFalse(GeminiVoice.leaked("[laughs loudly] This tiny electrical car costs less than a phone. Engineers hit the battery under the seat. Nobody expected it to win the race.", style, text))
+        // Russian words in an English text, wherever they are
+        assertTrue(GeminiVoice.leaked("Читаем очень весело. $text", style, text))
+        assertTrue(GeminiVoice.leaked("This tiny electric car costs less than a phone. Забавно и игриво, в бодром темпе. Nobody expected it to win the race.", style, text))
+        // the voice translated the direction
+        assertTrue(GeminiVoice.leaked("Read in English, funny and playful, at a brisk pace, changing the intonation by meaning. $text", style, text))
+        // a listener that writes the language in his own letters tells nothing
+        assertFalse(GeminiVoice.leaked("Tön urtası Kırlay urmanında bıltır agaç kisä kuak artında kemder", "", "Төн уртасы. Кырлай урманында Былтыр агач кисә."))
+    }
+
+    @Test
     fun audioFromRawPcmAndWav() {
         val pcm = byteArrayOf(1, 0, -1, -1, 0, 1)
         val (a, r) = GeminiVoice.audio(answer(pcm, "audio/L16;codec=pcm;rate=24000"))

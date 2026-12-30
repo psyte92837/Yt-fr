@@ -44,6 +44,7 @@ MyVoices.kt
 VoiceCast.kt
 VoiceLangs.kt
 VoiceCastUi.kt
+VoiceEar.kt
 VoiceTone.kt
 AzureSpeech.kt
 Help.kt

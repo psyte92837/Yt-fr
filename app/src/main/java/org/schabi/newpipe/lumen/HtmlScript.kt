@@ -64,7 +64,7 @@ internal object HtmlScript {
 
     /** [s] with the author's ending [tail] as the last line, said by the one who spoke last. */
     fun withTail(s: Script, tail: String, pageMs: Long): Script {
-        val x = tail.replace(Regex("\\s+"), " ").trim()
+        val x = Endings.clean(tail)
         if (Studio.tokens(x).isEmpty() || s.lines.last().equals(x, true)) return s
         return Script(s.lines + x, if (s.marks.isEmpty()) s.marks else s.marks + max(s.marks.last(), pageMs - HtmlShow.speechMs(x)), s.roles, s.who + s.who.last(), s.how + "", s.pageMs, s.post)
     }

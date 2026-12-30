@@ -109,14 +109,8 @@ class HtmlStore(private val root: File) {
     }
 
     private fun put(p: HtmlProject): HtmlProject = synchronized(LOCK) {
-        dir(p.id).mkdirs()
         // a half-written file would lose the whole project
-        val tmp = File(dir(p.id), "project.tmp")
-        tmp.writeText(p.json().toString())
-        if (!tmp.renameTo(meta(p.id))) {
-            tmp.copyTo(meta(p.id), overwrite = true)
-            tmp.delete()
-        }
+        meta(p.id).writeWhole(p.json().toString())
         p
     }
 

@@ -807,6 +807,13 @@ fun bottomNav(ctx: Context, items: List<Pair<Ic, String>>, selected: Int, onSele
     return bar
 }
 
+/** Tells the whole text of a field after every change: the one watcher of all screens. */
+class SimpleWatcher(val on: (String) -> Unit) : android.text.TextWatcher {
+    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+    override fun afterTextChanged(s: android.text.Editable?) = on(s?.toString().orEmpty())
+}
+
 /** Tiny view DSL so screens can be built in code without XML or extra libraries (8dp grid). */
 class Col(val ctx: Context, padding: Int = 16) {
     val root = LinearLayout(ctx).apply {

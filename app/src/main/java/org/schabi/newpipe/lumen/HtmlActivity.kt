@@ -1081,7 +1081,7 @@ class HtmlActivity : LumenBase() {
         val text = store.get(p)?.episodes?.firstOrNull { it.id == id }?.text ?: throw CancellationException()
         val (by, r) = HtmlLog.step(p, id, "voice") { make(task) }
         HtmlLog.i(p, id, "voice-over: $by · ${r.ms} ms · ${r.words.size} words")
-        HtmlVoice.writeWav(store.voiceFile(p, id), r.pcm, r.rate)
+        PcmWav.write(store.voiceFile(p, id), r.pcm, r.rate)
         store.editEpisode(p, id, now()) { it.copy(voiced = text, words = r.words, voiceMs = r.ms, voiceBy = by) }
     }
 
@@ -1246,7 +1246,7 @@ class HtmlActivity : LumenBase() {
             }
         }
         val voices = if (g == null || !o.on) says.map { narrator } else g.who.map { VoiceCast.voiceOf(g.roles, it, narrator) }
-        return narrator to HtmlVoice.gemini(says, voices, if (o.emote) g?.say.orEmpty() else emptyList(), StudioPrefs.geminiModel, ClipsKit.voiceOrder, style(lang), lang, File(cacheDir, "html5_tts"), { HtmlLog.i(pid, id, it) }) { task.message = it }
+        return narrator to HtmlVoice.gemini(says, voices, if (o.emote) g?.say.orEmpty() else emptyList(), StudioPrefs.geminiModel, ClipsKit.voiceOrder, style(lang), lang, Endings.find(says, p.tail, e.lang, p.lang), File(cacheDir, "html5_tts"), { HtmlLog.i(pid, id, it) }) { task.message = it }
     }
 
     /** The voice as in "🎬 Clips": manner, own wishes, several voices, own voices, models, the prompt. */
@@ -1328,10 +1328,10 @@ class HtmlActivity : LumenBase() {
         val lang = lang("")
         val style = style(lang)
         val f = File(cacheDir, "html5_tts/try_${name.hashCode()}_${(listOf(model, style, lang) + order).hashCode()}.wav")
-        val sample = if (lang == "ru") "Привет! Я ${MyVoices.nameOf(name)}. Так будет звучать ваш ролик." else "Hi! I'm ${MyVoices.nameOf(name)}. This is how your video will sound."
+        val sample = voiceSample(MyVoices.nameOf(name), lang)
         if (f.length() <= 44) toast(t("Gemini озвучивает пример…", "Gemini is voicing a sample…"))
         Lumen.async({
-            if (f.length() <= 44) GeminiVoice.audio(Llm.speech(sample, name, model, style, "studio_tts_gemini_try", careful = true, order = order)).let { (pcm, rate) -> HtmlVoice.writeWav(f, pcm, rate) }
+            if (f.length() <= 44) GeminiSpeaker(model, order, "studio_tts_gemini_try").read(sample, name, style).let { PcmWav.write(f, it.pcm, it.rate) }
         }, { err(it) }) {
             stopPlayer()
             if (!isDestroyed) play(f)
@@ -1349,7 +1349,8 @@ class HtmlActivity : LumenBase() {
             val box = edit(t("Пожелания (необязательно): тема, тон, призыв в конце…", "Wishes (optional): the topic, tone, call at the end…"), Lumen.prefs.getString("html5_ask", "").orEmpty(), multiline = true)
             if (ClipsKit.FULL) button(t("📚 Готовые промпты и мои", "📚 Ready prompts and mine"), style = BtnStyle.TONAL) { ClipsKit.templates(this@HtmlActivity, { box.text.toString() }) { box.setText(it) } }
             langSpinner(p.id)
-            val tail = edit(t("Концовка слово в слово: «Подпишись!» (необязательно)", "The ending word for word: \"Subscribe!\" (optional)"), store.get(p.id)?.tail.orEmpty())
+            var tail = store.get(p.id)?.tail.orEmpty()
+            endingField(tail) { tail = it }
             var proof = store.get(p.id)?.proof != false
             check(t("✍ Вычитка редактором (ещё один запрос)", "✍ Proofreading (one more request)"), proof) { proof = it }
             h2(t("🎭 Герои и интонации", "🎭 Heroes and intonations"))
@@ -1364,7 +1365,7 @@ class HtmlActivity : LumenBase() {
             fun go(voice: Boolean, build: Boolean) {
                 val ask = box.text.toString().trim()
                 Lumen.prefs.edit().putString("html5_ask", ask).apply()
-                store.edit(p.id, now()) { it.copy(cast = cast, tail = tail.text.toString().trim(), proof = proof) }
+                store.edit(p.id, now()) { it.copy(cast = cast, tail = tail, proof = proof) }
                 dismiss()
                 auto(p.id, id, ask, voice, build)
             }
@@ -1424,7 +1425,8 @@ class HtmlActivity : LumenBase() {
         } catch (x: Exception) {
             HtmlLog.w(pid, id, "the script goes without proofreading: ${x.message?.take(120)}")
         }
-        r = HtmlScript.withTail(r, p.tail, i.durationMs)
+        if (p.tail.isNotBlank()) task.message = t("Готовлю концовку…", "Preparing the ending…")
+        r = HtmlScript.withTail(r, Endings.inLang(p.tail, lang, ProviderAsk(prov, listOf(prov.smartModel))) { HtmlLog.w(pid, id, it) }, i.durationMs)
         HtmlLog.i(pid, id, "script by ${prov.name} ${prov.smartModel} · $lang · page ${i.durationMs} ms (the AI says ${r.pageMs}) · " +
             r.lines.indices.joinToString(" | ") { k -> "${r.marks.getOrNull(k) ?: "?"} ${r.who.getOrElse(k) { "" }} [${r.how.getOrElse(k) { "" }}] ${r.lines[k]}" })
         val narrator = GeminiVoice.voice(StudioPrefs.geminiVoice).name
@@ -1446,6 +1448,8 @@ class HtmlActivity : LumenBase() {
         task.message = t("Перевожу сценарий: ", "Translating the script: ") + Studio.langName(p.lang) + "…"
         val l = LlmJson.call(prov, prov.smartModel, "Ты переводчик и носитель языка. Отвечаешь только JSON.", HtmlScript.translatePrompt(says, e.given?.who.orEmpty(), p.lang),
             "studio_html_translate", "studio", 8_000, { HtmlScript.proofread(it, says.size, p.lang) }, hint = "{\"lines\":[\"…\"]}", fullRetries = 2).value
+        // the ending is known by its translation when the script is voiced
+        if (l.isNotEmpty() && Endings.find(says, p.tail, e.lang, "") != null) EndingPrefs.put(Endings.clean(p.tail), p.lang, Endings.clean(l.last()))
         HtmlLog.i(pid, id, "translated to ${p.lang}: " + l.joinToString(" | "))
         store.editEpisode(pid, id, now()) { it.copy(text = l.joinToString("\n\n"), lang = p.lang) }
     }

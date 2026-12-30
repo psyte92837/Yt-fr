@@ -637,8 +637,8 @@ object Remake {
         line.put("propertyOrdering", JSONArray(listOf("scene", "from", "to", "detail", "text", "tr")))
     }
 
-    /** [text] as the voice has to say it in [lang]: Tatar gets its figures in words. */
-    fun spoken(text: String, lang: String): String = if (lang == "tt") TatarSay.say(text) else text
+    /** [text] as the voice has to say it in [lang]. */
+    fun spoken(text: String, lang: String): String = VoiceSync.said(text, lang)
 
     fun langRule(lang: String): String = VoiceLangs.rule(lang)
 
@@ -656,9 +656,6 @@ object Remake {
         val l = langRu(lang).lowercase()
         return "Прочитай " + (if (l.endsWith("ий")) "по-" + l.dropLast(1) + ", " else "") + said.joinToString(", ") + ":\n"
     }
-
-    /** Speech much longer than its text: the wishes were probably read aloud too. */
-    fun wishHeard(ms: Long, text: String): Boolean = ms > speechMs(text) * 3 + 3000
 
     const val MANNER_RULE = "\n\nПОДАЧА: в поле manner напиши, как диктору прочитать этот текст: 3–8 слов по-русски, наречия и настроение («бодро, с интригой в начале»), без цифр и двоеточий."
 
@@ -680,14 +677,14 @@ object Remake {
 
     /** [p] with the author's ending as the last line, on the last seconds; lines that reach into them are cut short. */
     fun withTail(p: RPlan, tail: String, durMs: Long): RPlan {
-        val text = tail.replace(Regex("\\s+"), " ").trim()
+        val text = Endings.clean(tail)
         if (text.isEmpty() || p.lines.any { it.detail == TAIL }) return p
         val at = max(0L, durMs - tailMs(text, durMs))
         val kept = p.lines.filter { it.fromMs < at - 700 }.map { if (it.toMs > at - GAP_MS) it.copy(toMs = max(it.fromMs + 700, at - GAP_MS)) else it }
         return p.copy(lines = kept + RLine(at, max(at + 700, durMs - TAIL_MS), text, text, detail = TAIL))
     }
 
-    /** [RLine.detail] of the author's ending: it is not proofread and stays the author's own. */
+    /** [RLine.detail] of the author's ending: it is not proofread and stays the author's own (in the language of the script, [Endings]). */
     const val TAIL = "· концовка автора"
 
     private fun scenes(o: JSONObject, durMs: Long): List<RScene> = objects(o.optJSONArray("scenes")).mapNotNull { s ->

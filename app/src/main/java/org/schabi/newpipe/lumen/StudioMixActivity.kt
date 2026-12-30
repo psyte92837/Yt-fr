@@ -1826,12 +1826,7 @@ class StudioMixActivity : LumenBase() {
             val data = rec.stop()
             if (!keep || data.size < rec.rate / 2) return
             runCatching {
-                val body = java.nio.ByteBuffer.allocate(data.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                body.asShortBuffer().put(data)
-                voiceFile.outputStream().use {
-                    it.write(Studio.wavHeader(data.size * 2, rec.rate))
-                    it.write(body.array())
-                }
+                PcmWav.write(voiceFile, data, rec.rate)
             }.onFailure { err(it); return }
             // the old subtitles belong to the old take
             wordsFile.delete()

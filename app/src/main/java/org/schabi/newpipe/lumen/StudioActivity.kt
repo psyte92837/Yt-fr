@@ -636,7 +636,7 @@ class StudioActivity : LumenBase() {
         val a = Studio.Analysis(StudioPrefs.voiceMode, sc, words, ranges, transcript, st, cuts)
         val w = words
         Lumen.async({
-            writeWav(voiceFile, p.data, p.rate)
+            PcmWav.write(voiceFile, p.data, p.rate)
             analysisFile.writeText(Studio.analysisToJson(a.copy(words = w)))
         }, { e -> L.w("studio", "save analysis: ${e.message}") }) {}
     }
@@ -657,15 +657,6 @@ class StudioActivity : LumenBase() {
             stats = a.stats
             cuts = a.cuts
             render()
-        }
-    }
-
-    private fun writeWav(f: File, pcm: ShortArray, rate: Int) {
-        val data = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        data.asShortBuffer().put(pcm)
-        f.outputStream().use {
-            it.write(Studio.wavHeader(pcm.size * 2, rate))
-            it.write(data.array())
         }
     }
 
@@ -944,11 +935,7 @@ class StudioActivity : LumenBase() {
         langPicker(this)
         if (byPrompt) comicPicker(this, CutsPrefs.cast.comic) { CutsPrefs.cast = CutsPrefs.cast.copy(comic = it) }
         if (byPrompt) {
-            h2(t("Текст в конце", "Text at the end"))
-            val tl = edit(t("Призыв в конце, слово в слово (необязательно)", "Call at the end, word for word (optional)"), CutsPrefs.tail, multiline = true)
-            tl.addTextChangedListener(typed { CutsPrefs.tail = it.trim() })
-            add(choiceChips(ctx, listOf(t("Подписывайтесь на канал!", "Subscribe to the channel!"), t("Ставьте лайк и подписывайтесь!", "Like and subscribe!"),
-                t("Ссылка на товар — в описании.", "The link to the product is in the description.")).map { it to it }, "") { tl.setText(it) }, 4)
+            endingField(CutsPrefs.tail, title = true) { CutsPrefs.tail = it }
             check(t("✍ Вычитка текста вторым запросом", "✍ Proofread the text with a second request"), CutsPrefs.proof) { CutsPrefs.proof = it }
             if (busy.isEmpty()) button(if (scriptEdit.text.isBlank()) t("✨ Написать текст", "✨ Write the text") else t("✨ Написать заново", "✨ Write again"), style = BtnStyle.TONAL) { writeScript() }
         }
@@ -980,11 +967,7 @@ class StudioActivity : LumenBase() {
         finish()
     }
 
-    private fun typed(f: (String) -> Unit) = object : android.text.TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
-        override fun afterTextChanged(s: android.text.Editable?) = f(s?.toString().orEmpty())
-    }
+    private fun typed(f: (String) -> Unit) = SimpleWatcher(f)
 
     /** The language the footage is searched on YouTube in, whatever the language of the text. */
     private fun searchLangSpinner(c: Col) = c.spinner(t("🌐 Язык поиска видео на YouTube", "🌐 Language of the YouTube search"),
@@ -1161,10 +1144,7 @@ class StudioActivity : LumenBase() {
         add(choiceChips(ctx, StudioOverlayUi.PLACES_Y.map { (y, ru, en) -> y.toString() to t(ru, en) }, StudioPrefs.over.subY.toString()) { StudioPrefs.over = StudioPrefs.over.copy(subY = it.toFloat()) }, 4)
         muted(t("Место работает с готовым стилем субтитров.", "The place works with a ready subtitle style."))
 
-        h2(t("Текст в конце", "Text at the end"))
-        val tl = edit(t("Призыв в конце, слово в слово (необязательно)", "Call at the end, word for word (optional)"), CutsPrefs.tail, multiline = true)
-        tl.addTextChangedListener(typed { CutsPrefs.tail = it.trim() })
-        add(choiceChips(ctx, listOf(t("Подписывайтесь на канал!", "Subscribe to the channel!"), t("Ставьте лайк и подписывайтесь!", "Like and subscribe!")).map { it to it }, "") { tl.setText(it) }, 4)
+        endingField(CutsPrefs.tail, title = true) { CutsPrefs.tail = it }
         check(t("✍ Вычитка текста вторым запросом", "✍ Proofread the text with a second request"), CutsPrefs.proof) { CutsPrefs.proof = it }
         var whole = Lumen.prefs.getBoolean("cuts_retell_whole", true)
         check(t("🚀 Сразу подобрать кадры, озвучить и собрать", "🚀 Find the shots, voice and build at once"), whole) { whole = it; Lumen.prefs.edit().putBoolean("cuts_retell_whole", it).apply() }
@@ -1658,27 +1638,27 @@ class StudioActivity : LumenBase() {
         }
     }
 
+    private fun playSample(f: File) {
+        musicPreview?.let { runCatching { it.stop() }; it.release() }
+        musicPreview = MediaPlayer().apply {
+            setDataSource(f.absolutePath)
+            setOnPreparedListener { it.start() }
+            setOnErrorListener { _, _, _ -> toast(t("Не удалось проиграть", "Cannot play")); true }
+            prepareAsync()
+        }
+    }
+
     /** A short sample of an Azure voice in the current tone (kept on disk: the free tier counts characters). */
     private fun tryAzure(v: AzureSpeech.Voice) {
         val tone = StudioPrefs.tone
         val degree = StudioPrefs.azureDegree
         val f = File(File(cacheDir, "azure_try").apply { mkdirs() }, "${v.shortName}_${tone}_${degree}_${StudioPrefs.rate}.wav")
-        fun play() {
-            musicPreview?.let { runCatching { it.stop() }; it.release() }
-            musicPreview = MediaPlayer().apply {
-                setDataSource(f.absolutePath)
-                setOnPreparedListener { it.start() }
-                setOnErrorListener { _, _, _ -> toast(t("Не удалось проиграть", "Cannot play")); true }
-                prepareAsync()
-            }
-        }
-        if (f.length() > 44) return play()
+        if (f.length() > 44) return playSample(f)
         val lang = lang()
-        val sample = if (lang == "ru") "Привет! Я ${v.name}. Так будет звучать ваш ролик." else "Hi! I'm ${v.name}. This is how your video will sound."
-        val style = AzureSpeech.styleFor(tone, v.styles)
-        val (r, p) = AzureSpeech.prosody(tone, StudioPrefs.rate, style != null)
+        val sample = voiceSample(v.name, lang)
         val region = StudioPrefs.azureRegion
-        Lumen.async({ f.writeBytes(Llm.azureSpeech(AzureSpeech.ssml(sample, v, lang, style, degree, r, p), region, v.shortName, sample.length, "studio_tts_azure_try")) }, ::err) { play() }
+        val speed = StudioPrefs.rate
+        Lumen.async({ f.writeBytes(AzureSpeaker(region, listOf(v), lang, tone, degree, speed, "studio_tts_azure_try").wav(sample, v.shortName)) }, ::err) { playSample(f) }
     }
 
     /** A short sample of a Gemini voice (kept on disk: every sample is a request of the daily limit). */
@@ -1686,22 +1666,12 @@ class StudioActivity : LumenBase() {
         val model = StudioPrefs.geminiModel
         val order = voiceOrder()
         val f = File(File(cacheDir, "gemini_try").apply { mkdirs() }, "${name}_${(order.firstOrNull() ?: model)}_${geminiDirection().hashCode()}.wav")
-        fun play() {
-            musicPreview?.let { runCatching { it.stop() }; it.release() }
-            musicPreview = MediaPlayer().apply {
-                setDataSource(f.absolutePath)
-                setOnPreparedListener { it.start() }
-                setOnErrorListener { _, _, _ -> toast(t("Не удалось проиграть", "Cannot play")); true }
-                prepareAsync()
-            }
-        }
-        if (f.length() > 44) return play()
+        if (f.length() > 44) return playSample(f)
         toast(t("Gemini озвучивает пример…", "Gemini is voicing a sample…"))
-        val sample = if (lang() == "ru") "Привет! Я ${MyVoices.nameOf(name)}. Так будет звучать ваш ролик." else "Hi! I'm ${MyVoices.nameOf(name)}. This is how your video will sound."
+        val sample = voiceSample(MyVoices.nameOf(name), lang())
         Lumen.async({
-            val (pcm, rate) = GeminiVoice.audio(Llm.speech(sample, name, model, geminiDirection(), "studio_tts_gemini_try", careful = true, order = order))
-            writeWav(f, pcm, rate)
-        }, { e -> if (!voiceSpent(e) { tryGemini(name) }) err(e) }) { play() }
+            GeminiSpeaker(model, order, "studio_tts_gemini_try").read(sample, name, geminiDirection()).let { PcmWav.write(f, it.pcm, it.rate) }
+        }, { e -> if (!voiceSpent(e) { tryGemini(name) }) err(e) }) { playSample(f) }
     }
 
     /** The daily limit of the voice model: which keys are out and until when, and a way on with the spare models ([again]). */
@@ -2517,7 +2487,7 @@ class StudioActivity : LumenBase() {
     private fun storeMusic(p: StudioAudio.Pcm) {
         if (p.data.isEmpty()) error(t("В файле нет звука", "No sound in the file"))
         val pcm44 = Studio.normalize(Studio.resample(p.data, p.rate, 44_100), 0.7)
-        writeWav(musicFile, pcm44, 44_100)
+        PcmWav.write(musicFile, pcm44, 44_100)
     }
 
     private fun pickMusic() {
@@ -3591,7 +3561,7 @@ class StudioActivity : LumenBase() {
         }
     }
 
-    /** A text of the Cuts just written: proofread when that is on, with the author's ending last, word for word. */
+    /** A text of the Cuts just written: proofread when that is on, with the author's ending last, in the language of the text. */
     private fun finished(sc0: SScript): SScript {
         var sc = sc0
         if (CutsPrefs.proof) {
@@ -3602,9 +3572,12 @@ class StudioActivity : LumenBase() {
                     "You proofread scripts as a native speaker. Answer with JSON only.", if (longScript()) 16_000 else 8000) { StudioAssist.parse(it) }.script
             }?.takeIf { it.scenes.size >= sc.scenes.size / 2 }?.let { sc = it }
         }
-        val tail = CutsPrefs.tail.trim()
-        if (tail.isNotEmpty() && sc.scenes.lastOrNull()?.say?.trim() != tail) sc = sc.copy(scenes = sc.scenes + SScene(tail))
-        return sc
+        val says = sc.scenes.map { it.say }
+        if (CutsPrefs.tail.isBlank() || Endings.find(says, CutsPrefs.tail, "", "") != null) return sc
+        report("ai_script", t("Готовлю концовку…", "Preparing the ending…"))
+        val prov = AiTasks.requireProvider()
+        val lang = Endings.langOf(says, lang(), StudioPrefs.voiceLang)
+        return sc.copy(scenes = sc.scenes + SScene(Endings.inLang(CutsPrefs.tail, lang, asker(prov, true)) { L.w("studio", it) }))
     }
 
     /** The laid out scenes still say what is in the text field (a recorded voice has no text of its own). */
@@ -3827,26 +3800,10 @@ class StudioActivity : LumenBase() {
     private fun cutsModels(prov: Provider): List<String> = if (task == StudioTask.CUTS && prov == Provider.GEMINI) ClipsKit.textModels() else emptyList()
 
     /**
-     * [call] with the models of the Clips in turn, as in "🎬 Clips": a limit, an overload, a timeout or a broken answer
+     * Prompts go to the models of the Clips in turn, as in "🎬 Clips": a limit, an overload, a timeout or a broken answer
      * passes to the next one; a bad key or a blocked region stops at once. Elsewhere — the fast or smart model of the settings.
      */
-    private fun <T> eachModel(prov: Provider, fast: Boolean, call: (String) -> T): T {
-        val models = cutsModels(prov).ifEmpty { listOf(if (fast) prov.fastModel else prov.smartModel) }
-        var last: Exception? = null
-        for ((n, m) in models.withIndex()) {
-            if (cancel) throw java.util.concurrent.CancellationException()
-            try {
-                return call(m)
-            } catch (e: java.util.concurrent.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                last = e
-                if (n == models.lastIndex || (e is LlmException && e.code in listOf(400, 401, 403))) throw e
-                L.w("studio", "model $m: ${e.javaClass.simpleName}: ${e.message?.take(200)} → ${models[n + 1]}")
-            }
-        }
-        throw last ?: IllegalStateException("no model")
-    }
+    private fun asker(prov: Provider, fast: Boolean) = ProviderAsk(prov, cutsModels(prov).ifEmpty { listOf(if (fast) prov.fastModel else prov.smartModel) }, fullRetries = 1) { cancel }
 
     private fun aiScript(key: String, vars: Map<String, String>, limit: Int): SScript =
         aiJson(key, vars, "You write scripts for explainer videos. Answer with JSON only.", limit) { Studio.parseScript(it) }
@@ -3858,7 +3815,7 @@ class StudioActivity : LumenBase() {
         if (cancel) throw java.util.concurrent.CancellationException()
         val prov = AiTasks.requireProvider()
         // a broken answer is fixed alone, a cut one is continued; the whole request goes again only after that (LlmJson)
-        val out = eachModel(prov, fast) { m -> LlmJson.call(prov, m, system, Prompts.fill(key, vars), key, "studio", limit0, parse,
+        val out = asker(prov, fast).each { m -> LlmJson.call(prov, m, system, Prompts.fill(key, vars), key, "studio", limit0, parse,
             arrayKey = arrayKey, fullRetries = if (cutsModels(prov).size > 1) 1 else 2) }
         lastTokens = out.inTokens to out.outTokens
         if (key == "studio_script" || key == "studio_script_video") noteBy("text", out.model, if (prov == Provider.GEMINI) GeminiPool.used else "")
@@ -3916,7 +3873,7 @@ class StudioActivity : LumenBase() {
         Lumen.async({ writeTake(take, rec.rate) }, ::err) { render() }
     }
 
-    private fun writeTake(pcm: ShortArray, rate: Int) = writeWav(takeFile, pcm, rate)
+    private fun writeTake(pcm: ShortArray, rate: Int) = PcmWav.write(takeFile, pcm, rate)
 
     private fun importAudio(uri: Uri) {
         busy = "import"
@@ -4164,13 +4121,10 @@ class StudioActivity : LumenBase() {
             report("analyse", t("Расшифровка через ИИ ${k + 1}/${chunks.size}…", "AI transcription ${k + 1}/${chunks.size}…"))
             val from = (c.startMs * take.rate / 1000).toInt().coerceIn(0, take.data.size)
             val to = (c.endMs * take.rate / 1000).toInt().coerceIn(from, take.data.size)
-            val pcm16 = Studio.resample(take.data.copyOfRange(from, to), take.rate, StudioRecognizer.RATE)
-            val body = java.nio.ByteBuffer.allocate(pcm16.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            body.asShortBuffer().put(pcm16)
-            val wav = Studio.wavHeader(pcm16.size * 2, StudioRecognizer.RATE) + body.array()
+            val sound = PcmWav.base64(take.data.copyOfRange(from, to), take.rate, StudioRecognizer.RATE)
             val r = Llm.complete(prov, prov.fastModel, "You transcribe speech exactly. Answer with the plain text only.",
                 Prompts.fill("studio_stt", emptyMap()), maxTokens = 8192, task = "studio_stt", pid = "studio",
-                image = android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP), imageMime = "audio/wav")
+                image = sound, imageMime = "audio/wav")
             Studio.cleanTranscript(r.text).takeIf { it.isNotBlank() }?.let { c to it }
         }
     }
@@ -4314,13 +4268,16 @@ class StudioActivity : LumenBase() {
         else sc.scenes.map { s -> StudioToon.find(cast, s.who).let { if (it >= 0) castVoices[it] else narrator } }
         L.i("studio", "voice: Gemini $model, narrator $narrator, ${sc.scenes.size} scenes, language ${lang()}, note: $style")
         runCatching { L.i("studio", "gemini keys: switching ${Settings.geminiRotate} · " + GeminiPool.status().let { l -> l.joinToString(" | ") { (k, st) -> GeminiPool.label(k, l.map { it.first }) + ": " + st } }) }
-        analyseChunked(sc, "Gemini", "gm", perScene, "gemini3:${if (order.isEmpty()) model else order.joinToString(",")}:$style", style, given?.say.orEmpty()) { text, voice, note ->
-            GeminiVoice.audio(Llm.speech(text, voice, model, note, careful = true, order = order) { m ->
-                // only "Auto" slips to a weaker model by itself
-                if (order.isNotEmpty() && m != order.first() || order.isEmpty() && model == GeminiVoice.AUTO && m != GeminiVoice.BEST) report("analyse",
-                    "⚠ " + t("Озвучивает запасная модель ", "A spare voice model is reading: ") + GeminiVoice.shortName(m) + "…")
-            }).also { noteBy("voice", Llm.speechUsed); L.i("studio", "voiced by ${Llm.speechUsed} · ${GeminiPool.used} · $voice · ${text.length} letters → ${Studio.durationMs(it.first.size, it.second)} ms") }
+        val speaker = GeminiSpeaker(model, order, "studio_tts_gemini") { m ->
+            // only "Auto" slips to a weaker model by itself
+            if (order.isNotEmpty() && m != order.first() || order.isEmpty() && model == GeminiVoice.AUTO && m != GeminiVoice.BEST) report("analyse",
+                "⚠ " + t("Озвучивает запасная модель ", "A spare voice model is reading: ") + GeminiVoice.shortName(m) + "…")
         }
+        val says = sc.scenes.map { it.say }
+        val end = if (task == StudioTask.CUTS) Endings.find(says, CutsPrefs.tail, "", StudioPrefs.voiceLang) else null
+        if (end != null) L.i("studio", "the author's ending is said in the language of the script: ${end.lang.ifEmpty { "not named" }}")
+        analyseChunked(sc, "Gemini", "gm", perScene, "gemini3:${if (order.isEmpty()) model else order.joinToString(",")}:$style", speaker,
+            VoiceScript(says, lang(), style, given?.say.orEmpty(), end))
     }
 
     /** Roles and intonations of a text of the Cuts: given out by the AI once, "@Name:" of the author stays. */
@@ -4332,8 +4289,7 @@ class StudioActivity : LumenBase() {
         CutsPrefs.given?.takeIf { it.of == key && it.who.size == says.size }?.let { return it }
         report("analyse", t("ИИ раздаёт роли и интонации…", "AI is giving out the roles and intonations…"))
         val prov = AiTasks.requireProvider()
-        val text = VoiceCast.givePrompt(Prompts.get("voice_cast"), says, o, sc.title, named) + "\n\nОтвет — строго JSON по схеме: " + VoiceCast.giveSchema(o)
-        val g = eachModel(prov, false) { m -> LlmJson.call(prov, m, VoiceCast.SYSTEM, text, "voice_cast", "studio", 12_000, { VoiceCast.given(it, says.size, o, named) }, fullRetries = 1).value }
+        val g = CastGiver.give(asker(prov, false), says, o, sc.title, named)
         val roles = VoiceCast.voiced(g.roles, o, narrator)
         L.i("studio", "roles: " + roles.joinToString { "${it.name} → ${it.voice}" })
         return CutsCast(key, roles, g.who, g.say).also { CutsPrefs.given = it }
@@ -4359,13 +4315,8 @@ class StudioActivity : LumenBase() {
         val perScene = sc.scenes.map { s -> StudioToon.find(cast, s.who).let { if (it >= 0) castVoices[it] else narrator.shortName } }
         val tone = StudioPrefs.tone
         val degree = StudioPrefs.azureDegree
-        analyseChunked(sc, "Azure", "az", perScene, "azure:$region:$tone:$degree:${StudioPrefs.rate}") { text, name, _ ->
-            val v = ofLang.first { it.shortName == name }
-            val style = AzureSpeech.styleFor(tone, v.styles)
-            val (r, p) = AzureSpeech.prosody(tone, StudioPrefs.rate, style != null)
-            Studio.readWav(Llm.azureSpeech(AzureSpeech.ssml(text, v, lang(), style, degree, r, p), region, name, text.length))
-                ?: error(t("Azure вернул не WAV", "Azure did not return a WAV"))
-        }
+        analyseChunked(sc, "Azure", "az", perScene, "azure:$region:$tone:$degree:${StudioPrefs.rate}",
+            AzureSpeaker(region, ofLang, lang(), tone, degree, StudioPrefs.rate), VoiceScript(sc.scenes.map { it.say }, lang()))
     }
 
     /** Gender of each character's Edge voice (null = unknown). */
@@ -4375,16 +4326,10 @@ class StudioActivity : LumenBase() {
     /**
      * Voices the script by chunks of neighbouring scenes with one voice (few requests), caching every chunk on disk
      * so an interrupted run continues; words are spread over the speech parts (these services give no word marks).
-     * A chunk with the [note] for the narrator read aloud is asked for once more without it.
      */
-    private fun analyseChunked(sc: SScript, who: String, prefix: String, perScene: List<String>, salt: String, note: String = "", marks: List<String> = emptyList(),
-                               synth: (String, String, String) -> Pair<ShortArray, Int>) {
-        val says = sc.scenes.map { it.say }
-        val lang = lang()
-        // the voice gets figures in words where it would say them in Russian; the subtitles keep the figures
-        val said = says.map { if (lang == "tt") TatarSay.say(it) else it }
-        // intonations stand before the text of a scene and are never spoken
-        val sent = said.mapIndexed { i, s -> VoiceCast.marked(s, marks.getOrElse(i) { "" }) }
+    private fun analyseChunked(sc: SScript, who: String, prefix: String, perScene: List<String>, salt: String, speaker: Speaker, sent: VoiceScript) {
+        val says = sent.says
+        val lang = sent.lang
         val n = says.size
         // a dialogue of the Cuts: all scenes of one voice in one request, then every scene goes to its place
         val apart = task == StudioTask.CUTS && perScene.distinct().size > 1
@@ -4392,49 +4337,46 @@ class StudioActivity : LumenBase() {
         val pieces = arrayOfNulls<Pair<ShortArray, List<SWord>>>(n)
         if (chunks.isEmpty()) error(t("Сценарий пустой", "The script is empty"))
         val tmp = File(cacheDir, "studio_tts").apply { mkdirs() }
-        val keys = chunks.map { c -> prefix + StudioTtsCache.key(salt + "\n" + GeminiVoice.text(sent, c), TtsOptions(c.voice)) }
+        val keys = chunks.map { c -> prefix + sent.key(salt, c) }
         val chunks16 = mutableListOf<ShortArray>()
         val all = mutableListOf<SWord>()
         val rs = arrayOfNulls<IntRange>(n)
         var len = 0
         var rate = 24_000
+        var part = 0
+        val reader = ChunkReader(speaker, sent, object : VoiceWatch {
+            override fun listening() = report("analyse", t("$who: проверяю озвучку на слух ${part + 1}/${chunks.size}…", "$who: listening to the voice ${part + 1}/${chunks.size}…"))
+            override fun info(s: String) { L.i("studio", "voice ${part + 1}: $s") }
+            override fun warn(s: String) { L.w("studio", "voice ${part + 1}: $s") }
+        }, StudioPrefs.voiceSync) { pcm, r -> VoiceEar.listen(pcm, r, VoiceEar.STUDIO, "studio") { L.w("studio", it) } }
         report("analyse", t("$who озвучивает 0/${chunks.size}", "$who is voicing 0/${chunks.size}"))
         chunks.forEachIndexed { k, c ->
             if (cancel) throw java.util.concurrent.CancellationException()
             // a chunk voiced in an earlier, interrupted attempt is taken from disk: no second request
-            val f = File(tmp, keys[k] + ".wav")
-            val (data0, r) = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) } ?: try {
-                val text = GeminiVoice.text(sent, c)
-                synth(text, c.voice, note).let { a ->
-                    val how = c.scenes.mapNotNull { marks.getOrNull(it)?.let(VoiceCast::mark)?.ifEmpty { null } }.distinct().joinToString(", ")
-                    if (note.isEmpty() && how.isEmpty()) a else {
-                        // a note read before the text is cut off below; what is left is listened to
-                        val clean = (if (StudioPrefs.voiceSync) VoiceSync.chunk(says, c, a.first, a.second, lang, note) else null)?.pcm
-                        val bare = GeminiVoice.text(said, c)
-                        val ms = Studio.durationMs(a.first.size, a.second)
-                        val long = clean == null && ms >= bare.length * 200L + 3000
-                        if (!long && !noteRead(clean ?: a.first, a.second, "$note $how", bare, who, k, chunks.size)) a else {
-                            L.w("studio", "voice ${k + 1}: " + (if (long) "$ms ms for ${bare.length} letters" else "the note was read aloud") + ", once more without the note")
-                            synth(bare, c.voice, "")
-                        }
-                    }
-                }.also { (p, pr) -> writeWav(f, p, pr) }
+            part = k
+            val got = try {
+                reader.read(c, File(tmp, keys[k] + ".wav"))
             } catch (e: LlmException) {
                 throw LlmException(e.message.orEmpty() + t(" Озвучено кусков: $k из ${chunks.size}, они сохранены — «🔍 Разметить сцены» продолжит с остальных.",
                     " Chunks voiced: $k of ${chunks.size}, they are kept: \"🔍 Lay out scenes\" continues with the rest."), e.raw, e.code)
             }
-            if (k == 0) rate = r
-            var data = if (r == rate) data0 else Studio.resample(data0, r, rate)
+            val s = got.sound
+            if (!got.kept && s.model.isNotEmpty()) {
+                noteBy("voice", s.model, s.key)
+                L.i("studio", "voiced by ${s.model} · ${s.key} · ${c.voice} · ${sent.text(c).length} letters → ${s.ms} ms")
+            }
+            if (k == 0) rate = s.rate
+            var data = if (s.rate == rate) s.pcm else Studio.resample(s.pcm, s.rate, rate)
             L.i("studio", "voice ${k + 1}/${chunks.size}: ${Studio.durationMs(data.size, rate)} ms")
             val sync = if (!StudioPrefs.voiceSync) null else {
                 report("analyse", t("$who: ищу слова в записи ${k + 1}/${chunks.size}…", "$who: finding the words in the sound ${k + 1}/${chunks.size}…"))
-                VoiceSync.chunk(says, c, data, rate, lang, note).also {
+                VoiceSync.chunk(says, c, data, rate, lang, sent.note(c)).also {
                     L.i("studio", if (it == null) "words not found" else "words found" + if (it.lead > 0) ", the note was read aloud: ${it.lead} ms cut off" else "")
                 }
             }
             if (sync != null) data = sync.pcm
             if (apart) {
-                ClipsKit.cut(says, c, data, rate, said, sync).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
+                ClipsKit.cut(says, c, data, rate, sent.plain, sync).forEachIndexed { j, p -> pieces[c.scenes[j]] = p }
                 report("analyse", t("$who озвучивает ${k + 1}/${chunks.size}", "$who is voicing ${k + 1}/${chunks.size}"))
                 return@forEachIndexed
             }
@@ -4477,15 +4419,6 @@ class StudioActivity : LumenBase() {
         stats = VoiceStats(take.ms, take.ms, 0, 0, all.size)
     }
 
-    /** Listens to a voiced chunk: are the note or the intonations in it? Nobody to listen — the chunk is taken as it is. */
-    private fun noteRead(pcm: ShortArray, rate: Int, note: String, text: String, who: String, k: Int, n: Int): Boolean {
-        report("analyse", t("$who: проверяю озвучку на слух ${k + 1}/$n…", "$who: listening to the voice ${k + 1}/$n…"))
-        val heard = VoiceEar.listen(pcm, rate, VoiceEar.STUDIO, "studio") { L.w("studio", it) } ?: return false
-        val bad = GeminiVoice.leaked(heard.text, note, text)
-        L.i("studio", "voice ${k + 1} checked by ear · ${heard.model} · " + (if (bad) "note heard" else "clean") + " · " + heard.text.replace(Regex("\\s+"), " ").take(2000))
-        return bad
-    }
-
     /**
      * The voice gives no word marks: an AI that hears audio (Gemini, or the free AIs through Gemini) tells
      * when every phrase of the chunk is said; the answer is kept next to the chunk. Null without such an AI,
@@ -4502,14 +4435,10 @@ class StudioActivity : LumenBase() {
         if (ph.size < 2) return null
         report("analyse", t("$who: ИИ слушает темп ${k + 1}/$n…", "$who: AI listens to the pace ${k + 1}/$n…"))
         return try {
-            val pcm16 = Studio.resample(pcm, rate, StudioRecognizer.RATE)
-            val body = java.nio.ByteBuffer.allocate(pcm16.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            body.asShortBuffer().put(pcm16)
-            val wav = Studio.wavHeader(pcm16.size * 2, StudioRecognizer.RATE) + body.array()
             val r = Llm.complete(prov, prov.fastModel, "You time speech in audio. Answer with JSON only.",
                 Prompts.fill("studio_tts_timing", mapOf("phrases" to GeminiVoice.phraseList(flat, ph))), json = true, maxTokens = 4000,
                 task = "studio_tts_timing", pid = "studio", schema = GeminiVoice.TIMING_SCHEMA,
-                image = android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP), imageMime = "audio/wav")
+                image = PcmWav.base64(pcm, rate, StudioRecognizer.RATE), imageMime = "audio/wav")
             val ok = GeminiVoice.parseTiming(r.text, ph.size, pcm.size * 1000L / rate) != null
             if (ok) cache.writeText(r.text) else L.w("studio", "voice timing: the answer does not fit")
             r.text.takeIf { ok }

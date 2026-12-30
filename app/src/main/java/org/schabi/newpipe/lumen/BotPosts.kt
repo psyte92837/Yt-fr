@@ -27,14 +27,7 @@ object BotPosts {
     fun <T> update(id: String, change: (PostsData) -> T): T = synchronized(lock) {
         val d = load(id)
         val r = change(d)
-        val f = file(id)
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(d.toJson().toString())
-        if (!tmp.renameTo(f)) {
-            f.writeText(tmp.readText())
-            tmp.delete()
-        }
+        file(id).writeWhole(d.toJson().toString())
         r
     }
 

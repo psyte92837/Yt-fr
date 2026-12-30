@@ -7,8 +7,6 @@ package org.schabi.newpipe.lumen
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -281,11 +279,7 @@ class BiteActivity : LumenBase() {
         if (lk?.stream?.isNotEmpty() == true) button(t("▶ Проверить кусок", "▶ Check the piece"), style = BtnStyle.TEXT) { checkPiece() }
     }
 
-    private fun changed(f: (String) -> Unit) = object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-        override fun afterTextChanged(s: Editable?) = f(s?.toString().orEmpty())
-    }
+    private fun changed(f: (String) -> Unit) = SimpleWatcher(f)
 
     private fun showLen() {
         val r = Bite.range(fromText, toText, durMs)

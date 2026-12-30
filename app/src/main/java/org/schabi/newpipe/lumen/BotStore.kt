@@ -18,15 +18,7 @@ object Bots {
 
     private fun dir(id: String) = File(root, id).also { it.mkdirs() }
 
-    private fun writeAtomic(f: File, text: String) {
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.writeText(text)
-            tmp.delete()
-        }
-    }
+    private fun writeAtomic(f: File, text: String) = f.writeWhole(text)
 
     fun list(): List<BotInfo> = synchronized(lock) {
         root.listFiles()?.mapNotNull { d ->
@@ -220,9 +212,7 @@ class BotDb(private val file: File) {
         if (json == null) map.remove(key) else map.put(key, json)
         val text = map.toString()
         if (text.length > 5_000_000) throw IllegalStateException("bot storage is over 5 MB")
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(file)) file.writeText(text)
+        file.writeWhole(text)
     }
 
     @Synchronized fun keys(prefix: String): List<String> = map.keys().asSequence().filter { it.startsWith(prefix) }.sorted().toList()

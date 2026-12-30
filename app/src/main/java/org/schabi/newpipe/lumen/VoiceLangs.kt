@@ -19,6 +19,13 @@ object VoiceLangs {
 
     fun ru(code: String): String = ALL.firstOrNull { it.first == code && code.isNotEmpty() }?.second ?: code
 
+    /** Russian name of the language [code], lower case; a language that is not in [ALL] is named too. */
+    fun name(code: String): String = ALL.firstOrNull { it.first == code && code.isNotEmpty() }?.second?.lowercase()
+        ?: java.util.Locale(code).getDisplayLanguage(java.util.Locale("ru")).lowercase().ifBlank { code }
+
+    /** How a text is said in the language [code], for a direction: «по-татарски», «на языке: хинди». */
+    fun how(code: String): String = name(code).let { if (it.endsWith("ий")) "по-" + it.dropLast(1) else "на языке: $it" }
+
     /** Languages whose figures a voice tends to read in Russian (Tatar is done by [TatarSay]). */
     private val SPELL = setOf("ba", "kk", "ky", "uz", "az", "tg", "cv")
 

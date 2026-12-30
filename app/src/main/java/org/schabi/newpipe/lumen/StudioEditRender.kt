@@ -611,13 +611,7 @@ object StudioEditStore {
     fun list(ctx: Context): List<EProject> = root(ctx).listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { load(it) }.sortedByDescending { it.created }
 
     fun save(ctx: Context, p: EProject) {
-        val d = dir(ctx, p.id).apply { mkdirs() }
-        val tmp = File(d, "$FILE.tmp")
-        tmp.writeText(StudioEdit.toJson(p).toString())
-        if (!tmp.renameTo(File(d, FILE))) {
-            File(d, FILE).writeText(tmp.readText())
-            tmp.delete()
-        }
+        File(dir(ctx, p.id), FILE).writeWhole(StudioEdit.toJson(p).toString())
     }
 
     fun words(ctx: Context, id: String): List<SWord> =

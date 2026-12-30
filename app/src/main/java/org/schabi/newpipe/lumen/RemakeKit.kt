@@ -4,8 +4,6 @@
  */
 package org.schabi.newpipe.lumen
 
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -17,11 +15,7 @@ import android.widget.LinearLayout
 
 private val ru get() = Settings.lang == "ru"
 
-internal fun typing(f: (String) -> Unit) = object : TextWatcher {
-    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-    override fun afterTextChanged(s: Editable?) = f(s?.toString().orEmpty())
-}
+internal fun typing(f: (String) -> Unit) = SimpleWatcher(f)
 
 internal fun transLabel(id: String) = "⇆ " + EditColor.transName(id)
 

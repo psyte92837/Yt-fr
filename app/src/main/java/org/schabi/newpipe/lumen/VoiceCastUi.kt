@@ -5,13 +5,9 @@
 package org.schabi.newpipe.lumen
 
 import android.content.pm.PackageManager
-import android.text.Editable
-import android.text.TextWatcher
 import android.util.Base64
 import android.view.View
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /*
  * Controls of several voices, shared by "🎬 Clips" and the Cuts of the Studio: a joking style, roles, intonations and
@@ -20,11 +16,7 @@ import java.nio.ByteOrder
 
 private val ru get() = Settings.lang == "ru"
 
-private fun written(f: (String) -> Unit) = object : TextWatcher {
-    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-    override fun afterTextChanged(s: Editable?) = f(s?.toString().orEmpty())
-}
+private fun written(f: (String) -> Unit) = SimpleWatcher(f)
 
 /** The joking style of a text the AI writes ("" — serious). */
 internal fun comicPicker(c: Col, start: String, onChange: (String) -> Unit) = with(c) {
@@ -96,9 +88,7 @@ private fun LumenBase.play(base64: String) {
 /** A recording as Google takes it: mono, 16 bit, [MyVoices.RATE], a WAV file in base64. */
 private fun wav(pcm: ShortArray, rate: Int): String {
     val p = Studio.normalize(Studio.resample(pcm, rate, MyVoices.RATE))
-    val b = ByteBuffer.allocate(p.size * 2).order(ByteOrder.LITTLE_ENDIAN)
-    b.asShortBuffer().put(p)
-    return Base64.encodeToString(Studio.wavHeader(p.size * 2, MyVoices.RATE) + b.array(), Base64.NO_WRAP)
+    return PcmWav.base64(p, MyVoices.RATE, MyVoices.RATE)
 }
 
 /** "🎤 My voices": invent one by a description or copy one's own; [done] — the list may have changed. */

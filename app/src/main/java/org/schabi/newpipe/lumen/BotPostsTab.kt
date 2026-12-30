@@ -4,8 +4,6 @@
  */
 package org.schabi.newpipe.lumen
 
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -26,11 +24,7 @@ class BotPostsTab(private val a: LumenBase, private val botId: String, private v
     private var showGuide: Boolean? = null
 
     private fun EditText.bind(set: (String) -> Unit): EditText = apply {
-        addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
-            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) = set(s?.toString().orEmpty())
-        })
+        addTextChangedListener(SimpleWatcher { set(it) })
     }
 
     /** Title on the left, a small button on the right. */

@@ -7,8 +7,6 @@ package org.schabi.newpipe.lumen
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.widget.EditText
 import org.json.JSONObject
 
@@ -63,11 +61,7 @@ class SearchTranscriptsActivity : LumenBase() {
                 "A word or phrase and filters — Lumen searches YouTube in the background and puts the transcripts of every found video into one file " +
                 "(title, link, channel, length, date, views, likes, transcript, description) in Downloads/Lumen."))
             val e = edit(t("Что искать", "What to search"), query) { go() } as EditText
-            e.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: Editable?) { query = s?.toString().orEmpty() }
-            })
+            e.addTextChangedListener(SimpleWatcher { query = it })
         }
         c.card {
             add(text(ctx, t("Фильтры", "Filters"), Type.TITLE_M, bold = true), 0)
@@ -111,11 +105,7 @@ class SearchTranscriptsActivity : LumenBase() {
             add(text(ctx, t("Своими словами", "In your own words"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
             val own = add(edt(ctx, t("Например: только разборы с практикой, без новостей и реакций", "E.g. only walkthroughs with practice, no news or reactions"),
                 f.custom, multiline = true), 4) as EditText
-            own.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: Editable?) { filter = filter.copy(custom = s?.toString().orEmpty().take(400)) }
-            })
+            own.addTextChangedListener(SimpleWatcher { filter = filter.copy(custom = it.take(400)) })
             val projects = runCatching { Store.projects().filter { !it.archived && it.phrase.isNotBlank() }.take(8) }.getOrDefault(emptyList())
             if (projects.isNotEmpty()) {
                 add(text(ctx, t("Тема моего проекта", "My project's topic"), Type.LABEL, bold = true, color = Palette.MUTED), 12)

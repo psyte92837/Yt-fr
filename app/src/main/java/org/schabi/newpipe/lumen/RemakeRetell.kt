@@ -350,7 +350,7 @@ object RemakeRetell {
         val tmp = File(out.path + ".part")
         try {
             StudioEditRender.still(b, i.durMs, tmp, maxOf(w, h), 30)
-            if (!tmp.renameTo(out)) tmp.copyTo(out, overwrite = true)
+            out.takeOver(tmp)
         } finally {
             b.recycle()
             tmp.delete()
@@ -432,12 +432,6 @@ object RemakeRetell {
         }
     }
 
-    fun wav(f: File, pcm: ShortArray, rate: Int) {
-        val b = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        b.asShortBuffer().put(pcm)
-        f.outputStream().use { it.write(Studio.wavHeader(pcm.size * 2, rate)); it.write(b.array()) }
-    }
-
     /** [p] with the music of [i] under it, from the beginning to the end; what was put here before is replaced. */
     fun music(i: RItem, p: EProject, pdir: File): EProject {
         val rest = p.blocks.filter { it.ask != MUSIC }
@@ -447,7 +441,7 @@ object RemakeRetell {
         val f = File(pdir, "retell_music")
         val mood = RetellMusic.pick(i.opt.music, i.plan?.sound.orEmpty(), i.opt.tone, i.plan?.title.orEmpty())
         val (name, ms) = if (mood != null) {
-            wav(f, RetellMusic.render(mood, total), RetellMusic.RATE)
+            PcmWav.write(f, RetellMusic.render(mood, total), RetellMusic.RATE)
             t("Музыка: ", "Music: ") + t(mood.ru, mood.en) to total
         } else {
             // the file this video was made with stays when the author's one is gone

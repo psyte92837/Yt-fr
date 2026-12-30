@@ -17,8 +17,6 @@ import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -592,11 +590,7 @@ class InsertWizard(private val h: InsertHost) {
         redraw()
     }
 
-    private fun EditText.watch(on: (String) -> Unit) = addTextChangedListener(object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        override fun afterTextChanged(s: Editable?) = on(s?.toString().orEmpty())
-    })
+    private fun EditText.watch(on: (String) -> Unit) = addTextChangedListener(SimpleWatcher(on))
 
     private fun contentSummary(): String = listOfNotNull(
         if (brief.rows.isNotEmpty()) t("данных: ${brief.rows.size}", "data: ${brief.rows.size}") else null,

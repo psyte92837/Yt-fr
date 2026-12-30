@@ -14,8 +14,6 @@ import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.os.Bundle
 import android.provider.OpenableColumns
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -288,14 +286,7 @@ class RemakeActivity : LumenBase() {
             } else {
                 e.addTextChangedListener(changed { prompt = it })
                 button(if (own) t("📚 Добавить подачу из 100 промптов", "📚 Add a manner from 100 prompts") else t("📚 100 готовых промптов", "📚 100 ready prompts"), style = BtnStyle.TONAL) { pickTemplate() }
-                h2(t("Текст в конце", "Text at the end"))
-                muted(t("Прозвучит последним, после текста Gemini, слово в слово — вместе с ним уйдёт на озвучку и в субтитры. Например: «Подписывайтесь на канал!» или «Ссылка на товар в описании». Пусто — без концовки.",
-                    "Said last, after Gemini's text, word for word — voiced and subtitled with it. E.g. \"Subscribe to the channel!\" or \"The link to the product is in the description\". Empty — no ending."))
-                val tl = edit(t("Призыв в конце (необязательно)", "Call at the end (optional)"), opt.tail, multiline = true)
-                tl.addTextChangedListener(changed { s -> opt = opt.copy(tail = s.trim()); RemakePrefs.opt = opt })
-                val sugg = listOf(t("Подписывайтесь на канал!", "Subscribe to the channel!"), t("Ставьте лайк и подписывайтесь!", "Like and subscribe!"),
-                    t("Ссылка на товар — в описании.", "The link to the product is in the description."), t("Пишите в комментариях, что думаете!", "Tell us what you think in the comments!"))
-                add(choiceChips(ctx, sugg.map { it to it }, "") { s -> tl.setText(s) }, 4)
+                endingField(opt.tail, title = true) { opt = opt.copy(tail = it); RemakePrefs.opt = opt }
             }
         }
         c.card {
@@ -306,11 +297,7 @@ class RemakeActivity : LumenBase() {
         else c.button(t("🎬 Создать ролик", "🎬 Create the video"), primary = true) { start() }
     }
 
-    internal fun changed(f: (String) -> Unit) = object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-        override fun afterTextChanged(s: Editable?) = f(s?.toString().orEmpty())
-    }
+    internal fun changed(f: (String) -> Unit) = SimpleWatcher(f)
 
     private fun langs() = Remake.LANGS.map { it.first to if (ru) it.second else it.third }
 
@@ -443,7 +430,7 @@ class RemakeActivity : LumenBase() {
         Lumen.async({
             if (id == RetellMusic.OWN) RemakeRetell.ownMusic else File(cacheDir, "retell_try_$no.wav").also { f ->
                 cacheDir.listFiles { x -> x.name.startsWith("retell_try") && x != f }?.forEach { it.delete() }
-                RemakeRetell.wav(f, RetellMusic.render(RetellMusic.pick(id, "", "") ?: RetellMusic.ALL.first(), 20_000), RetellMusic.RATE)
+                PcmWav.write(f, RetellMusic.render(RetellMusic.pick(id, "", "") ?: RetellMusic.ALL.first(), 20_000), RetellMusic.RATE)
             }
         }, { e -> if (no == tryNo) { tryId = ""; err(e) } }) { f ->
             if (isDestroyed || no != tryNo) return@async
@@ -1165,11 +1152,10 @@ class RemakeActivity : LumenBase() {
         toast(t("Gemini озвучивает реплику…", "Gemini is voicing the line…"))
         val f = File(cacheDir, "remake_try.wav")
         Lumen.async({
-            val (pcm, rate) = GeminiVoice.audio(Llm.speech(VoiceCast.marked(Remake.spoken(line, lang), if (o.cast.emote) i.plan?.lines?.firstOrNull()?.say.orEmpty() else ""), voice, o.voiceModel, style, "remake_voice_try", careful = true, order = RemakePrefs.voiceOrder))
-            val b = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            b.asShortBuffer().put(pcm)
-            f.outputStream().use { it.write(Studio.wavHeader(pcm.size * 2, rate)); it.write(b.array()) }
-            Llm.speechUsed
+            val s = GeminiSpeaker(o.voiceModel, RemakePrefs.voiceOrder, "remake_voice_try")
+                .read(VoiceCast.marked(VoiceSync.said(line, lang), if (o.cast.emote) i.plan?.lines?.firstOrNull()?.say.orEmpty() else ""), voice, style)
+            PcmWav.write(f, s.pcm, s.rate)
+            s.model
         }, ::err) { m ->
             if (isDestroyed) return@async
             if (m != RemakePrefs.voiceBest) toast("⚠ " + t("Озвучила запасная модель ", "A spare model read it: ") + GeminiVoice.shortName(m) + if (style.isNotEmpty() && !GeminiVoice.obeys(m)) t(", без пожеланий", ", without the wishes") else "")

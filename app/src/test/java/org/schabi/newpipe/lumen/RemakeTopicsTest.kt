@@ -137,8 +137,8 @@ class RemakeTopicsTest {
         assertTrue(GeminiVoice.obeys(GeminiVoice.BEST) && GeminiVoice.chain(GeminiVoice.AUTO).first() == GeminiVoice.BEST)
         assertEquals(GeminiVoice.BEST, GeminiVoice.chain(GeminiVoice.AUTO).sortedBy { !GeminiVoice.obeys(it) }.first())
         val text = "а".repeat(140)
-        assertFalse(Remake.wishHeard(22_000, text))
-        assertTrue(Remake.wishHeard(40_000, text))
+        assertFalse(ChunkReader.tooLong(22_000, text))
+        assertTrue(ChunkReader.tooLong(40_000, text))
         // Gemini's own choice of the manner
         val s = Remake.withManner(Remake.SHOT_SCHEMA)
         assertTrue(s.getJSONObject("properties").has("manner"))

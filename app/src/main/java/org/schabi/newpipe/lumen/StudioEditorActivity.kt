@@ -3849,13 +3849,8 @@ class StudioEditorActivity : LumenBase() {
         val log = clock?.log?.toList().orEmpty()
         Lumen.async({
             val name = "img/r${System.currentTimeMillis()}.wav"
-            val f = File(d, name).apply { parentFile?.mkdirs() }
-            val data = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            data.asShortBuffer().put(pcm)
-            f.outputStream().use {
-                it.write(Studio.wavHeader(pcm.size * 2, rate))
-                it.write(data.array())
-            }
+            val f = File(d, name)
+            PcmWav.write(f, pcm, rate)
             // read by the teleprompter: the words of the take with times (from the start of the take)
             val ws = if (clock != null && log.isNotEmpty()) runCatching {
                 StudioPrompter.words(clock.tokens, log, Studio.speechSpans(pcm, rate), Studio.durationMs(pcm.size, rate))
@@ -4260,11 +4255,7 @@ class StudioEditorActivity : LumenBase() {
                     "text" -> {
                         label(this, name)
                         val e = edt(ctx, name, v)
-                        e.addTextChangedListener(object : android.text.TextWatcher {
-                            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                            override fun afterTextChanged(s: android.text.Editable?) { values = values + (pr.name to s.toString()) }
-                        })
+                        e.addTextChangedListener(SimpleWatcher { values = values + (pr.name to it) })
                         add(e, 2)
                     }
                     "bool" -> check(name, v == "true") { values = values + (pr.name to it.toString()) }
@@ -4349,11 +4340,7 @@ class StudioEditorActivity : LumenBase() {
             if (texts.isNotEmpty()) label(this, t("Тексты анимации", "Texts of the animation"))
             for (k in texts) {
                 val e = edt(ctx, k.removePrefix("lottie:"), fields[k].orEmpty())
-                e.addTextChangedListener(object : android.text.TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                    override fun afterTextChanged(s: android.text.Editable?) { fields = fields + (k to s.toString()) }
-                })
+                e.addTextChangedListener(SimpleWatcher { fields = fields + (k to it) })
                 add(e, 4)
             }
             button(t("✓ Применить", "✓ Apply"), primary = true) {

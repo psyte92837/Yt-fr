@@ -94,10 +94,7 @@ class BoardActivity : LumenBase() {
 
     private fun save(b: BoardData = board) {
         try {
-            file.parentFile?.mkdirs()
-            val tmp = File(file.path + ".tmp")
-            tmp.writeText(Board.toJson(b).toString())
-            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+            file.writeWhole(Board.toJson(b).toString())
         } catch (e: Exception) {
             L.e("board", "save: ${e.message}", e)
             toast(t("Не удалось сохранить задачи", "Could not save the tasks"))

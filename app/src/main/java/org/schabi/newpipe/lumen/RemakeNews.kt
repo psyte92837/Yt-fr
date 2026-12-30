@@ -32,9 +32,7 @@ object RemakeNews {
     // ---------- storage ----------
 
     private fun write(f: File, s: String) {
-        val tmp = File(dir, f.name + ".tmp")
-        tmp.writeText(s)
-        if (!tmp.renameTo(f)) tmp.copyTo(f, overwrite = true)
+        f.writeWhole(s)
     }
 
     fun list(): List<NTopic> = synchronized(lock) { if (file.exists()) News.topicsFrom(file.readText()) else emptyList() }

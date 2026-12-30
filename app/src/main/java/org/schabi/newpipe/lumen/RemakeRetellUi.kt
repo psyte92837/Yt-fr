@@ -43,7 +43,7 @@ internal class RemakeRetellUi(private val a: RemakeActivity) {
                     "Template: ${r.emoji} ${r.en}. Its intonation: ${VoiceTone.label(VoiceTone.of(r.tone), false)}. You can change it below, in \"Manner of the voice\"."))
             }
             edit(t("Пожелания: с юмором, для подростков… (необязательно)", "Wishes: with humour, for teenagers… (optional)"), RetellPrefs.wish, multiline = true).addTextChangedListener(a.changed { RetellPrefs.wish = it })
-            edit(t("Призыв в конце (необязательно)", "Call at the end (optional)"), RetellPrefs.opt.tail, multiline = true).addTextChangedListener(a.changed { s -> RetellPrefs.opt = RetellPrefs.opt.copy(tail = s.trim()) })
+            endingField(RetellPrefs.opt.tail) { RetellPrefs.opt = RetellPrefs.opt.copy(tail = it) }
             with(a) { options(RetellPrefs.opt, full = true, section = false) { o -> RetellPrefs.opt.let { now -> RetellPrefs.opt = o.copy(tail = now.tail, head = now.head, headStyle = now.headStyle, headSrc = now.headSrc) } } }
         }
         c.button(t("🗞 Пересказать новость", "🗞 Retell the news"), primary = true) { start() }

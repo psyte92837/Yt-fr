@@ -134,3 +134,8 @@ StudioBonesPaint.kt
 StudioBonesActivity.kt
 TatarSay.kt
 VoiceSync.kt
+AiAsk.kt
+Ending.kt
+EndingUi.kt
+PcmWav.kt
+VoiceRead.kt

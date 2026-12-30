@@ -8,8 +8,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -115,11 +113,7 @@ class TtsActivity : LumenBase() {
         input = c.edit(t("Вставьте или введите текст", "Paste or type text"), initial, multiline = true).apply {
             minLines = 6
             maxLines = 14
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-                override fun afterTextChanged(s: Editable?) = render()
-            })
+            addTextChangedListener(SimpleWatcher { render() })
         }
         c.row(
             btn(this, t("📎 Файл", "📎 File"), style = BtnStyle.TONAL) { pickFile() },

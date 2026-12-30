@@ -26,15 +26,7 @@ object Store {
 
     private fun dir(projectId: String) = File(projectsDir, projectId).also { it.mkdirs() }
 
-    private fun writeAtomic(f: File, text: String) {
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.writeText(text)
-            tmp.delete()
-        }
-    }
+    private fun writeAtomic(f: File, text: String) = f.writeWhole(text)
 
     // ---- projects ----
     fun projects(): List<Project> = synchronized(lock) {

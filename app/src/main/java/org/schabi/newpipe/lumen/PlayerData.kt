@@ -74,14 +74,7 @@ object PlayerStore {
     private fun read(f: File): String? = runCatching { if (f.exists()) f.readText() else null }.getOrNull()
 
     private fun write(f: File, s: String) {
-        runCatching {
-            val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeText(s)
-            if (!tmp.renameTo(f)) {
-                f.writeText(s)
-                tmp.delete()
-            }
-        }.onFailure { L.w("player", "write ${f.name}: ${it.message}") }
+        runCatching { f.writeWhole(s) }.onFailure { L.w("player", "write ${f.name}: ${it.message}") }
     }
 
     /** Parsed searches kept in memory (the file is read once). */

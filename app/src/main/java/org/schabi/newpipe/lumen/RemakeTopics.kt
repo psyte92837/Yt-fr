@@ -273,9 +273,7 @@ object RemakeTopics {
     }
 
     private fun write(l: List<RTopic>) {
-        val tmp = File(dir, "topics.tmp")
-        tmp.writeText(TopicLogic.toJson(l))
-        if (!tmp.renameTo(file)) tmp.copyTo(file, overwrite = true)
+        file.writeWhole(TopicLogic.toJson(l))
     }
 
     private fun edit(id: String, f: (RTopic) -> RTopic) = synchronized(lock) { get(id)?.let { put(f(it)) } }
@@ -306,9 +304,7 @@ object RemakeTopics {
     }
 
     private fun writeSeen(m: LinkedHashMap<String, SeenVideo>) {
-        val tmp = File(dir, "seen.tmp")
-        tmp.writeText(TopicLogic.seenText(m.values))
-        if (!tmp.renameTo(seenFile)) tmp.copyTo(seenFile, overwrite = true)
+        seenFile.writeWhole(TopicLogic.seenText(m.values))
         seenMap = m
     }
 

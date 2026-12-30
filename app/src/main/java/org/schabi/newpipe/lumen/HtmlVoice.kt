@@ -14,16 +14,6 @@ object HtmlVoice {
         val ms: Long get() = Studio.durationMs(pcm.size, rate)
     }
 
-    fun writeWav(f: File, pcm: ShortArray, rate: Int) {
-        val data = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        data.asShortBuffer().put(pcm)
-        f.parentFile?.mkdirs()
-        f.outputStream().use {
-            it.write(Studio.wavHeader(pcm.size * 2, rate))
-            it.write(data.array())
-        }
-    }
-
     /** Without the silence before the first and after the last word. Pure, tested. */
     fun trim(take: Take, speech: List<Span>): Take {
         if (speech.isEmpty()) return take
@@ -70,8 +60,7 @@ object HtmlVoice {
      * Chunks already voiced come from [cache], so a repeat costs no requests (worker thread).
      */
     fun gemini(says: List<String>, voices: List<String>, marks: List<String>, model: String, order: List<String>, note: String, lang: String,
-               cache: File, log: (String) -> Unit = {}, progress: (String) -> Unit): Take {
-        val said = says.mapIndexed { i, s -> VoiceCast.marked(VoiceSync.said(s, lang), marks.getOrElse(i) { "" }) }
+               ending: EndingLine?, cache: File, log: (String) -> Unit = {}, progress: (String) -> Unit): Take {
         val chunks = VoiceCast.chunks(says, voices)
         if (chunks.isEmpty()) error(t("Нет текста озвучки", "There is no voice-over text"))
         cache.mkdirs()
@@ -79,45 +68,22 @@ object HtmlVoice {
         val done = arrayOfNulls<Take>(says.size)
         var rate = 24_000
         val models = order.joinToString(",").ifEmpty { model }
-        // nothing that must not be spoken goes with the text once more: neither the directions nor the marks
-        val plain = says.map { VoiceSync.said(it, lang) }
+        val script = VoiceScript(says, lang, note, marks, ending)
+        val reader = ChunkReader(GeminiSpeaker(model, order, "studio_html_voice", "studio"), script, object : VoiceWatch {
+            override fun listening() = progress(t("Проверяю озвучку на слух…", "Listening to the voice…"))
+            override fun info(s: String) = log(s)
+            override fun warn(s: String) = log("⚠ $s")
+        }, leaked = ::leaked) { pcm, r -> VoiceEar.listen(pcm, r, VoiceEar.STUDIO, "studio") { log("⚠ $it") } }
         chunks.forEachIndexed { k, c ->
             BgTasks.checkpoint()
             progress(t("Gemini озвучивает ${k + 1}/${chunks.size}…", "Gemini is voicing ${k + 1}/${chunks.size}…"))
-            val text = GeminiVoice.text(said, c)
-            val f = File(cache, "html2" + StudioTtsCache.key("$models\n$note\n$text", TtsOptions(c.voice)) + ".wav")
-            fun ask(style: String, s: String = text) = GeminiVoice.audio(Llm.speech(s, c.voice, model, style, "studio_html_voice", "studio", careful = true, order = order))
-            fun sync(a: Pair<ShortArray, Int>) = VoiceSync.chunk(says, c, a.first, a.second, lang, note)
-            var got = f.takeIf { it.length() > 44 }?.let { Studio.readWav(it.readBytes()) }
-            if (got != null) log("voice ${k + 1}/${chunks.size}: ${c.voice}, made before") else {
-                val t0 = System.currentTimeMillis()
-                val bare = GeminiVoice.text(plain, c)
-                val how = c.scenes.mapNotNull { marks.getOrNull(it)?.let(VoiceCast::mark)?.ifEmpty { null } }.distinct().joinToString(", ")
-                val told = note.isNotEmpty() || how.isNotEmpty()
-                log("voice ${k + 1}/${chunks.size}: ${c.voice} · ${c.scenes.size} lines · $lang · directions «$note» · intonations «$how»")
-                got = try { ask(note) } catch (e: LlmException) {
-                    if (e.code != GeminiVoice.NO_AUDIO || !told) throw e
-                    log("no sound with the directions, once more without them: ${e.message}")
-                    ask("", bare)
-                }
-                if (told) {
-                    progress(t("Проверяю озвучку на слух…", "Listening to the voice…"))
-                    // directions read before the text are cut off; what is left is listened to
-                    val clean = sync(got)?.pcm ?: got.first
-                    val long = Studio.durationMs(clean.size, got.second) > bare.length * 200L + 3000
-                    val ear = if (long) null else heard(clean, got.second)
-                    log(if (long) "too long for its text" else "heard: " + (ear?.replace(Regex("\\s+"), " ")?.take(300) ?: "nobody could listen"))
-                    if (long || ear != null && leaked(ear, note, how, bare)) {
-                        log("⚠ the directions were read aloud, once more without them")
-                        got = ask("", bare)
-                    }
-                }
-                writeWav(f, got.first, got.second)
-                log("${Llm.speechUsed} · ${Studio.durationMs(got.first.size, got.second)} ms of speech · took ${(System.currentTimeMillis() - t0) / 1000} s")
-            }
-            if (k == 0) rate = got.second
-            var pcm = if (got.second == rate) got.first else Studio.resample(got.first, got.second, rate)
-            val s = sync(pcm to rate)
+            log("voice ${k + 1}/${chunks.size}: ${c.voice} · ${c.scenes.size} lines · $lang · directions «${script.note(c)}» · intonations «${script.marks(c)}»")
+            val t0 = System.currentTimeMillis()
+            val got = reader.read(c, File(cache, "html2" + script.key("$models\n$note", c) + ".wav"))
+            log(if (got.kept) "made before" else "${got.sound.model} · ${got.sound.ms} ms of speech · took ${(System.currentTimeMillis() - t0) / 1000} s")
+            if (k == 0) rate = got.sound.rate
+            var pcm = if (got.sound.rate == rate) got.sound.pcm else Studio.resample(got.sound.pcm, got.sound.rate, rate)
+            val s = VoiceSync.chunk(says, c, pcm, rate, lang, script.note(c))
             if (s != null) pcm = s.pcm
             log(if (s == null) "words placed by the pauses" else "words found in the voice" + if (s.lead > 0) ", ${s.lead} ms of directions cut off" else "")
             cut(pcm, rate, s?.scenes ?: GeminiVoice.words(says, c, pcm, rate)).forEachIndexed { i, x -> done[c.scenes[i]] = x }
@@ -132,23 +98,6 @@ object HtmlVoice {
             len += x.pcm.size
         }
         return Take(Studio.concat(takes.map { it.pcm }), rate, words)
-    }
-
-    /** What is said in the first seconds of [pcm]; null — nobody could listen (worker thread). */
-    private fun heard(pcm: ShortArray, rate: Int): String? {
-        val head = Studio.resample(pcm.copyOf(min(pcm.size, rate * 40)), rate, 16_000)
-        val b = java.nio.ByteBuffer.allocate(head.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        b.asShortBuffer().put(head)
-        val sound = android.util.Base64.encodeToString(Studio.wavHeader(head.size * 2, 16_000) + b.array(), android.util.Base64.NO_WRAP)
-        for (m in listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")) try {
-            return Llm.complete(Provider.GEMINI, m, "You transcribe speech exactly. Answer with the plain text only.",
-                "Write down every word you hear from the very beginning, each in the language it is spoken in (it may change on the way). Do not translate, do not describe sounds.",
-                maxTokens = 2048, task = "studio_html_check", pid = "studio", image = sound, imageMime = "audio/wav").text
-        } catch (e: Exception) {
-            if (e is java.util.concurrent.CancellationException) throw e
-            L.w("studio", "html5 voice not checked by $m: ${e.message?.take(120)}")
-        }
-        return null
     }
 
     private val ASIDE = Regex("[\\[(][^\\])]*[\\])]")
@@ -168,8 +117,7 @@ object HtmlVoice {
     fun roles(says: List<String>, o: CastOpt, narrator: String, known: List<CastRole>, about: String, key: String): CutsCast {
         val prov = AiTasks.requireProvider()
         val cast = if (known.isEmpty()) "" else "\nРоли этой серии уже известны, имена не меняй: " + known.joinToString("; ") { it.name + if (it.about.isBlank()) "" else " — " + it.about }
-        val text = VoiceCast.givePrompt(Prompts.get("voice_cast"), says, o, about + cast) + "\n\nОтвет — строго JSON по схеме: " + VoiceCast.giveSchema(o)
-        val g = LlmJson.call(prov, prov.smartModel, VoiceCast.SYSTEM, text, "voice_cast", "studio", 12_000, { VoiceCast.given(it, says.size, o) }, fullRetries = 2).value
+        val g = CastGiver.give(ProviderAsk(prov, listOf(prov.smartModel)), says, o, about + cast)
         return CutsCast(key, keep(VoiceCast.voiced(g.roles, o, narrator), known), g.who, g.say)
     }
 

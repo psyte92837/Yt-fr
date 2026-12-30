@@ -328,7 +328,7 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
             val pr = edit(t("Промпт: о чём и как говорить (необязательно)", "Prompt: what to say and how (optional)"), x.prompt, multiline = true)
             pr.addTextChangedListener(a.changed { x = x.copy(prompt = it) })
             button(t("📚 100 готовых промптов", "📚 100 ready prompts"), style = BtnStyle.TONAL) { a.templates { s -> pr.setText(s) } }
-            edit(t("Текст в конце (необязательно)", "Text at the end (optional)"), x.opt.tail, multiline = true).addTextChangedListener(a.changed { s -> x = x.copy(opt = x.opt.copy(tail = s.trim())) })
+            endingField(x.opt.tail) { x = x.copy(opt = x.opt.copy(tail = it)) }
             with(a) { options(x.opt, full = true, section = false) { o -> x = x.copy(opt = o.copy(tail = x.opt.tail, mode = x.opt.mode)) } }
             button(t("Готово", "Done"), primary = true) { dismiss() }
             button(t("🗑 Удалить тему", "🗑 Delete the theme"), style = BtnStyle.TEXT) {

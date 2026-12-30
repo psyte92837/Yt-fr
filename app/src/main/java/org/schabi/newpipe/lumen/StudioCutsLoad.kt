@@ -193,9 +193,7 @@ object StudioCutsLoad {
             val to = minOf(a.data.size, from + (c.ms * a.rate / 1000).toInt())
             if (to <= from) return null
             val cut = a.data.copyOfRange(from, to)
-            val b = ByteBuffer.allocate(cut.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            b.asShortBuffer().put(cut)
-            wav.outputStream().use { it.write(Studio.wavHeader(cut.size * 2, a.rate)); it.write(b.array()) }
+            PcmWav.write(wav, cut, a.rate)
             return cut to a.rate
         } finally {
             part.delete()

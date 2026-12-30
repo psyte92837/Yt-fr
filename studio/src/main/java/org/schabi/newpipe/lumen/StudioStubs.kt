@@ -104,12 +104,6 @@ fun mediaBtn(ctx: Context, urlOrId: String, title: String = ""): View =
         contentDescription = title.ifBlank { t("Открыть", "Open") }
     }
 
-class SimpleWatcher(val on: (String) -> Unit) : android.text.TextWatcher {
-    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-    override fun afterTextChanged(s: android.text.Editable?) = on(s?.toString().orEmpty())
-}
-
 // prompt groups of the analysis screens: none in Lumen Studio
 val SEO_PROMPTS = emptyMap<String, String>()
 val DOSSIER_PROMPTS = emptyMap<String, String>()

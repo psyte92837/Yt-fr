@@ -55,6 +55,13 @@ class ArchitectureRulesTest {
     }
 
     @Test
+    fun voicesAreAskedOnlyThroughSpeaker() {
+        // directions, the language of the author's ending and the check by ear live in VoiceRead.kt for every section
+        rule("Gemini voice past GeminiSpeaker", grep(sources(lumen, studio).filter { it.name !in setOf("VoiceRead.kt", "Llm.kt") }, Regex("""\bLlm\.speech\(""")))
+        rule("a WAV written past PcmWav", grep(sources(lumen, studio).filter { it.name !in setOf("PcmWav.kt", "StudioCore.kt", "AudioEngine.kt") }, Regex("""\bwavHeader\(""")))
+    }
+
+    @Test
     fun noSecretsInTheRepository() {
         // keys live only on the phone (KeyVault); the repository is public
         val key = Regex("""AIza[0-9A-Za-z_\-]{35}|sk-ant-[A-Za-z0-9_\-]{20,}|\bsk-(?:proj-)?[A-Za-z0-9]{32,}|\bghp_[A-Za-z0-9]{36}|\bxox[bp]-[0-9A-Za-z\-]{20,}|\b\d{8,10}:AA[0-9A-Za-z_\-]{33}\b""")

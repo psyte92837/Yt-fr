@@ -999,9 +999,42 @@ class StudioActivity : LumenBase() {
         footageChips(this, foot)
         searchLangSpinner(this)
         spinner(t("Длительность", "Length"), listOf(15 to "15 с", 30 to "30 с", 45 to "45 с", 60 to "60 с", 90 to "90 с", 120 to "2 мин"), StudioPrefs.seconds) { StudioPrefs.seconds = it }
+        comicPicker(this, CutsPrefs.cast.comic) { CutsPrefs.cast = CutsPrefs.cast.copy(comic = it) }
+
+        h2(t("🎙 Голос и тон", "🎙 Voice and tone"))
+        langPicker(this)
+        var gemini = StudioPrefs.voiceMode == "gemini"
+        check(t("Голос Gemini (живые голоса, многоголосие, интонации)", "A Gemini voice (lifelike voices, several voices, intonations)"), gemini) { gemini = it; StudioPrefs.voiceMode = if (it) "gemini" else "edge" }
+        spinner(t("Голос диктора Gemini", "Gemini narrator's voice"), MyVoices.choices(Settings.lang == "ru"), GeminiVoice.voice(StudioPrefs.geminiVoice).name) { StudioPrefs.geminiVoice = it; StudioPrefs.voiceMode = "gemini" }
+        castOptions(this, CutsPrefs.cast) { o -> CutsPrefs.cast = o.copy(comic = CutsPrefs.cast.comic) }
+        ClipsKit.voiceManner(this@StudioActivity, this) {}
+        spinner(t("Темп речи", "Speech rate"), listOf(-10 to t("спокойно", "calm"), 0 to t("обычно", "normal"), 10 to t("бодро", "brisk"), 20 to t("быстро", "fast")), StudioPrefs.rate) { StudioPrefs.rate = it }
+        muted(t("Без голоса Gemini звучит голос Edge, выбранный в карточке «Голос».", "Without a Gemini voice the Edge voice of the \"Voice\" card speaks."))
+
+        h2(t("💬 Субтитры", "💬 Subtitles"))
+        fun subLabel() = t("🎨 Стиль субтитров: ", "🎨 Subtitle style: ") + (TextStyles.of(StudioPrefs.over.subStyle)?.let { TextStyles.name(it, Settings.lang == "ru") } ?: t("как в стиле ролика", "as in the video style"))
+        val subBtn = btn(ctx, subLabel(), style = BtnStyle.OUTLINED) {}
+        check(t("Субтитры озвучки", "Subtitles of the voice"), StudioPrefs.over.subsToo) { on ->
+            StudioPrefs.over = StudioPrefs.over.copy(subsToo = on)
+            subBtn.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        subBtn.setOnClickListener {
+            TplPicker.texts(this@StudioActivity, cacheDir, StudioEditStore.styleDir(this@StudioActivity), StudioPrefs.over.subStyle) { st ->
+                StudioPrefs.over = StudioPrefs.over.copy(subStyle = st.id, subsToo = true)
+                subBtn.text = subLabel()
+            }
+        }
+        subBtn.visibility = if (StudioPrefs.over.subsToo) android.view.View.VISIBLE else android.view.View.GONE
+        add(subBtn, 4)
+
+        h2(t("Текст в конце", "Text at the end"))
+        val tl = edit(t("Призыв в конце, слово в слово (необязательно)", "Call at the end, word for word (optional)"), CutsPrefs.tail, multiline = true)
+        tl.addTextChangedListener(typed { CutsPrefs.tail = it.trim() })
+        add(choiceChips(ctx, listOf(t("Подписывайтесь на канал!", "Subscribe to the channel!"), t("Ставьте лайк и подписывайтесь!", "Like and subscribe!")).map { it to it }, "") { tl.setText(it) }, 4)
+        check(t("✍ Вычитка текста вторым запросом", "✍ Proofread the text with a second request"), CutsPrefs.proof) { CutsPrefs.proof = it }
         var whole = Lumen.prefs.getBoolean("cuts_retell_whole", true)
         check(t("🚀 Сразу подобрать кадры, озвучить и собрать", "🚀 Find the shots, voice and build at once"), whole) { whole = it; Lumen.prefs.edit().putBoolean("cuts_retell_whole", it).apply() }
-        muted(t("Голос, язык, формат кадра и субтитры — в карточках «Клипов», как обычно.", "The voice, language, frame and subtitles are in the cards of the Clips, as usual."))
+        muted(t("Все настройки общие с «Клипами»: их можно поменять и в карточках раздела.", "All the settings are shared with the Clips: they can be changed in its cards too."))
         button(t("✨ Пересказать", "✨ Retell"), primary = true) {
             val link = HtmlRetell.link(box.text.toString()) ?: return@button toast(t("Вставьте ссылку на видео YouTube", "Paste a link to a YouTube video"))
             if (Llm.geminiKey() == null) return@button toast(t("Нужен ключ Gemini: только он смотрит видео по ссылке (Настройки → ИИ)", "A Gemini key is needed: only it watches videos by a link (Settings → AI)"))
@@ -1026,7 +1059,7 @@ class StudioActivity : LumenBase() {
             for (m in HtmlShow.pageModels(Provider.GEMINI.smartModel)) {
                 if (cancel) throw java.util.concurrent.CancellationException()
                 try {
-                    val gist = Llm.complete(Provider.GEMINI, m, "You retell videos precisely.", HtmlRetell.gist(channel), fileUri = link, lowMedia = true, maxTokens = 6000,
+                    val gist = Llm.complete(Provider.GEMINI, m, "You retell videos precisely.", HtmlRetell.gist(channel, Studio.langName(StudioPrefs.voiceLang.ifEmpty { Settings.lang })), fileUri = link, lowMedia = true, maxTokens = 6000,
                         task = "studio_cuts_retell", pid = "studio", media = MediaOpts(thinkingLevel = "low"), neighbours = false).text.trim()
                     if (gist.length > 80) return@job gist.lines().filterNot { channel.length >= 3 && it.contains(channel, true) }.joinToString("\n")
                 } catch (e: LlmException) {

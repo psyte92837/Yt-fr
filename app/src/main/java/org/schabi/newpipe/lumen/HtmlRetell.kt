@@ -148,9 +148,9 @@ object HtmlRetell {
     fun plus(wish: String, add: String): String = if (add in wish) wish else listOf(wish.trim().trimEnd(','), add).filter { it.isNotEmpty() }.joinToString(", ")
 
     /** What Gemini writes about the video before the Clips make a text of it: the point and the facts, not the author. */
-    fun gist(channel: String): String = "ЗАДАНИЕ. " + WATCH + "\n" + author(channel) +
+    fun gist(channel: String, lang: String = ""): String = "ЗАДАНИЕ. " + WATCH + "\n" + author(channel) +
         "Ответ — обычным текстом, без вступлений: первая строка — главная мысль одной фразой; дальше 4–10 ключевых моментов по порядку, каждый с фактами, цифрами и именами из видео; " +
-        "последняя строка — вывод или неожиданная деталь для финала. Пиши на языке видео."
+        "последняя строка — вывод или неожиданная деталь для финала. " + if (lang.isBlank()) "Пиши на языке видео." else "Пиши на языке: $lang (имена и названия — как в оригинале)."
 
     /** The topic of the Clips for a retelling: the point of the video, then the author's [wish] of the manner. */
     fun cutsTopic(gist: String, wish: String): String = "Перескажи суть видео своими словами как самостоятельный ролик: не называй автора видео, блогера и канал, " +

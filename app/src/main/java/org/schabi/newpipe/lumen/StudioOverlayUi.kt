@@ -118,8 +118,13 @@ object StudioOverlayUi {
             val own = TextStyles.of(ov.subStyle)?.motion.orEmpty()
             val opts = listOf("" to t("Как в стиле", "As in the style")) + LumenFonts.motions().filter { it.first.isNotEmpty() && it.first != own }
             add(choiceChips(ctx, opts, ov.subMotion) { set(ov.copy(subMotion = it)) }, 4)
+            muted(t("Место субтитров", "Place of the subtitles"))
+            add(choiceChips(ctx, PLACES_Y.map { (y, ru, en) -> y.toString() to t(ru, en) }, ov.subY.toString()) { set(ov.copy(subY = it.toFloat())) }, 4)
         }
     }
+
+    /** Heights of the subtitles, as in "Clips" (0 — the usual place of the style). */
+    val PLACES_Y = listOf(Triple(0f, "Обычно", "Usual"), Triple(0.2f, "Сверху", "Top"), Triple(0.5f, "По центру", "Middle"), Triple(0.76f, "Снизу", "Bottom"), Triple(0.88f, "У края", "Edge"))
 
     /** «📚 Готовая схема»: a framework template turned into the wish for the AI that composes the info-blocks ([wish] field). */
     fun templateWish(c: Col, host: LumenBase, wish: android.widget.EditText): Unit = with(c) {

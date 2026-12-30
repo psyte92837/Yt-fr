@@ -93,6 +93,10 @@ class StudioPlan(
     val fullMode: String = StudioOverlay.FULL,
     /** A built-in caption style ([TextStyles]) for the subtitles of every video style; null = the style's own subtitles. */
     val captionStyle: TextStyle? = null,
+    /** Middle of the line of [captionStyle] in the frame, 0..1; below zero — the usual place. */
+    val captionY: Float = -1f,
+    /** Blurred areas of the video frames (logos, watermarks of the clips). */
+    val areas: List<RArea> = emptyList(),
     /** "Bones" section: the skeleton animation that is the whole picture (null = the usual graphics). */
     val bones: BonesShow? = null
 ) {
@@ -148,7 +152,8 @@ class StudioPlan(
             pulse: FloatArray? = null, emojiDir: File? = null, clipScenes: Set<Int>? = null, cast: List<SChar>? = null,
             templates: Map<String, MotionTpl> = emptyMap(), layers: StudioLayers = StudioLayers.ALL, overScale: Float = 0.8f,
             schemeStyle: SchemeStyle? = null, schemePlace: String = "overlay", schemeAnchor: String = "auto",
-            toonSchemes: String = "board", blockBg: String = "solid", fullMode: String = StudioOverlay.FULL, captionStyle: TextStyle? = null
+            toonSchemes: String = "board", blockBg: String = "solid", fullMode: String = StudioOverlay.FULL, captionStyle: TextStyle? = null,
+            captionY: Float = -1f, areas: List<RArea> = emptyList()
         ): StudioPlan {
             val ranges = ranges?.takeIf { it.size == script.scenes.size }
                 ?: Studio.assignScenes(words.size, script.scenes.map { Studio.tokens(it.say).size })
@@ -159,7 +164,7 @@ class StudioPlan(
                 else if (style == StudioStyle.EXPLAIN && cast == null) Studio.captions(words, it, StudioExplain.CAPTION_WORDS, StudioExplain.CAPTION_CHARS)
                 else Studio.captions(words, it, maxWords = if (single) 1 else 4)
             }
-            return StudioPlan(script, words, times, caps, totalMs, style, accent, overlay, zooms, transitions, pulse, emojiDir, clipScenes, cast?.takeIf { it.isNotEmpty() }, templates, layers, overScale, schemeStyle, schemePlace, schemeAnchor, StudioLayers.toonMode(toonSchemes), blockBg, fullMode, captionStyle)
+            return StudioPlan(script, words, times, caps, totalMs, style, accent, overlay, zooms, transitions, pulse, emojiDir, clipScenes, cast?.takeIf { it.isNotEmpty() }, templates, layers, overScale, schemeStyle, schemePlace, schemeAnchor, StudioLayers.toonMode(toonSchemes), blockBg, fullMode, captionStyle, captionY, areas = areas)
         }
     }
 }
@@ -580,6 +585,7 @@ class StudioPainter(private val w: Int, private val h: Int, private val plan: St
         }
         if (z != 1f) c.scale(z, z, w / 2f, h * focusY)
         c.drawBitmap(frame, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), paint)
+        if (plan.areas.isNotEmpty()) BlurAreas.paint(c, frame, w, h, plan.areas, tMs, paint)
         c.restore()
     }
 
@@ -1174,7 +1180,7 @@ class StudioPainter(private val w: Int, private val h: Int, private val plan: St
         val alpha = (255 * p * a).toInt().coerceIn(0, 255)
         if (alpha <= 2) return true
         val wide = w > h
-        val cy = h * (if (wide) 0.82f else 0.70f)
+        val cy = h * (if (plan.captionY > 0f) plan.captionY.coerceIn(0.1f, 0.92f) else if (wide) 0.82f else 0.70f)
         val bw = w * (if (wide) 0.80f else 0.88f)
         val bh = h * (if (wide) 0.17f else 0.12f) * (if (g.count() <= 1) 1.2f else 1f)
         val box = RectF(w / 2f - bw / 2, cy - bh / 2, w / 2f + bw / 2, cy + bh / 2)

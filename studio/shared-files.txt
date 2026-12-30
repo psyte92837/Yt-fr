@@ -4,6 +4,7 @@ AiJournal.kt
 AiSettings.kt
 AiStats.kt
 AskAi.kt
+BlurAreas.kt
 CanvasHost.kt
 CaptionPaint.kt
 Core.kt

@@ -440,4 +440,13 @@ class HtmlShowTest {
         assertTrue(st.at(320) != null)
         assertEquals(null, st.at(5000))
     }
+
+    @Test
+    fun blurAreasKeepTheirPlaceAndTime() {
+        val a = RArea(0.8f, 0.05f, 0.95f, 0.15f, 1000, 9000, 0.5f)
+        assertEquals(listOf(a), BlurAreas.from(BlurAreas.json(listOf(a))))
+        assertEquals(emptyList<RArea>(), BlurAreas.from("not json"))
+        val c = BlurAreas.clean(RArea(0.9f, 0.4f, 0.1f, 0.2f, -5, 99_000, 3f), 20_000)
+        assertTrue(c.l < c.r && c.t < c.b && c.fromMs == 0L && c.toMs == 20_000L && c.k == 1f)
+    }
 }

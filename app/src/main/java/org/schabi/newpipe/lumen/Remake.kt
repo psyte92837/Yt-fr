@@ -191,8 +191,6 @@ data class RPlan(
     val plate: String = ""
 )
 
-/** A blurred area of the frame (fractions, left-top-right-bottom) from [fromMs] to [toMs]. */
-data class RArea(val l: Float, val t: Float, val r: Float, val b: Float, val fromMs: Long, val toMs: Long, val k: Float = 0.7f)
 
 /** What the author chose for a video. */
 data class ROptions(
@@ -984,13 +982,7 @@ object Remake {
     /** Smallest side of an area, fraction of the frame. */
     const val MIN_AREA = StudioEdit.MIN_W
 
-    fun cleanArea(a: RArea, durMs: Long): RArea {
-        val l = min(a.l, a.r).coerceIn(0f, 1f - MIN_AREA)
-        val t = min(a.t, a.b).coerceIn(0f, 1f - MIN_AREA)
-        val from = a.fromMs.coerceIn(0, max(0L, durMs - StudioEdit.MIN_MS))
-        return RArea(l, t, max(a.l, a.r).coerceIn(l + MIN_AREA, 1f), max(a.t, a.b).coerceIn(t + MIN_AREA, 1f), from,
-            a.toMs.coerceIn(from + StudioEdit.MIN_MS, max(from + StudioEdit.MIN_MS, durMs)), a.k.coerceIn(0.1f, 1f))
-    }
+    fun cleanArea(a: RArea, durMs: Long): RArea = BlurAreas.clean(a, durMs)
 
     fun areaBlock(id: String, a: RArea, fw: Int, fh: Int): EBlock {
         val w = a.r - a.l

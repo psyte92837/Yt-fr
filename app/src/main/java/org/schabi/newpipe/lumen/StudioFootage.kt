@@ -264,6 +264,10 @@ object CutsPrefs {
     var model: String
         get() = p.getString("cuts_foot_model", "") ?: ""
         set(v) = p.edit().putString("cuts_foot_model", v).apply()
+    /** Blurred areas of the frame of the video (logos, watermarks). */
+    var areas: List<RArea>
+        get() = BlurAreas.from(p.getString("cuts_areas", null))
+        set(v) = p.edit().putString("cuts_areas", BlurAreas.json(v)).apply()
     /** Sound of the clips under the voice, percent; 0 — silent. */
     var original: Int
         get() = p.getInt("cuts_original", 0).coerceIn(0, 100)

@@ -20,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.graphics.Bitmap
 import android.widget.SeekBar
 import android.widget.TextView
 import java.io.File
@@ -979,6 +980,119 @@ class StudioActivity : LumenBase() {
         listOf("" to t("Авто: половина на английском", "Auto: half in English")) + VoiceLangs.ALL.filter { it.first.isNotEmpty() }.map { (id, r, e) -> id to if (Settings.lang == "ru") r else e },
         CutsPrefs.searchLang) { CutsPrefs.searchLang = it }
 
+    /**
+     * The quick editor of a built video of the Clips, as in "🎬 Clips": the subtitles (on, style, motion, place), the sound
+     * of the clips, the music; "🎬 Build again" takes the same voice, no request to the AI. Blurred areas are in the Editor.
+     */
+    private fun quickSheet() = bottomSheet(t("⬛ Быстрая доработка", "⬛ Quick finishing")) { dismiss ->
+        muted(t("Голос и текст остаются прежними: меняется только картинка и звук, без запросов к ИИ.", "The voice and the text stay: only the picture and the sound change, no request to the AI."))
+        h2(t("💬 Субтитры", "💬 Subtitles"))
+        val subs = Col(ctx, 0)
+        fun drawSubs() {
+            subs.clear()
+            if (StudioPrefs.over.subs) StudioOverlayUi.subStyleRow(subs, this@StudioActivity, StudioPrefs.over) { n -> StudioPrefs.over = n; drawSubs() }
+        }
+        check(t("Субтитры озвучки", "Subtitles of the voice"), StudioPrefs.over.subsToo) { on -> StudioPrefs.over = StudioPrefs.over.copy(subsToo = on); drawSubs() }
+        add(subs.root, 0)
+        drawSubs()
+        h2(t("🔊 Звук", "🔊 Sound"))
+        val lvl = text(ctx, "", 14f, bold = true)
+        fun show(v: Int) { lvl.text = t("Звук и музыка оригинала: ", "Original sound and music: ") + if (v == 0) t("выключены", "off") else "$v%" }
+        show(CutsPrefs.original)
+        add(lvl, 8)
+        add(SeekBar(ctx).apply {
+            max = 100
+            progress = CutsPrefs.original
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, v: Int, fromUser: Boolean) = show(v)
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) { CutsPrefs.original = this@apply.progress }
+            })
+        }, 4)
+        musicBlock(this)
+        spinner(t("Качество", "Quality"), listOf(720, 1080).map { q -> aspect().size(q).let { (a, b) -> q to "$a×$b" } }, StudioPrefs.quality) { StudioPrefs.quality = it }
+        h2(t("🫥 Размыть области: логотипы, водяные знаки", "🫥 Blur areas: logos, watermarks"))
+        val areas = CutsPrefs.areas.toMutableList()
+        val f = lastVideo?.takeIf { it.exists() }
+        if (f != null) areaEditor(this, f, areas)
+        button(t("🎬 Пересобрать", "🎬 Build again"), primary = true) {
+            val dur = currentPlan()?.totalMs ?: 60_000L
+            CutsPrefs.areas = areas.map { BlurAreas.clean(it, dur) }
+            dismiss()
+            render()
+            renderVideo()
+        }
+    }
+
+    /** Areas of [list] drawn on a frame of [video]: a drag on an empty place draws a new one, as in "🎬 Clips". */
+    private fun areaEditor(c: Col, video: File, list: MutableList<RArea>) = with(c) {
+        val dur = currentPlan()?.totalMs ?: 60_000L
+        var picked = list.lastIndex
+        var atMs = dur / 3
+        muted(t("Проведите пальцем по кадру — эта область будет размыта. Тяните область, чтобы сдвинуть, за угол — чтобы изменить размер.",
+            "Draw on the frame: that area is blurred. Drag an area to move it, its corner to resize."))
+        val v = AreaView(ctx)
+        val below = Col(ctx, 0)
+        fun seek(max: Int, value: Int, onMove: (Int, Boolean) -> Unit) = SeekBar(ctx).apply {
+            this.max = max
+            progress = value.coerceIn(0, max)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, x: Int, fromUser: Boolean) { if (fromUser) onMove(x, false) }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) = onMove(progress, true)
+            })
+        }
+        fun controls() {
+            below.clear()
+            if (list.isNotEmpty()) below.chips(list.indices.map { n -> chip(ctx, t("Область ", "Area ") + (n + 1), n == picked) { picked = n; v.picked = n; v.invalidate(); controls() } })
+            val a = list.getOrNull(picked) ?: return
+            val time = text(ctx, "", 13f, color = Palette.MUTED)
+            fun showTime(x: Long, y: Long) { time.text = t("Размыта с ", "Blurred from ") + StudioEdit.clock(x) + t(" до ", " to ") + StudioEdit.clock(y) }
+            showTime(a.fromMs, a.toMs)
+            below.add(time, 8)
+            val steps = (dur / 100).toInt()
+            below.add(seek(steps, (a.fromMs / 100).toInt()) { x, _ -> list.getOrNull(picked)?.let { list[picked] = it.copy(fromMs = x * 100L); showTime(list[picked].fromMs, list[picked].toMs) } }, 0)
+            below.add(seek(steps, (a.toMs.coerceAtMost(dur) / 100).toInt()) { x, _ -> list.getOrNull(picked)?.let { list[picked] = it.copy(toMs = x * 100L); showTime(list[picked].fromMs, list[picked].toMs) } }, 0)
+            below.add(text(ctx, t("Сила размытия", "Blur strength"), 13f, bold = true), 8)
+            below.add(seek(100, (a.k * 100).toInt()) { x, _ -> list.getOrNull(picked)?.let { list[picked] = it.copy(k = (x / 100f).coerceAtLeast(0.1f)) }; v.invalidate() }, 0)
+            below.button(t("🗑 Убрать область", "🗑 Remove the area"), style = BtnStyle.TEXT) {
+                if (picked in list.indices) list.removeAt(picked)
+                picked = list.lastIndex
+                v.picked = picked
+                v.invalidate()
+                controls()
+            }
+        }
+        v.list = list
+        v.picked = picked
+        v.durMs = dur
+        v.onPick = { picked = it; controls() }
+        add(v, 8)
+        val pos = text(ctx, StudioEdit.clock(atMs), 13f, color = Palette.MUTED)
+        add(pos, 4)
+        var job = 0
+        fun frame() {
+            val n = ++job
+            val at = atMs
+            Lumen.async({
+                val r = android.media.MediaMetadataRetriever()
+                try {
+                    r.setDataSource(video.absolutePath)
+                    r.getFrameAtTime(at * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST)?.let { b ->
+                        val k = 960f / maxOf(b.width, b.height)
+                        if (k >= 1f) b else Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
+                    }
+                } finally { runCatching { r.release() } }
+            }, {}) { b -> if (n == job && !isDestroyed && b != null) v.frame = b }
+        }
+        add(seek((dur / 100).toInt(), (atMs / 100).toInt()) { x, up -> atMs = x * 100L; pos.text = StudioEdit.clock(atMs); if (up) frame() }, 0)
+        add(below.root, 0)
+        controls()
+        frame()
+        muted(t("Область размывает кадры видео (не субтитры) на выбранном отрезке. Отрезок «с 0:00 до конца» — на весь ролик.",
+            "An area blurs the video frames (not the subtitles) on the chosen span. From 0:00 to the end is the whole video."))
+    }
+
     /** Quick wishes of the footage over [box]: a tap adds one to the wish. */
     private fun footageChips(c: Col, box: android.widget.EditText) = c.chips(HtmlRetell.FOOTAGE.map { (label, add) ->
         chip(this, label, false) { box.setText(HtmlRetell.plus(box.text.toString(), add)); box.setSelection(box.text.length) }
@@ -1028,6 +1142,9 @@ class StudioActivity : LumenBase() {
         }
         subBtn.visibility = if (StudioPrefs.over.subsToo) android.view.View.VISIBLE else android.view.View.GONE
         add(subBtn, 4)
+        muted(t("Место субтитров", "Place of the subtitles"))
+        add(choiceChips(ctx, StudioOverlayUi.PLACES_Y.map { (y, ru, en) -> y.toString() to t(ru, en) }, StudioPrefs.over.subY.toString()) { StudioPrefs.over = StudioPrefs.over.copy(subY = it.toFloat()) }, 4)
+        muted(t("Место работает с готовым стилем субтитров.", "The place works with a ready subtitle style."))
 
         h2(t("Текст в конце", "Text at the end"))
         val tl = edit(t("Призыв в конце, слово в слово (необязательно)", "Call at the end, word for word (optional)"), CutsPrefs.tail, multiline = true)
@@ -2096,6 +2213,7 @@ class StudioActivity : LumenBase() {
                 btn(ctx, t("▶ Открыть", "▶ Open"), primary = true) { openFile(f) },
                 btn(ctx, t("↗ Поделиться", "↗ Share"), style = BtnStyle.TONAL) { ReportKit.share(this@StudioActivity, f, false, f.name, "video/mp4") }
             )
+            if (task == StudioTask.CUTS) button(t("⬛ Быстрая доработка: субтитры, звук, музыка — и пересобрать", "⬛ Quick finishing: subtitles, sound, music, and build again"), style = BtnStyle.TONAL) { quickSheet() }
             button(t("✏️ Доработать в Редакторе: инфоблоки, картинки, надписи", "✏️ Finish in the Editor: info-blocks, pictures, captions"), style = BtnStyle.TONAL) {
                 StudioEditorActivity.open(this@StudioActivity, f, plan.words)
             }
@@ -3302,7 +3420,7 @@ class StudioActivity : LumenBase() {
             if (StudioPrefs.liveEmoji) emojiDir else null,
             clipScenes, if (task == StudioTask.CARTOON) StudioPrefs.cast else null, motionTpls,
             ov.layers(), ov.overScale(), schemeStyleOf(ov, style), if (style == StudioStyle.VIDEO) ov.schemePlace() else "overlay", "auto",
-            ov.toon, ov.bg, ov.fullMode(), ov.subCaption())
+            ov.toon, ov.bg, ov.fullMode(), ov.subCaption(), if (ov.subY > 0f) ov.subY else -1f, if (task == StudioTask.CUTS) CutsPrefs.areas else emptyList())
     }
 
     private val emojiDir get() = File(dir, "emoji")

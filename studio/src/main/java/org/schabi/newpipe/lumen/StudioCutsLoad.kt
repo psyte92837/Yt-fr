@@ -51,6 +51,8 @@ object ClipsKit {
     val voiceOrder: List<String> get() = emptyList()
     val endingName: String get() = ""
     const val FULL = false
+    /** Lumen Studio keeps the models of its settings. */
+    fun textModels(): List<String> = emptyList()
     fun voiceModels(a: LumenBase, back: () -> Unit) {}
     fun templates(a: LumenBase, typed: () -> String, onPick: (String) -> Unit) {}
     fun voiceManner(a: LumenBase, c: Col, redo: () -> Unit) {

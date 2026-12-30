@@ -1177,7 +1177,7 @@ class StudioActivity : LumenBase() {
             val channel = runCatching { YouTube.single(link).channel.trim() }.getOrDefault("")
             L.i("studio", "retell $link · channel «$channel»")
             var last: Exception? = null
-            for (m in HtmlShow.pageModels(Provider.GEMINI.smartModel)) {
+            for (m in ClipsKit.textModels().ifEmpty { HtmlShow.pageModels(Provider.GEMINI.smartModel) }) {
                 if (cancel) throw java.util.concurrent.CancellationException()
                 try {
                     val gist = Llm.complete(Provider.GEMINI, m, "You retell videos precisely.", HtmlRetell.gist(channel, Studio.langName(StudioPrefs.voiceLang.ifEmpty { Settings.lang })), fileUri = link, lowMedia = true, maxTokens = 6000,
@@ -3800,6 +3800,31 @@ class StudioActivity : LumenBase() {
         }
     }
 
+    /** The models of the Clips with Gemini ([ClipsKit.textModels]); empty — the model of the settings. */
+    private fun cutsModels(prov: Provider): List<String> = if (task == StudioTask.CUTS && prov == Provider.GEMINI) ClipsKit.textModels() else emptyList()
+
+    /**
+     * [call] with the models of the Clips in turn, as in "🎬 Clips": a limit, an overload, a timeout or a broken answer
+     * passes to the next one; a bad key or a blocked region stops at once. Elsewhere — the fast or smart model of the settings.
+     */
+    private fun <T> eachModel(prov: Provider, fast: Boolean, call: (String) -> T): T {
+        val models = cutsModels(prov).ifEmpty { listOf(if (fast) prov.fastModel else prov.smartModel) }
+        var last: Exception? = null
+        for ((n, m) in models.withIndex()) {
+            if (cancel) throw java.util.concurrent.CancellationException()
+            try {
+                return call(m)
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+                if (n == models.lastIndex || (e is LlmException && e.code in listOf(400, 401, 403))) throw e
+                L.w("studio", "model $m: ${e.javaClass.simpleName}: ${e.message?.take(200)} → ${models[n + 1]}")
+            }
+        }
+        throw last ?: IllegalStateException("no model")
+    }
+
     private fun aiScript(key: String, vars: Map<String, String>, limit: Int): SScript =
         aiJson(key, vars, "You write scripts for explainer videos. Answer with JSON only.", limit) { Studio.parseScript(it) }
 
@@ -3810,8 +3835,8 @@ class StudioActivity : LumenBase() {
         if (cancel) throw java.util.concurrent.CancellationException()
         val prov = AiTasks.requireProvider()
         // a broken answer is fixed alone, a cut one is continued; the whole request goes again only after that (LlmJson)
-        val out = LlmJson.call(prov, if (fast) prov.fastModel else prov.smartModel, system, Prompts.fill(key, vars), key, "studio", limit0, parse,
-            arrayKey = arrayKey, fullRetries = 2)
+        val out = eachModel(prov, fast) { m -> LlmJson.call(prov, m, system, Prompts.fill(key, vars), key, "studio", limit0, parse,
+            arrayKey = arrayKey, fullRetries = if (cutsModels(prov).size > 1) 1 else 2) }
         lastTokens = out.inTokens to out.outTokens
         if (key == "studio_script" || key == "studio_script_video") noteBy("text", out.model, if (prov == Provider.GEMINI) GeminiPool.used else "")
         return out.value
@@ -4285,7 +4310,7 @@ class StudioActivity : LumenBase() {
         report("analyse", t("ИИ раздаёт роли и интонации…", "AI is giving out the roles and intonations…"))
         val prov = AiTasks.requireProvider()
         val text = VoiceCast.givePrompt(Prompts.get("voice_cast"), says, o, sc.title, named) + "\n\nОтвет — строго JSON по схеме: " + VoiceCast.giveSchema(o)
-        val g = LlmJson.call(prov, prov.smartModel, VoiceCast.SYSTEM, text, "voice_cast", "studio", 12_000, { VoiceCast.given(it, says.size, o, named) }, fullRetries = 1).value
+        val g = eachModel(prov, false) { m -> LlmJson.call(prov, m, VoiceCast.SYSTEM, text, "voice_cast", "studio", 12_000, { VoiceCast.given(it, says.size, o, named) }, fullRetries = 1).value }
         val roles = VoiceCast.voiced(g.roles, o, narrator)
         L.i("studio", "roles: " + roles.joinToString { "${it.name} → ${it.voice}" })
         return CutsCast(key, roles, g.who, g.say).also { CutsPrefs.given = it }

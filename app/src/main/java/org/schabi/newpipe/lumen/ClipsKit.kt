@@ -19,6 +19,12 @@ import java.util.concurrent.TimeUnit
 object ClipsKit {
     private val ru get() = Settings.lang == "ru"
 
+    /**
+     * Text models of the Clips asked in turn, as in "🎬 Clips": the model chosen for the Clips (or the one of "Clips"),
+     * the author's own order and Lumen's spare ones; not the fast or smart model of the settings.
+     */
+    fun textModels(): List<String> = RemakePrefs.models(CutsPrefs.model.ifBlank { RemakePrefs.opt.model }, false)
+
     /** The author's own order of voice models, shared with "Clips". */
     val voiceOrder: List<String> get() = RemakePrefs.voiceOrder
 
@@ -109,7 +115,7 @@ object ClipsKit {
         muted(t("Порядок моделей, концовка и её переход — общие с разделом «Ролики». Остальное — только для клипов.", "The order of models, the ending and its transition are shared with \"Clips\". The rest is only for the cuts."))
         val byOne = Col(ctx, 0)
         val cur = CutsPrefs.model.ifBlank { RemakePrefs.opt.model }
-        byOne.spinner(t("Кто смотрит видео и ищет тайминги", "Who watches the videos and finds the timings"),
+        byOne.spinner(t("Модель Gemini клипов: текст, голоса героев, подбор кадров (дальше — ваш порядок и запасные, как в «Роликах»)", "Gemini model of the clips: the text, the voices of the heroes, the footage (then your order and the spare ones, as in \"Clips\")"),
             Remake.MODELS.map { it.first to if (ru) it.second else it.third }.let { l -> if (l.any { it.first == cur }) l else l + (cur to cur) }, cur) { CutsPrefs.model = it }
         add(byOne.root, 0)
         a.modelOrder(this) { byOne.root.visibility = if (it) View.GONE else View.VISIBLE }

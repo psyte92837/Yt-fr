@@ -40,6 +40,9 @@ internal class HtmlCam(private val w: Int, private val h: Int, out: Surface?) : 
             "vec2 q=r.xy+vec2(p.x,p.y)*r.zw;c=(m*vec4(q,0.0,1.0)).xy;}"
         const val FS = "#extension GL_OES_EGL_image_external : require\nprecision mediump float;varying highp vec2 c;uniform samplerExternalOES s;void main(){gl_FragColor=vec4(texture2D(s,c).rgb,1.0);}"
         const val RECORDABLE = 0x3142
+        /** A picture with its own alpha (the subtitles) over the frame. */
+        const val VS2 = "attribute vec2 p;uniform vec2 r;varying vec2 c;void main(){gl_Position=vec4(p.x*2.0-1.0,(r.x+p.y*r.y)*2.0-1.0,0.0,1.0);c=vec2(p.x,1.0-p.y);}"
+        const val FS2 = "precision mediump float;varying vec2 c;uniform sampler2D s;void main(){gl_FragColor=texture2D(s,c);}"
         /** Side of the small print of a picture. */
         const val PRINT = 48
     }
@@ -52,6 +55,8 @@ internal class HtmlCam(private val w: Int, private val h: Int, out: Surface?) : 
     private val quad: ByteBuffer = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).apply { asFloatBuffer().put(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)) }
     private val matrix = FloatArray(16)
     private val prog: Int
+    private var prog2 = 0
+    private val over = IntArray(1)
     private val fbo = IntArray(1)
     private val small = IntArray(1)
     private val mini = IntArray(1)
@@ -155,11 +160,48 @@ internal class HtmlCam(private val w: Int, private val h: Int, out: Surface?) : 
         }
     }
 
-    /** The last picture to the encoder at [timeUs]. */
-    fun put(timeUs: Long) {
+    /** The last picture to the encoder at [timeUs], with [top] over it: a band as wide as the frame, [topY] — its top (0..1 from the top). */
+    fun put(timeUs: Long, top: Bitmap? = null, topY: Float = 0f) {
         blit(w, h, 0f, h / (h + HtmlShow.STRIP).toFloat())
+        if (top != null) overlay(top, topY)
         EGLExt.eglPresentationTimeANDROID(dpy, surf, timeUs * 1000)
         check(EGL14.eglSwapBuffers(dpy, surf)) { "EGL swap" }
+    }
+
+    private fun overlay(b: Bitmap, topY: Float) {
+        if (prog2 == 0) {
+            fun shader(type: Int, src: String): Int = GLES20.glCreateShader(type).also { GLES20.glShaderSource(it, src); GLES20.glCompileShader(it) }
+            prog2 = GLES20.glCreateProgram()
+            GLES20.glAttachShader(prog2, shader(GLES20.GL_VERTEX_SHADER, VS2))
+            GLES20.glAttachShader(prog2, shader(GLES20.GL_FRAGMENT_SHADER, FS2))
+            GLES20.glLinkProgram(prog2)
+            GLES20.glGenTextures(1, over, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, over[0])
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        }
+        GLES20.glUseProgram(prog2)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, over[0])
+        // the bitmap is premultiplied, as the blending wants it
+        android.opengl.GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(prog2, "s"), 1)
+        val hh = b.height / h.toFloat()
+        GLES20.glUniform2f(GLES20.glGetUniformLocation(prog2, "r"), 1f - topY - hh, hh)
+        GLES20.glViewport(0, 0, w, h)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        val a = GLES20.glGetAttribLocation(prog2, "p")
+        GLES20.glEnableVertexAttribArray(a)
+        quad.position(0)
+        GLES20.glVertexAttribPointer(a, 2, GLES20.GL_FLOAT, false, 8, quad)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glUseProgram(prog)
     }
 
     /** The last picture [k] times smaller. */
@@ -333,8 +375,9 @@ internal object HtmlFilm {
                         var seen = IntArray(0)
                         val moves = StringBuilder()
                         var stuck = 0
-                        if (caps != null) host.subs(caps.data)
-                        host.ask(times[from], caps?.at?.invoke(from))
+                        val paint = caps?.styled?.let { HtmlSubsPaint(it, w, h) }
+                        if (caps != null && paint == null) host.subs(caps.data)
+                        host.ask(times[from], if (paint == null) caps?.at?.invoke(from) else null)
                         var f = from
                         while (f < ends.getValue(k)) {
                             ok()
@@ -352,8 +395,8 @@ internal object HtmlFilm {
                             }
                             if (f == from + TRIAL && trial != null) trial(f, host.cost())
                             // the page draws the next frame while this one, already caught, goes to the encoder
-                            if (f + 1 < ends.getValue(k)) host.ask(times[f + 1], caps?.at?.invoke(f + 1))
-                            cam.put(Studio.frameTimeUs(f - from, fps))
+                            if (f + 1 < ends.getValue(k)) host.ask(times[f + 1], if (paint == null) caps?.at?.invoke(f + 1) else null)
+                            cam.put(Studio.frameTimeUs(f - from, fps), paint?.frame(f), paint?.top ?: 0f)
                             piece.drain(false, ::ok)
                             f++
                             progress(done.incrementAndGet())
@@ -450,5 +493,42 @@ internal object HtmlFilm {
             runCatching { mux.release() }
             if (!ok) out.delete()
         }
+    }
+}
+
+/** Paints [subs] for one part of a video: a band as wide as the frame, as in the Clips ([CaptionPaint]). Belongs to one thread. */
+internal class HtmlSubsPaint(private val subs: HtmlStyledSubs, private val w: Int, private val h: Int) {
+    private val faces = HashMap<String, android.graphics.Typeface>()
+    private val caps = CaptionPaint { f -> faces.getOrPut(f) { LumenFonts.typeface(f) ?: android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL) } }
+    private val wide = w > h
+    private val bandH = (h * (if (wide) 0.34f else 0.24f)).toInt()
+    /** The top of the band, 0..1 from the top of the frame. */
+    val top: Float = ((subs.y * h - bandH / 2f).coerceIn(0f, (h - bandH).toFloat())) / h
+    private val band = Bitmap.createBitmap(w, bandH, Bitmap.Config.ARGB_8888)
+    private val canvas = android.graphics.Canvas(band)
+
+    /** The band of frame [f], or null when no words are said. */
+    fun frame(f: Int): Bitmap? {
+        val ms = f * 1000L / subs.fps
+        val g = subs.at(ms) ?: return null
+        val st = subs.style
+        val t0 = subs.words[g.first].startMs - 90
+        val p = Studio.appear(ms, t0, if (st.anim == "none") 1L else 180L)
+        band.eraseColor(0)
+        val alpha = (255 * p).toInt().coerceIn(0, 255)
+        if (alpha <= 2) return null
+        val bw = w * (if (wide) 0.80f else 0.88f)
+        val bh = h * (if (wide) 0.17f else 0.12f) * (if (g.count() <= 1) 1.2f else 1f)
+        val cy = bandH / 2f
+        val box = android.graphics.RectF(w / 2f - bw / 2, cy - bh / 2, w / 2f + bw / 2, cy + bh / 2)
+        if (alpha < 253) canvas.saveLayerAlpha(0f, 0f, w.toFloat(), bandH.toFloat(), alpha) else canvas.save()
+        if (st.anim == "pop" || st.anim == "zoom") {
+            val k = 0.86f + 0.14f * p
+            canvas.scale(k, k, box.centerX(), box.centerY())
+        } else if (st.anim == "slide") canvas.translate(-w * 0.06f * (1 - p), 0f)
+        caps.styled(canvas, box, g.joinToString(" ") { subs.words[it].text.trim() }, st, st.hot ?: 0xFFFFD400.toInt(),
+            wordMs = g.map { subs.words[it].startMs - t0 }, at = ms - t0)
+        canvas.restore()
+        return band
     }
 }

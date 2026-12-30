@@ -64,6 +64,10 @@ object YouTube {
     @Suppress("UNUSED_PARAMETER")
     fun search(queries: List<String>, f: SearchFilters, cancel: AtomicBoolean = AtomicBoolean(false), onProgress: (Int, String) -> Unit = { _, _ -> }): List<Video> =
         throw UnsupportedOperationException(t("В Lumen Studio нет поиска YouTube", "Lumen Studio has no YouTube search"))
+
+    /** Lumen Studio does not read YouTube: the name of a channel is not known there. */
+    @Suppress("UNUSED_PARAMETER")
+    fun single(url: String): Video = throw UnsupportedOperationException("no YouTube in Lumen Studio")
 }
 
 object AiTasks {

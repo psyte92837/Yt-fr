@@ -153,9 +153,12 @@ internal object HtmlJob {
             val frames = Studio.frameCount(pl.totalMs, FPS)
             say(task, t("Кадры 0/$frames", "Frames 0/$frames"))
             val t0 = System.currentTimeMillis()
-            val caps = if (p.subs.isEmpty() || audio == null || e.words.isEmpty()) null else HtmlSubs.groups(e.words).let { g ->
-                HtmlCaptions(HtmlSubs.json(e.words, g, p.subs, p.subY)) { f -> HtmlSubs.at(e.words, g, f * 1000L / FPS) }
-            }
+            val styled = HtmlSubs.styled(p.subs)
+            val caps = if (p.subs.isEmpty() || audio == null || e.words.isEmpty()) null
+                else if (styled != null) HtmlCaptions("", { null }, HtmlStyledSubs(e.words, styled, p.subY.toFloat(), FPS))
+                else HtmlSubs.groups(e.words).let { g ->
+                    HtmlCaptions(HtmlSubs.json(e.words, g, p.subs, p.subY), { f -> HtmlSubs.at(e.words, g, f * 1000L / FPS) })
+                }
             HtmlFilm.film(app, HtmlShow.page(st.html(pid, eid), pl.lumen), (0 until frames).map { pl.clock.at(it * 1000L / FPS) }, w, h, FPS, audio, tmp, caps, { BgTasks.checkpoint() }, { HtmlLog.i(pid, eid, it) }) { n ->
                 if (n % 10 == 0 || n == frames) {
                     val left = if (n > 60) (System.currentTimeMillis() - t0) * (frames - n) / n else -1

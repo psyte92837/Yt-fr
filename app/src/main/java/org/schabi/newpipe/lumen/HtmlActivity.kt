@@ -414,9 +414,7 @@ class HtmlActivity : LumenBase() {
                     }
                 }
                 if (voice) {
-                    spinner(t("Субтитры", "Subtitles"), HtmlSubs.STYLES.map { it.first to t(it.second, it.third) }, p.subs) { v ->
-                        if (v != p.subs) { store.edit(p.id, now()) { it.copy(subs = v) }; render() }
-                    }
+                    subsOptions(this, p)
                     if (p.subs.isNotEmpty()) spinner(t("Место субтитров", "Place of the subtitles"), listOf("0.2" to t("Сверху", "Top"), "0.5" to t("Посередине", "Middle"), "0.68" to t("Ниже середины", "Below the middle"), "0.78" to t("Снизу", "Bottom"), "0.88" to t("У самого края", "At the edge")), p.subY.toString()) { v ->
                         store.edit(p.id, now()) { it.copy(subY = v.toDoubleOrNull() ?: 0.78) }
                     }
@@ -752,6 +750,16 @@ class HtmlActivity : LumenBase() {
             spinner(t("Длина", "Length"), listOf(20, 30, 45, 60, 90).map { it to t("$it с", "$it s") }, secs) { secs = it }
             add(text(ctx, t("Кадр нового шаблона", "Frame of a new template"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
             add(choiceChips(ctx, StudioAspect.entries.map { it to it.label }, aspect) { aspect = it }, 4)
+            add(text(ctx, t("🎙 Голос диктора", "🎙 Narrator's voice"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+            voiceChips(this)
+            var several = prefs.getBoolean("html_retell_cast", true)
+            check(t("🎭 Многоголосая: у каждого героя свой голос", "🎭 Several voices: every hero has their own"), several) { several = it; prefs.edit().putBoolean("html_retell_cast", it).apply() }
+            var subs = prefs.getBoolean("html_retell_subs", true)
+            val styleBtn = btn(ctx, subsLabel(), style = BtnStyle.OUTLINED) {}
+            check(t("💬 Субтитры озвучки снизу", "💬 Subtitles of the voice at the bottom"), subs) { subs = it; prefs.edit().putBoolean("html_retell_subs", it).apply(); styleBtn.visibility = if (it) android.view.View.VISIBLE else android.view.View.GONE }
+            styleBtn.setOnClickListener { TplPicker.texts(this@HtmlActivity, cacheDir, StudioEditStore.styleDir(this@HtmlActivity), subsStyle) { s -> subsStyle = s.id; styleBtn.text = subsLabel() } }
+            styleBtn.visibility = if (subs) android.view.View.VISIBLE else android.view.View.GONE
+            add(styleBtn, 4)
             var whole = prefs.getBoolean("html_retell_whole", true)
             check(t("🚀 Сразу озвучить в Gemini и собрать видео в галерею", "🚀 Voice with Gemini and build the video into the gallery at once"), whole) { whole = it; prefs.edit().putBoolean("html_retell_whole", it).apply() }
             fun ready(): String? {
@@ -766,7 +774,7 @@ class HtmlActivity : LumenBase() {
                 dismiss()
                 val p = store.get(into) ?: store.create(t("🎬 Пересказ", "🎬 Retelling"), aspect, now())
                 enter(p.id)
-                retell(p.id, link, HtmlRetell.style(style), wishBox.text.toString(), lang, shown, secs, whole)
+                retell(p.id, link, HtmlRetell.style(style), wishBox.text.toString(), lang, shown, secs, whole, several, subs)
             }
             button(t("⧉ Запрос для чата Gemini (новый шаблон)", "⧉ Request for the Gemini chat (a new template)"), style = BtnStyle.TEXT) {
                 val link = ready() ?: return@button
@@ -786,6 +794,57 @@ class HtmlActivity : LumenBase() {
     private var promos: Set<String>
         get() = prefs.getStringSet("html_promos", setOf("shock", "comment"))?.toSet().orEmpty()
         set(v) = prefs.edit().putStringSet("html_promos", v).apply()
+
+    /** The last ready style of the subtitles. */
+    private var subsStyle: String
+        get() = prefs.getString("html_subs_style", "viral_yellow").orEmpty()
+        set(v) = prefs.edit().putString("html_subs_style", v).apply()
+
+    private fun subsLabel(id: String = subsStyle) = t("🎨 Стиль субтитров: ", "🎨 Subtitle style: ") + (TextStyles.of(id)?.let { TextStyles.name(it, Settings.lang == "ru") } ?: "—")
+
+    /** The author chose one voice or several for project [pid]: it is not turned on by itself again. */
+    private fun castChosen(pid: String) = prefs.edit().putBoolean("html_cast_$pid", true).apply()
+    private fun castSet(pid: String) = prefs.getBoolean("html_cast_$pid", false)
+
+    /** Subtitles of the voice: none, a ready style of the Clips (100 of them) or a simple one drawn by the page. */
+    private fun subsOptions(c: Col, p: HtmlProject) = with(c) {
+        val styled = HtmlSubs.styled(p.subs)
+        val kind = if (styled != null) "ts" else p.subs
+        spinner(t("Субтитры", "Subtitles"), listOf("" to t("Без субтитров", "None"), "ts" to t("🎨 Готовый стиль, как в «Роликах»", "🎨 A ready style, as in the Clips")) +
+            HtmlSubs.STYLES.drop(1).map { it.first to t("Простые: ", "Simple: ") + t(it.second, it.third) }, kind) { v ->
+            if (v == kind) return@spinner
+            store.edit(p.id, now()) { it.copy(subs = if (v == "ts") HtmlSubs.STYLED + subsStyle else v, subY = if (v == "ts" && it.subs.isEmpty()) 0.78 else it.subY) }
+            render()
+        }
+        if (styled != null) button(subsLabel(styled.id), style = BtnStyle.OUTLINED) {
+            TplPicker.texts(this@HtmlActivity, cacheDir, StudioEditStore.styleDir(this@HtmlActivity), styled.id) { s ->
+                subsStyle = s.id
+                store.edit(p.id, now()) { it.copy(subs = HtmlSubs.STYLED + s.id) }
+                render()
+            }
+        }
+    }
+
+    /** The narrator's voice in chips, as in the Studio: own voices, then female and male ones. */
+    private fun voiceChips(c: Col) = with(c) {
+        val views = ArrayList<Pair<String, TextView>>()
+        fun look() = views.forEach { (id, v) ->
+            val on = id == GeminiVoice.voice(StudioPrefs.geminiVoice).name || id == StudioPrefs.geminiVoice
+            v.isSelected = on
+            v.setTextColor(if (on) Palette.ON_SOFT else Palette.MUTED)
+            v.background = ripple(this@HtmlActivity, if (on) roundBg(Palette.ACCENT_SOFT, 8f, this@HtmlActivity) else roundBg(0x00000000, 8f, this@HtmlActivity, Palette.OUTLINE), Palette.ON_SURFACE)
+        }
+        fun group(label: String, items: List<Pair<String, String>>, after: Int) {
+            if (items.isEmpty()) return
+            add(text(this@HtmlActivity, label, Type.LABEL, bold = true, color = Palette.MUTED), 8)
+            chips(items.map { (id, name) -> chip(this@HtmlActivity, name, false) { StudioPrefs.geminiVoice = id; look() }.also { views += id to it } }, collapseAfter = after)
+        }
+        val own = MyVoices.choices(Settings.lang == "ru").filter { (id, _) -> GeminiVoice.VOICES.none { it.name == id } }
+        group(t("⭐ Мои голоса", "⭐ My voices"), own, 8)
+        for ((female, label) in listOf(true to t("♀ Женские", "♀ Female"), false to t("♂ Мужские", "♂ Male")))
+            group(label, GeminiVoice.VOICES.filter { it.female == female }.map { v -> v.name to (if (female) "♀ " else "♂ ") + v.name + " · " + t(v.ru, v.en) }, 8)
+        look()
+    }
 
     /** The frame of the story, kept between the videos ("" — none). */
     private var frameId: String
@@ -815,7 +874,7 @@ class HtmlActivity : LumenBase() {
     private fun retellLangs(shown: String, lang: String) = HtmlRetell.Langs(Studio.langName(shown), Studio.langName(lang),
         VoiceTone.of(StudioPrefs.tone).takeIf { it.id != VoiceTone.DEFAULT }?.let { "${it.ru} (${it.sayRu})" }.orEmpty())
 
-    private fun retell(pid: String, link: String, style: HtmlRetell.Style, wish: String, lang: String, shown: String, secs: Int, whole: Boolean) {
+    private fun retell(pid: String, link: String, style: HtmlRetell.Style, wish: String, lang: String, shown: String, secs: Int, whole: Boolean, several: Boolean, subs: Boolean) {
         val prov = Provider.GEMINI
         val p = store.edit(pid, now()) { it.copy(lang = lang) } ?: return
         lastError = ""
@@ -832,9 +891,11 @@ class HtmlActivity : LumenBase() {
             val language = Studio.langName(lang)
             val langs = retellLangs(shown, lang)
             val tpl = p.template
-            log("retell $link · ${style.id} · picture $shown · voice $lang · tone ${StudioPrefs.tone} · $secs s · " + (if (tpl == null) "new template" else "series ${p.name}"))
+            // the channel of the video is not named in the retelling: its name is asked for and looked for afterwards
+            val channel = runCatching { YouTube.single(link).channel.trim() }.getOrDefault("")
+            log("retell $link · ${style.id} · picture $shown · voice $lang · tone ${StudioPrefs.tone} · $secs s · channel «$channel» · " + (if (tpl == null) "new template" else "series ${p.name}"))
             if (tpl == null) {
-                val user = HtmlRetell.newBrief(style, wish, secs, langs, p.aspect, promos, frameId)
+                val user = HtmlRetell.newBrief(style, wish, secs, langs, p.aspect, promos, frameId, channel)
                 // a light model draws a bare page: the next one is asked, the bare page is kept for the worst case
                 var plain: Pair<String, String>? = null
                 try {
@@ -846,18 +907,18 @@ class HtmlActivity : LumenBase() {
                             if (plain == null) plain = html to m
                             throw LlmException("a bare page", code = 503)
                         }
-                        HtmlMaker(app, prov, p, html, say, log).checked(m, html) to ""
+                        HtmlMaker(app, prov, p, html, say, log).run { checked(m, html).let { if (HtmlRetell.names(it, channel)) scrub(m, it, channel) else it } } to ""
                     }
                 } catch (e: Exception) {
                     val (html, m) = plain ?: throw e
                     log("only a bare page came: $m")
-                    HtmlMaker(app, prov, p, html, say, log).checked(m, html) to ""
+                    HtmlMaker(app, prov, p, html, say, log).run { checked(m, html).let { if (HtmlRetell.names(it, channel)) scrub(m, it, channel) else it } } to ""
                 }
             } else {
                 val old = store.html(p.id, tpl.id)
                 val story = busy(HtmlShow.pageModels(prov.smartModel), say, log) { m ->
                     say(t("Gemini смотрит видео и пишет сценарий…", "Gemini watches the video and writes the script…"))
-                    Llm.complete(prov, m, "You are a scriptwriter of short animated videos.", HtmlRetell.storyBrief(HtmlShow.info(old).heroes, style, wish, secs, langs, promos, frameId),
+                    Llm.complete(prov, m, "You are a scriptwriter of short animated videos.", HtmlRetell.storyBrief(HtmlShow.info(old).heroes, style, wish, secs, langs, promos, frameId, channel),
                         fileUri = link, lowMedia = true, maxTokens = 8_000, task = "studio_html_retell", pid = "studio", media = MediaOpts(thinkingLevel = "low"), neighbours = false).text.trim()
                 }
                 log("story: " + story.replace("\n", " | ").take(1500))
@@ -867,7 +928,7 @@ class HtmlActivity : LumenBase() {
                 else HtmlMaker(app, prov, p, old, say, log).make({ seen -> HtmlShow.nextEdits(old, topic, "", secs, language, p.aspect, seen) }, title.ifBlank { link }, 0.85).let {
                     HtmlJob.templates[p.id] = it.before
                     it.html
-                }) to title
+                }).let { h -> if (HtmlRetell.names(h, channel)) HtmlMaker(app, prov, p, h, say, log).scrub(HtmlShow.pageModels(prov.smartModel).first(), h, channel) else h } to title
             }
           }
             // the animation is kept before the voice: a failed voice or build does not lose it
@@ -876,7 +937,13 @@ class HtmlActivity : LumenBase() {
             synchronized(lines) { lines.forEach { HtmlLog.i(p.id, e.id, it) } }
             if (p.template == null) store.edit(p.id, now()) { it.copy(name = "🎬 " + e.name.take(50)) }
             if (whole) {
-                store.edit(p.id, now()) { if (it.cast.used) it else it.copy(cast = it.cast.copy(on = true, emote = true)) }
+                // one voice or several, and the subtitles, as the retelling sheet chose
+                castChosen(p.id)
+                store.edit(p.id, now()) { x ->
+                    x.copy(cast = x.cast.copy(on = several, emote = x.cast.emote || several),
+                        subs = if (!subs) (if (p.template == null) "" else x.subs) else if (HtmlSubs.styled(x.subs) != null) x.subs else HtmlSubs.STYLED + subsStyle,
+                        subY = if (subs && HtmlSubs.styled(x.subs) == null) 0.78 else x.subY)
+                }
                 // the animation of a retelling says its text in the passport: the script is written only when it does not
                 if (HtmlShow.paragraphs(e.text).isEmpty()) HtmlLog.step(p.id, e.id, "script") { writeScript(prov, p.id, e.id, "", task) }
                 voiced(app, p.id, e.id, task) { geminiTake(p.id, e.id, it) }
@@ -1050,7 +1117,7 @@ class HtmlActivity : LumenBase() {
         saveInputs()
         val e = store.get(p.id)?.episodes?.firstOrNull { it.id == id } ?: return
         if (HtmlShow.paragraphs(e.text).isEmpty()) {
-            store.edit(p.id, now()) { if (it.cast.used) it else it.copy(cast = it.cast.copy(on = true, emote = true)) }
+            if (!castSet(p.id)) store.edit(p.id, now()) { if (it.cast.used) it else it.copy(cast = it.cast.copy(on = true, emote = true)) }
             return auto(p.id, id, "", voice = true, build = thenBuild)
         }
         // the text is still in the old language: it is translated on the way
@@ -1088,7 +1155,8 @@ class HtmlActivity : LumenBase() {
         bottomSheet(t("🎙 Как озвучить", "🎙 How to voice"), onDismiss = { stopPlayer(); if (!isDestroyed) render() }) { dismiss ->
             langSpinner(p.id)
             muted(t("Готовый сценарий на другом языке перед озвучкой переведётся сам. Надписи в самой анимации не меняются.", "A ready script in another language is translated before the voicing. The writing in the animation itself does not change."))
-            spinner(t("Голос", "Voice"), MyVoices.choices(ru), GeminiVoice.voice(StudioPrefs.geminiVoice).name) { StudioPrefs.geminiVoice = it }
+            muted(t("Голос диктора. При многоголосой озвучке (ниже) он читает текст без героя, а герои получают свои голоса.", "The narrator's voice. With several voices (below) it reads the lines of no hero, the heroes get voices of their own."))
+            voiceChips(this)
             button(t("▶ Послушать голос", "▶ Listen to the voice"), style = BtnStyle.TONAL) { tryVoice() }
             muted(t("Новый пример — один запрос из дневного лимита, повторно — бесплатно.", "A new sample is one request of the daily limit, playing it again is free."))
             button(t("🎤 Мои голоса: придумать или скопировать", "🎤 My voices: invent or copy"), style = BtnStyle.TEXT) {
@@ -1099,7 +1167,7 @@ class HtmlActivity : LumenBase() {
             spinner(t("Темп речи", "Speech rate"), listOf(-10 to t("спокойно", "calm"), 0 to t("обычно", "normal"), 10 to t("бодро", "brisk"), 20 to t("быстро", "fast")), StudioPrefs.rate) { StudioPrefs.rate = it }
 
             h2(t("🎭 Герои и интонации", "🎭 Heroes and intonations"))
-            castOptions(this, store.get(p.id)?.cast ?: p.cast) { o -> store.edit(p.id, now()) { it.copy(cast = o) } }
+            castOptions(this, store.get(p.id)?.cast ?: p.cast) { o -> castChosen(p.id); store.edit(p.id, now()) { it.copy(cast = o) } }
             val roles = store.get(p.id)?.roles.orEmpty()
             if (roles.isNotEmpty()) {
                 muted(t("Голоса героев этой серии. Они одинаковы во всех роликах проекта.", "Voices of the heroes of this series, the same in all videos of the project."))

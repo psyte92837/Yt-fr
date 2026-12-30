@@ -132,7 +132,41 @@ object HtmlRetell {
 
     private const val WATCH = "Посмотри видео по ссылке целиком: картинку, речь и надписи. Для себя выдели главную мысль, 3–6 ключевых моментов в их порядке, " +
         "имена, цифры и факты, которые там прозвучали. Пересказывай только то, что есть в видео: ничего не придумывай и не спорь с ним. " +
-        "Текст диктора — пересказ своими словами, живо и коротко, с крючком в первой фразе, а не перевод речи по кусочкам."
+        "Текст диктора — пересказ своими словами, живо и коротко, с крючком в первой фразе, а не перевод речи по кусочкам. " +
+        "Ролик — самостоятельная история, а не пересказ чужого ролика: не называй автора видео, блогера, ведущего и канал (ни имени, ни ника, ни логотипа, ни «@»), " +
+        "не пиши «в этом видео», «автор говорит», «блогер показал», не зови подписаться на чужой канал. Имена людей, компаний и вещей, о которых само видео, сохраняй."
+
+    /** Quick wishes for the footage of the Clips, added to the wish (several at once). */
+    val FOOTAGE = listOf(
+        "🚁 С дрона" to "съёмка с дрона", "🔍 Крупные планы" to "крупные планы деталей", "🎬 Кинематографично" to "кинематографичные кадры, красивый свет",
+        "🚫 Без людей" to "без людей в кадре", "🙂 Люди и эмоции" to "люди, лица и эмоции", "🎞 Старая хроника" to "архивная хроника",
+        "🌃 Город ночью" to "ночной город, огни", "🌿 Природа" to "природа и пейзажи", "🧪 Техника и наука" to "техника, лаборатории, механизмы",
+        "🚫 Без надписей и логотипов" to "без надписей, логотипов и водяных знаков", "📱 Вертикальные кадры" to "вертикальные кадры", "⚡ Динамично" to "динамичные кадры с движением камеры"
+    )
+
+    /** [wish] with [add] put in once, after a comma. */
+    fun plus(wish: String, add: String): String = if (add in wish) wish else listOf(wish.trim().trimEnd(','), add).filter { it.isNotEmpty() }.joinToString(", ")
+
+    /** What Gemini writes about the video before the Clips make a text of it: the point and the facts, not the author. */
+    fun gist(channel: String): String = "ЗАДАНИЕ. " + WATCH + "\n" + author(channel) +
+        "Ответ — обычным текстом, без вступлений: первая строка — главная мысль одной фразой; дальше 4–10 ключевых моментов по порядку, каждый с фактами, цифрами и именами из видео; " +
+        "последняя строка — вывод или неожиданная деталь для финала. Пиши на языке видео."
+
+    /** The topic of the Clips for a retelling: the point of the video, then the author's [wish] of the manner. */
+    fun cutsTopic(gist: String, wish: String): String = "Перескажи суть видео своими словами как самостоятельный ролик: не называй автора видео, блогера и канал, " +
+        "не пиши «в этом видео». Крючок в первой фразе, факты и цифры — из пересказа ниже, ничего не выдумывай.\n" +
+        (if (wish.isBlank()) "" else "Подача (главное): ${wish.trim()}\n") + "\nСУТЬ ВИДЕО:\n" + gist.trim()
+
+    /** The rule with the name of the channel that made the video ("" — not known). */
+    fun author(name: String): String = if (name.isBlank()) "" else "Видео снял канал «${name.trim()}»: это имя и его части не должны появиться ни в тексте диктора, ни в надписях, ни в коде страницы.\n"
+
+    /** Whether [html] still names the channel [name] (a name shorter than 3 letters is not looked for). */
+    fun names(html: String, name: String): Boolean {
+        val n = name.trim().removePrefix("@").lowercase()
+        if (n.length < 3) return false
+        val text = html.replace(Regex("data:[^\"')\\s]+"), "").lowercase()
+        return n in text || n.replace(" ", "") in text.replace(" ", "")
+    }
 
     /** Languages of the picture and of the voice, and the manner of the narrator ([tone] "" — none chosen). */
     class Langs(val picture: String, val voice: String, val tone: String = "") {
@@ -151,16 +185,16 @@ object HtmlRetell {
     }
 
     /** A new animation of the video: it becomes the template of a series. */
-    fun newBrief(style: Style, wish: String, seconds: Int, lang: Langs, aspect: StudioAspect, promos: Collection<String> = emptyList(), frame: String = ""): String = HtmlShow.protocolFor(aspect) +
+    fun newBrief(style: Style, wish: String, seconds: Int, lang: Langs, aspect: StudioAspect, promos: Collection<String> = emptyList(), frame: String = "", channel: String = ""): String = HtmlShow.protocolFor(aspect) +
         "\n\nЗАДАНИЕ. Перескажи суть видео по ссылке в анимации. " + WATCH + "\n" +
         "Разработай: персонажей (разный силуэт, цвет и характер, у каждого свой предмет или жест; по ним узнают серию, они будут и в следующих роликах), " +
         "место и стиль, раскадровку по сценам и движения: персонажи действуют и реагируют, графика и надписи раскрывают факты, а не повторяют речь. " +
         "Персонажей и их части рисуй отдельными функциями и группами с понятными именами — по ним потом сделают новые выпуски.\n" +
-        task(style, wish, seconds, lang, aspect, promos, frame)
+        task(style, wish, seconds, lang, aspect, promos, frame) + author(channel)
 
     /** What Gemini says about the video before a template of a series is edited for it. */
-    fun storyBrief(heroes: List<String>, style: Style, wish: String, seconds: Int, lang: Langs, promos: Collection<String> = emptyList(), frame: String = ""): String =
-        "ЗАДАНИЕ. " + WATCH + "\nНапиши по нему сценарий ролика той же длины для анимированной серии" +
+    fun storyBrief(heroes: List<String>, style: Style, wish: String, seconds: Int, lang: Langs, promos: Collection<String> = emptyList(), frame: String = "", channel: String = ""): String =
+        "ЗАДАНИЕ. " + WATCH + "\n" + author(channel) + "\nНапиши по нему сценарий ролика той же длины для анимированной серии" +
             (if (heroes.isEmpty()) "" else " с героями: " + heroes.joinToString(", ")) + ". Герои серии разыгрывают суть видео: кто что делает и говорит в каждой сцене.\n" +
             "Длина около $seconds секунд, текста диктора — примерно ${(seconds * HtmlShow.WORDS_PER_SEC).toInt()} слов. " + lang.say() +
             "Стиль: ${style.ask}\n" + (if (wish.isBlank()) "" else "Пожелания автора (главное): ${wish.trim()}\n") + (framing(frame) + "\n" + promo(promos)).trim().let { if (it.isEmpty()) "" else it + "\n" } +
@@ -182,6 +216,18 @@ class HtmlRetellShareActivity : LumenBase() {
         L.i("html", "video shared for a retelling: ${text.take(200)}")
         if (!Settings.wizardDone) Settings.wizardDone = true
         Nav.show(this, HtmlActivity.retellIntent(this, text))
+        finish()
+    }
+}
+
+/** Share target "Retell through the Clips": the Clips of the Studio open with the shared link. */
+class CutsRetellShareActivity : LumenBase() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.dataString ?: ""
+        L.i("studio", "video shared for a retelling through the Clips: ${text.take(200)}")
+        if (!Settings.wizardDone) Settings.wizardDone = true
+        Nav.show(this, StudioActivity.retellIntent(this, text))
         finish()
     }
 }

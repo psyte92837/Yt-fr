@@ -283,6 +283,21 @@ class HtmlShowTest {
         assertTrue(HtmlRetell.newBrief(HtmlRetell.style("motion"), "", 30, HtmlRetell.Langs("English", "English"), a, listOf("shock")).contains("неожиданный факт"))
         assertEquals(HtmlRetell.PROMOS.size, HtmlRetell.PROMOS.map { it.id }.toSet().size)
         assertEquals(HtmlRetell.FRAMES.size, HtmlRetell.FRAMES.map { it.id }.toSet().size)
+        // the author of the retold video is not named
+        val named = HtmlRetell.newBrief(HtmlRetell.style("motion"), "", 30, HtmlRetell.Langs("English", "English"), a, channel = "Mr Tech Guy")
+        assertTrue(named.contains("не называй автора видео") && named.contains("«Mr Tech Guy»"))
+        assertTrue(HtmlRetell.storyBrief(emptyList(), HtmlRetell.style("story"), "", 30, HtmlRetell.Langs("English", "English"), channel = "Mr Tech Guy").contains("«Mr Tech Guy»"))
+        assertTrue(HtmlRetell.names("<script>say:'Thanks to mr tech guy!'</script>", "Mr Tech Guy"))
+        assertTrue(HtmlRetell.names("<div>@MrTechGuy</div>", "Mr Tech Guy"))
+        assertFalse(HtmlRetell.names("<div>Muse Video Two</div>", "Mr Tech Guy"))
+        assertFalse(HtmlRetell.names("<div>AB</div>", "AB"))
+        assertFalse(HtmlRetell.names("<img src=\"data:image/png;base64,MrTechGuyAAAA\">", "MrTechGuy"))
+        assertEquals("", HtmlRetell.author(""))
+        assertEquals("с дрона, без людей", HtmlRetell.plus("с дрона", "без людей"))
+        assertEquals("с дрона", HtmlRetell.plus("с дрона", "с дрона"))
+        assertEquals("без людей", HtmlRetell.plus("", "без людей"))
+        assertTrue(HtmlRetell.gist("Alejavi Rivera").contains("«Alejavi Rivera»") && HtmlRetell.gist("").contains("не называй автора"))
+        HtmlRetell.cutsTopic("Главное: X", "весело").let { assertTrue(it.contains("Подача (главное): весело") && it.endsWith("Главное: X") && it.contains("не называй автора")) }
         assertEquals("", HtmlRetell.framing(""))
         assertEquals("", HtmlRetell.framing("nope"))
         val fr = HtmlRetell.newBrief(HtmlRetell.style("story"), "", 45, HtmlRetell.Langs("English", "English"), a, emptyList(), "whatif")
@@ -406,5 +421,20 @@ class HtmlShowTest {
         assertEquals(3, HtmlFilm.lanes(1500, 4.0, 3))
         assertEquals(2, HtmlFilm.lanes(1500, 4.0, 2))
         assertEquals(1, HtmlFilm.lanes(1500, 80.0, 3))
+    }
+
+    @Test
+    fun readyStylesOfSubtitles() {
+        assertEquals(null, HtmlSubs.styled(""))
+        assertEquals(null, HtmlSubs.styled("yellow"))
+        assertEquals("viral_yellow", HtmlSubs.styled("ts:viral_yellow")?.id)
+        // a style that is gone falls back to the default one
+        assertEquals("viral_yellow", HtmlSubs.styled("ts:nope")?.id)
+        val w = listOf("One", "two", "three", "four", "five").mapIndexed { i, x -> SWord(x, i * 300L, i * 300L + 250) }
+        assertEquals(listOf(0..1, 2..3, 4..4), HtmlSubs.groups(w, 40, 2))
+        val st = HtmlStyledSubs(w, TextStyles.of("viral_yellow")!!, 0.78f, 30)
+        assertEquals(null, st.at(-500))
+        assertTrue(st.at(320) != null)
+        assertEquals(null, st.at(5000))
     }
 }

@@ -242,6 +242,18 @@ internal class HtmlMaker(private val app: Context, private val prov: Provider, p
         throw Bad("no page")
     }
 
+    /** [html] without the name [channel] of the author of a retold video; anything wrong leaves it as it is (worker thread). */
+    fun scrub(model: String, html: String, channel: String): String = try {
+        say(t("Убираю имя автора видео…", "Removing the name of the author of the video…"))
+        val clean = edit(model, html, HtmlEdit.fix(html, "Убери из текста диктора, реплик, надписей, титров и кода все упоминания «${channel.trim()}» — это автор исходного видео, " +
+            "его имя и канал называть нельзя. Фразы перестрой так, чтобы смысл остался, без «в этом видео» и «автор говорит». Больше ничего не меняй.", "", false), null, 0.95, "scrub") ?: html
+        running(model, clean).first.also { log("scrub: " + if (HtmlRetell.names(it, channel)) "the name is still there" else "the name is gone") }
+    } catch (e: Exception) {
+        if (e is java.util.concurrent.CancellationException || e is InterruptedException) throw e
+        log("scrub failed: ${e.message}")
+        html
+    }
+
     /** A page written anew by [model], set running (worker thread). */
     fun checked(model: String, html: String): String = try {
         running(model, html).first

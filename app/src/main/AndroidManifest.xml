@@ -253,6 +253,20 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Share a YouTube video → the Clips retell it over footage found by its meaning -->
+        <activity
+            android:name=".lumen.CutsRetellShareActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="true"
+            android:label="@string/lumen_cuts_retell_share"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <!-- Share a news → a short video that retells it over the pictures of the article -->
         <activity
             android:name=".lumen.RetellShareActivity"

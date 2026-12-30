@@ -345,6 +345,10 @@ class StudioActivity : LumenBase() {
                 .addFlags(if (ctx is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
+        /** "Retell through the Clips": the Clips open with the link of a shared video; the old work goes to the drafts. */
+        fun retellIntent(ctx: Context, text: String): Intent = Intent(ctx, StudioActivity::class.java).putExtra("task", StudioTask.CUTS.id).putExtra("script", "")
+            .putExtra("topic", "").putExtra("retell", text).addFlags(if (ctx is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK)
+
         /** Opens [task] with a ready script (e.g. from the language game); the task's old work goes to the drafts. */
         fun openWith(ctx: Context, task: String, script: String, topic: String) {
             ctx.startActivity(Intent(ctx, StudioActivity::class.java).putExtra("task", task).putExtra("script", script).putExtra("topic", topic)
@@ -473,6 +477,9 @@ class StudioActivity : LumenBase() {
         loadCuts()
         render()
         restoreAnalysis()
+        val retell = if (savedInstanceState == null) intent.getStringExtra("retell") else null
+        intent.removeExtra("retell")
+        if (retell != null && given != null && task == StudioTask.CUTS) retellSheet(retell)
         Lumen.async({ EdgeTts.voices() }, {}) {
             voices = it
             if (busy.isEmpty() && recorder == null) render()
@@ -965,6 +972,77 @@ class StudioActivity : LumenBase() {
         override fun afterTextChanged(s: android.text.Editable?) = f(s?.toString().orEmpty())
     }
 
+    /** Quick wishes of the footage over [box]: a tap adds one to the wish. */
+    private fun footageChips(c: Col, box: android.widget.EditText) = c.chips(HtmlRetell.FOOTAGE.map { (label, add) ->
+        chip(this, label, false) { box.setText(HtmlRetell.plus(box.text.toString(), add)); box.setSelection(box.text.length) }
+    }, collapseAfter = 6)
+
+    /**
+     * "Retell through the Clips": Gemini watches the shared video and writes its point, the Clips make a text of it, find the
+     * footage by its meaning, voice it and build the video, as their "🎬 Make the video".
+     */
+    private fun retellSheet(text: String) = bottomSheet(t("🎬 Пересказать через клипы", "🎬 Retell through the Clips")) { dismiss ->
+        muted(t("Gemini посмотрит видео и выпишет суть, «Клипы» напишут по ней текст, подберут видеоряд по смыслу, озвучат и соберут ролик. Автор видео и его канал в ролике не называются.",
+            "Gemini watches the video and writes its point; the Clips make a text of it, find the footage by its meaning, voice it and build the video. The author and the channel are not named."))
+        val box = edit(t("Ссылка на видео YouTube", "Link to a YouTube video"), HtmlRetell.link(text).orEmpty())
+        val manner = edit(t("Подача и пожелания к тексту (по желанию)", "Manner and wishes for the text (optional)"), Lumen.prefs.getString("cuts_retell_wish", "").orEmpty(), multiline = true)
+        if (ClipsKit.FULL) button(t("📚 Подача из 100 промптов", "📚 A manner from 100 prompts"), style = BtnStyle.TEXT) {
+            ClipsKit.templates(this@StudioActivity, { manner.text.toString() }) { manner.setText(it) }
+        }
+        h2(t("🎯 Пожелания к видеокадрам", "🎯 Wishes for the shots"))
+        val foot = edit(t("Например: съёмка с дрона, без людей (по желанию)", "E.g. drone shots, no people (optional)"), CutsPrefs.wish, multiline = true)
+        footageChips(this, foot)
+        spinner(t("Длительность", "Length"), listOf(15 to "15 с", 30 to "30 с", 45 to "45 с", 60 to "60 с", 90 to "90 с", 120 to "2 мин"), StudioPrefs.seconds) { StudioPrefs.seconds = it }
+        var whole = Lumen.prefs.getBoolean("cuts_retell_whole", true)
+        check(t("🚀 Сразу подобрать кадры, озвучить и собрать", "🚀 Find the shots, voice and build at once"), whole) { whole = it; Lumen.prefs.edit().putBoolean("cuts_retell_whole", it).apply() }
+        muted(t("Голос, язык, формат кадра и субтитры — в карточках «Клипов», как обычно.", "The voice, language, frame and subtitles are in the cards of the Clips, as usual."))
+        button(t("✨ Пересказать", "✨ Retell"), primary = true) {
+            val link = HtmlRetell.link(box.text.toString()) ?: return@button toast(t("Вставьте ссылку на видео YouTube", "Paste a link to a YouTube video"))
+            if (Llm.geminiKey() == null) return@button toast(t("Нужен ключ Gemini: только он смотрит видео по ссылке (Настройки → ИИ)", "A Gemini key is needed: only it watches videos by a link (Settings → AI)"))
+            Lumen.prefs.edit().putString("cuts_retell_wish", manner.text.toString().trim()).apply()
+            CutsPrefs.wish = foot.text.toString().trim()
+            CutsPrefs.byPrompt = true
+            dismiss()
+            retell(link, manner.text.toString().trim(), whole)
+        }
+    }
+
+    private fun retell(link: String, manner: String, whole: Boolean) {
+        if (busy.isNotEmpty() || StudioJob.running) return toast(t("Дождитесь окончания текущей задачи", "Wait for the current task to end"))
+        busy = "ai_script"
+        cancel = false
+        render()
+        job("ai_script", {
+            report("ai_script", t("Gemini смотрит видео и выписывает суть…", "Gemini watches the video and writes its point…"))
+            val channel = runCatching { YouTube.single(link).channel.trim() }.getOrDefault("")
+            L.i("studio", "retell $link · channel «$channel»")
+            var last: Exception? = null
+            for (m in HtmlShow.pageModels(Provider.GEMINI.smartModel)) {
+                if (cancel) throw java.util.concurrent.CancellationException()
+                try {
+                    val gist = Llm.complete(Provider.GEMINI, m, "You retell videos precisely.", HtmlRetell.gist(channel), fileUri = link, lowMedia = true, maxTokens = 6000,
+                        task = "studio_cuts_retell", pid = "studio", media = MediaOpts(thinkingLevel = "low"), neighbours = false).text.trim()
+                    if (gist.length > 80) return@job gist.lines().filterNot { channel.length >= 3 && it.contains(channel, true) }.joinToString("\n")
+                } catch (e: LlmException) {
+                    last = e
+                    if (e.code !in listOf(0, 404, 429, 500, 502, 503, 504)) throw e
+                }
+            }
+            throw last ?: IllegalStateException(t("Gemini не пересказал видео", "Gemini did not retell the video"))
+        }, { e -> busy = ""; render(); err(e) }) { gist ->
+            busy = ""
+            topicEdit.setText(HtmlRetell.cutsTopic(gist, manner))
+            scriptEdit.setText("")
+            StudioPrefs.topic = topicEdit.text.toString()
+            StudioPrefs.script = ""
+            if (whole) {
+                CutsPrefs.auto = true
+                makeCuts()
+            } else runWrite(topicEdit.text.toString(), "") {}
+            render()
+        }
+    }
+
     /** "🎯 Footage by the meaning": Gemini watches the videos and names the seconds for every phrase. */
     private fun footageBlock(c: Col) = with(c) {
         h2(t("🎯 ИИ подберёт кадры по смыслу", "🎯 AI finds the shots by the meaning"))
@@ -978,6 +1056,7 @@ class StudioActivity : LumenBase() {
         }, 8)
         val w = edit(t("Пожелание: съёмка с дрона, без людей, старая хроника", "A wish: drone shots, no people, old footage"), CutsPrefs.wish, multiline = true)
         w.addTextChangedListener(typed { CutsPrefs.wish = it.trim() })
+        footageChips(this, w)
         if (CutsPrefs.search) {
             spinner(t("Сколько видео посмотреть", "How many videos to watch"), StudioFootage.COUNTS.map { it to t("$it · запросов к Gemini: ${it + 2}", "$it · requests to Gemini: ${it + 2}") }, CutsPrefs.count) { CutsPrefs.count = it }
             spinner(t("Длина видео", "Video length"), StudioFootage.LENGTHS.map { it to t("до ${it / 60} мин", "up to ${it / 60} min") }, CutsPrefs.maxSec) { CutsPrefs.maxSec = it }

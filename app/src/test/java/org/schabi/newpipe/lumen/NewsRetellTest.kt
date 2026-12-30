@@ -59,4 +59,24 @@ class NewsRetellTest {
         assertTrue(HtmlRetell.newBrief(style, "", 45, langs, StudioAspect.PORTRAIT).let { it.contains("Посмотри видео") && !it.contains("НОВОСТЬ") })
         assertTrue(HtmlRetell.storyBrief(emptyList(), style, "", 30, langs).let { it.contains("Напиши по нему сценарий ролика той же длины") && !it.contains("НОВОСТЬ") })
     }
+
+    @Test
+    fun scratch() {
+        assertEquals(listOf("Раз два.", "Три четыре."), HtmlRetell.pieces("  Раз два. \n\n Три   четыре.\n—\n"))
+        val long = (1..60).joinToString(" ") { "Это предложение номер $it звучит." }
+        HtmlRetell.pieces(long).let { l ->
+            assertTrue(l.size in 2..14)
+            // not a word is lost
+            assertEquals(long, l.joinToString(" "))
+        }
+        assertEquals(14, HtmlRetell.pieces((1..40).joinToString("\n") { "строка $it" }).size)
+        val own = HtmlRetell.style("own")
+        val a = StudioAspect.PORTRAIT
+        val p = HtmlRetell.scratchBrief("почему кошки боятся огурцов", emptyList(), own, "неон и пиксели", 30, langs, a, listOf("question"), "mystery")
+        assertTrue(p.contains("почему кошки боятся огурцов") && p.contains("неон и пиксели") && p.contains("По промпту").not() && p.contains("ложный след") && p.contains("вопроса прямо к зрителю"))
+        val s = HtmlRetell.scratchBrief("", listOf("Первая фраза.", "Вторая."), own, "", 6, langs, a, listOf("question"), "mystery")
+        assertTrue(s.contains("Ровно 2 сцен") && s.contains("1. Первая фраза.\n2. Вторая.") && s.contains("слово в слово"))
+        // the hooks and the frame would change the author's words
+        assertFalse(s.contains("ложный след") || s.contains("ВИЗУАЛИЗАЦИЯ") || s.contains("вопроса прямо к зрителю"))
+    }
 }

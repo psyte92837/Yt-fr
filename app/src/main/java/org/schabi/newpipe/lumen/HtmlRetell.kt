@@ -40,6 +40,10 @@ object HtmlRetell {
                 "ритмичные переходы под смысл фраз, два цвета и акцент.")
     )
 
+    /** The look is only what the author wrote: for a video made from scratch. */
+    val OWN_LOOK = Style("own", "✍ По моему описанию", "✍ By my description",
+        "вид, палитру, персонажей и движения бери из описания автора; чего в нём нет — додумай в том же духе, выразительно и современно.")
+
     /** A device of promotion: id, Russian and English names, what Gemini is asked to do. */
     class Promo(val id: String, val ru: String, val en: String, val ask: String) {
         val name: String get() = t(ru, en)
@@ -120,7 +124,7 @@ object HtmlRetell {
     fun promo(ids: Collection<String>): String = PROMOS.filter { it.id in ids }.takeIf { it.isNotEmpty() }
         ?.joinToString("\n", "Продвижение (обязательно):\n") { "• " + it.ask }.orEmpty()
 
-    fun style(id: String): Style = STYLES.firstOrNull { it.id == id } ?: STYLES.first()
+    fun style(id: String): Style = (STYLES + OWN_LOOK).firstOrNull { it.id == id } ?: STYLES.first()
 
     private val LINK = Regex("https?://(?:www\\.|m\\.|music\\.)?(?:youtube\\.com|youtu\\.be)/\\S+", RegexOption.IGNORE_CASE)
 
@@ -209,6 +213,47 @@ object HtmlRetell {
             .append((seconds * HtmlShow.WORDS_PER_SEC).toInt()).append(" слов.\n")
         append(lang.say())
     }
+
+    // ---------- a video from scratch ----------
+
+    /** A longer text is refused: the page would not fit into an answer. */
+    const val MAX_WORDS = 400
+    private const val MAX_SCENES = 14
+    private const val SCENE_WORDS = 24
+
+    /** The author's own [text] cut into scenes: by its lines, a long line by its sentences. The words stay as they are. */
+    fun pieces(text: String): List<String> {
+        fun size(s: String) = Studio.tokens(s).size
+        val out = ArrayList<String>()
+        for (line in text.lines().map { it.trim().replace(Regex("\\s+"), " ") }.filter { size(it) > 0 }) {
+            if (size(line) <= SCENE_WORDS) { out += line; continue }
+            var cur = ""
+            for (s in line.split(Regex("(?<=[.!?…])\\s+"))) {
+                if (cur.isNotEmpty() && size(cur) + size(s) > SCENE_WORDS) { out += cur; cur = s } else cur = if (cur.isEmpty()) s else "$cur $s"
+            }
+            if (cur.isNotEmpty()) out += cur
+        }
+        while (out.size > MAX_SCENES) {
+            // the shortest neighbours become one scene
+            val k = (0 until out.lastIndex).minByOrNull { size(out[it]) + size(out[it + 1]) }!!
+            out[k] = out[k] + " " + out.removeAt(k + 1)
+        }
+        return out
+    }
+
+    /**
+     * A new animation by the author's words: [prompt] — what the video is about, or [says] — the ready text, a scene for each;
+     * [visual] — what is to be seen.
+     */
+    fun scratchBrief(prompt: String, says: List<String>, style: Style, visual: String, seconds: Int, lang: Langs, aspect: StudioAspect, promos: Collection<String> = emptyList(), frame: String = ""): String =
+        HtmlShow.protocolFor(aspect) + "\n\nЗАДАНИЕ. Сделай с нуля анимированный ролик, первый в серии.\n" +
+            (if (says.isEmpty()) "О ЧЁМ РОЛИК (промпт автора, главное): ${prompt.trim()}\nТекст диктора напиши сам: живо и коротко, с крючком в первой фразе. Факты и цифры — только из промпта и те, в которых уверен.\n"
+            else "ТЕКСТ ДИКТОРА ГОТОВ, его написал автор. Ровно ${says.size} сцен — по одной на каждый пункт ниже, в том же порядке. В say сцены — текст её пункта слово в слово: не сокращай, не исправляй, не переводи и ничего не добавляй.\n" +
+                says.withIndex().joinToString("\n") { (i, s) -> "${i + 1}. $s" } + "\n") +
+            (if (visual.isBlank()) "" else "ВИЗУАЛИЗАЦИЯ (описание автора, главное для картинки): ${visual.trim()}\n") +
+            "Разработай раскадровку по сценам и движения: картинка раскрывает смысл слов, а не повторяет их. Если в описании автора нет персонажей и просят обойтись без них, не добавляй их; иначе дай каждому свой силуэт, цвет и характер. " +
+            "Персонажей, главные предметы и их части рисуй отдельными функциями и группами с понятными именами — по ним потом сделают новые выпуски.\n" +
+            task(style, "", seconds, lang, aspect, if (says.isEmpty()) promos else emptyList(), if (says.isEmpty()) frame else "").replace(" видео", " ролика")
 
     /** A new animation of the video by the link, or of the text of a [news]: it becomes the template of a series. */
     fun newBrief(style: Style, wish: String, seconds: Int, lang: Langs, aspect: StudioAspect, promos: Collection<String> = emptyList(), frame: String = "", channel: String = "", news: String = ""): String = HtmlShow.protocolFor(aspect) +

@@ -202,16 +202,8 @@ internal class HtmlMaker(private val app: Context, private val prov: Provider, p
             for (m in models) try {
                 say(t("Gemini готовит правки к файлу… обычно до 2 минут", "Gemini is preparing the edits… usually up to 2 minutes"))
                 var html = edit(m, old, user, picture, least, "edit") ?: continue
-                var shots: List<Bitmap>? = null
-                for (k in 0..REPAIRS) try {
-                    shots = frames(html)
-                    break
-                } catch (e: HtmlHost.PageError) {
-                    log("the page does not run: ${e.message}")
-                    if (k == REPAIRS) throw Bad(e.message.orEmpty())
-                    say(t("В коде ошибка, Gemini исправляет…", "An error in the code, Gemini is fixing it…"))
-                    html = edit(m, html, HtmlEdit.repair(html, e.message.orEmpty()), null, 0.95, "repair") ?: continue
-                }
+                val (fixed, shots) = running(m, html)
+                html = fixed
                 if (topic != null && sees && before.isNotEmpty() && shots != null) html = reviewed(m, html, topic, before, shots)
                 return Made(if (topic != null) HtmlEdit.timed(html) else html, before)
             } catch (e: Bad) {
@@ -234,6 +226,27 @@ internal class HtmlMaker(private val app: Context, private val prov: Provider, p
             }
         }
         throw last ?: IllegalStateException("no model")
+    }
+
+    /** [html] that runs, and its frames: the errors of the page go back to the AI. */
+    private fun running(model: String, start: String): Pair<String, List<Bitmap>> {
+        var html = start
+        for (k in 0..REPAIRS) try {
+            return html to frames(html)
+        } catch (e: HtmlHost.PageError) {
+            log("the page does not run: ${e.message}")
+            if (k == REPAIRS || !HtmlEdit.usable(html)) throw Bad(e.message.orEmpty())
+            say(t("В коде ошибка, Gemini исправляет…", "An error in the code, Gemini is fixing it…"))
+            html = edit(model, html, HtmlEdit.repair(html, e.message.orEmpty()), null, 0.95, "repair") ?: html
+        }
+        throw Bad("no page")
+    }
+
+    /** A page written anew by [model], set running (worker thread). */
+    fun checked(model: String, html: String): String = try {
+        running(model, html).first
+    } catch (e: Bad) {
+        throw IllegalStateException(t("Страница от ИИ не запускается: ", "The page of the AI does not run: ") + e.message)
     }
 
     /** One look at the frames next to those of the template; anything wrong with it leaves [html] as it is. */

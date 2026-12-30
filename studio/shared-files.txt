@@ -35,6 +35,7 @@ HtmlFilm.kt
 HtmlHost.kt
 HtmlJob.kt
 HtmlLog.kt
+HtmlRetell.kt
 HtmlScript.kt
 HtmlShow.kt
 HtmlStore.kt

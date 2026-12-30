@@ -56,6 +56,7 @@ object HelpMap {
         "StudioEditorActivity" to "studio",
         "WebLayerActivity" to "montage",
         "HtmlActivity" to "html5",
+        "HtmlRetellShareActivity" to "html5",
         "BoardActivity" to "board",
         "AudioEditorActivity" to "audio",
         "BotsActivity" to "bots",
@@ -339,7 +340,7 @@ object Help {
                     "Voice-over: \"🪄 Auto script and voice\" — the AI studies the animation, writes the lines, gives them to the heroes and voices each with a voice and intonation of its own. \"🎭 Who speaks and how\" changes the hero, voice or intonation of a line. The language of the script and voice is in the \"🎙 Voice-over\" card, a ready text is translated. The ending and proofreading are in the auto script window, subtitles — in the \"🎬 Video\" card. If something is wrong tap \"🐞\" at the top: the log of the video and the AI answers, ready to send. Your own text works too: a paragraph is a line. \"⏺ Record with the teleprompter\" lights the words, tap a word if you lose the place. \"✨ Voice with Gemini\" — as in \"Clips\": the voice, manner, wishes, roles and intonations are in \"⚙ How to voice\"; the heroes keep their voices in the whole series."),
                 t("«🎬 Собрать видео» собирает ролик в фоне: экран можно закрыть или открыть другое приложение, прогресс и «Поделиться» — в уведомлении. Готовый файл — в «Фильмы/Lumen». «🚀 Озвучить в Gemini и собрать» делает оба шага сразу.",
                     "\"🎬 Build the video\" works in the background: close the screen or open another app, the progress and \"Share\" are in the notification. The file is in Movies/Lumen. \"🚀 Voice with Gemini and build\" does both steps at once."),
-                t("Следующий ролик: «➕ Новый ролик с этими героями» → тема → «✨ Продолжить шаблон в Gemini». Gemini получает сам файл шаблона и присылает только правки, поэтому герои нарисованы точно так же, а тема, сцены и текст новые. Lumen проверит страницу и сравнит кадры с шаблоном. Останется озвучить и собрать.",
+                t("Следующий ролик: «➕ Новый ролик с этими героями» → тема → «✨ Продолжить шаблон в Gemini». «🎬 Пересказ видео в анимации» (или «Поделиться» → «Пересказать в анимации» в YouTube): Gemini смотрит видео и пересказывает его суть анимацией в выбранном стиле — новым шаблоном или с героями готовой серии. Для продолжения Gemini получает сам файл шаблона и присылает только правки, поэтому герои нарисованы точно так же, а тема, сцены и текст новые. Lumen проверит страницу и сравнит кадры с шаблоном. Останется озвучить и собрать.",
                     "The next video: \"➕ New video with these heroes\" → a topic → \"✨ Continue the template with Gemini\". The heroes and style stay, the topic, scenes and text are new. Then voice it and build.")
             ),
             listOf(

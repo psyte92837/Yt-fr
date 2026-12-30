@@ -183,11 +183,20 @@ internal object HtmlJob {
             .setContentTitle(title).setContentText(body).setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true)
             .setContentIntent(Nav.pending(app, n, HtmlActivity.intent(app, pid, eid)))
         if (file != null) runCatching {
-            val share = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, StudioJob.uriOf(app, file))
+            val uri = StudioJob.uriOf(app, file)
+            fun pending(k: Int, i: Intent) = PendingIntent.getActivity(app, n * 4 + k, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            // a tap shows the video in a player of choice; the project is one of the buttons
+            val view = Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), t("Посмотреть ролик", "Watch the video"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val share = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), file.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            b.setContentIntent(pending(1, view))
             @Suppress("DEPRECATION")
-            b.addAction(Notification.Action.Builder(0, t("Поделиться", "Share"),
-                PendingIntent.getActivity(app, n, share, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build())
+            b.addAction(Notification.Action.Builder(0, t("▶ Смотреть", "▶ Watch"), pending(1, view)).build())
+            @Suppress("DEPRECATION")
+            b.addAction(Notification.Action.Builder(0, t("Поделиться", "Share"), pending(2, share)).build())
+            @Suppress("DEPRECATION")
+            b.addAction(Notification.Action.Builder(0, t("Открыть проект", "Open the project"), Nav.pending(app, n * 4 + 3, HtmlActivity.intent(app, pid, eid))).build())
         }
         Notify.channels(app)
         try {

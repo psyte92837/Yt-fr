@@ -171,6 +171,7 @@ class HtmlActivity : LumenBase() {
         c.button(t("➕ Новый проект", "➕ New project"), primary = true) { newProject() }
         c.button(t("🎬 Пересказ видео в анимации", "🎬 Retell a video in an animation"), style = BtnStyle.TONAL) { retellSheet(clip(), null) }
         val all = store.list()
+        finished(c, all)
         if (all.isEmpty()) c.empty(t("Проектов пока нет", "No projects yet"), t("Создайте первый — внутри будет короткая инструкция, как получить шаблон.", "Create the first one — it explains how to get a template."))
         all.forEach { p ->
             c.card {
@@ -197,6 +198,29 @@ class HtmlActivity : LumenBase() {
         }
         page(t("🧩 HTML5-ролики", "🧩 HTML5 videos"), c.root, keepScroll = true)
     }
+
+    /** The built videos of all the projects, the newest first: to find and watch them quickly. */
+    private fun finished(c: Col, all: List<HtmlProject>) {
+        val done = all.flatMap { p -> p.episodes.map { e -> Triple(p, e, store.videoFile(p.id, e.id)) } }.filter { it.third.length() > 0 }.sortedByDescending { it.third.lastModified() }
+        if (done.isEmpty()) return
+        c.section(t("🎞 Готовые ролики", "🎞 Ready videos") + " · " + done.size, "", doneOpen, { doneOpen = it; render() }) {
+            done.take(if (doneAll) done.size else 6).forEach { (p, e, f) ->
+                card {
+                    add(text(ctx, e.name, 15f, bold = true), 0)
+                    muted(p.name + " · " + Fmt.dateTime(f.lastModified()) + " · " + Studio.clock(e.voiceMs) + (if (e.saved.isNotBlank()) " · " + t("в галерее", "in the gallery") else ""))
+                    row(
+                        btn(ctx, t("▶ Смотреть", "▶ Watch"), style = BtnStyle.TONAL) { openVideoFile(f) },
+                        btn(ctx, t("Поделиться", "Share"), style = BtnStyle.TEXT) { ReportKit.share(this@HtmlActivity, f, false, f.name, "video/mp4") },
+                        btn(ctx, t("Открыть", "Open"), style = BtnStyle.TEXT) { forget(); pid = p.id; eid = e.id; render() }
+                    )
+                }
+            }
+            if (done.size > 6 && !doneAll) button(t("Показать все", "Show all") + " (${done.size})", style = BtnStyle.TEXT) { doneAll = true; render() }
+        }
+    }
+
+    private var doneOpen = true
+    private var doneAll = false
 
     private fun enter(id: String) {
         forget()
@@ -720,6 +744,8 @@ class HtmlActivity : LumenBase() {
             spinner(t("Длина", "Length"), listOf(20, 30, 45, 60, 90).map { it to t("$it с", "$it s") }, secs) { secs = it }
             add(text(ctx, t("Кадр нового шаблона", "Frame of a new template"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
             add(choiceChips(ctx, StudioAspect.entries.map { it to it.label }, aspect) { aspect = it }, 4)
+            var whole = prefs.getBoolean("html_retell_whole", true)
+            check(t("🚀 Сразу озвучить в Gemini и собрать видео в галерею", "🚀 Voice with Gemini and build the video into the gallery at once"), whole) { whole = it; prefs.edit().putBoolean("html_retell_whole", it).apply() }
             fun ready(): String? {
                 val link = HtmlRetell.link(box.text.toString()) ?: return null.also { toast(t("Вставьте ссылку на видео YouTube", "Paste a link to a YouTube video")) }
                 prefs.edit().putString("html_retell_style", style).putString("html_retell_lang", lang).putInt("html_retell_sec", secs)
@@ -732,7 +758,7 @@ class HtmlActivity : LumenBase() {
                 dismiss()
                 val p = store.get(into) ?: store.create(t("🎬 Пересказ", "🎬 Retelling"), aspect, now())
                 enter(p.id)
-                retell(p.id, link, HtmlRetell.style(style), wishBox.text.toString(), lang, secs)
+                retell(p.id, link, HtmlRetell.style(style), wishBox.text.toString(), lang, secs, whole)
             }
             button(t("⧉ Запрос для чата Gemini (новый шаблон)", "⧉ Request for the Gemini chat (a new template)"), style = BtnStyle.TEXT) {
                 val link = ready() ?: return@button
@@ -748,7 +774,7 @@ class HtmlActivity : LumenBase() {
         }
     }
 
-    private fun retell(pid: String, link: String, style: HtmlRetell.Style, wish: String, lang: String, secs: Int) {
+    private fun retell(pid: String, link: String, style: HtmlRetell.Style, wish: String, lang: String, secs: Int, whole: Boolean) {
         val prov = Provider.GEMINI
         val p = store.edit(pid, now()) { it.copy(lang = lang) } ?: return
         lastError = ""
@@ -756,7 +782,10 @@ class HtmlActivity : LumenBase() {
         val app = applicationContext
         val lines = java.util.Collections.synchronizedList(ArrayList<String>())
         val log = { s: String -> lines += s; L.i("html", "retell: ${s.take(300)}") }
+        val side = side
+        var made: HtmlEpisode? = null
         BgTasks.run(this, TASK + p.id, t("Пересказ видео", "Retelling a video"), intent(this, p.id, ""), { task ->
+          val (html, title) = run {
             val say = { s: String -> BgTasks.progress(task.key, s) }
             val language = Studio.langName(lang)
             val tpl = p.template
@@ -797,20 +826,51 @@ class HtmlActivity : LumenBase() {
                     it.html
                 }) to title
             }
-        }, { e -> if (!isDestroyed) { render(); err(e) } }) { (html, title) ->
+          }
+            // the animation is kept before the voice: a failed voice or build does not lose it
+            val e = store.add(p.id, html, link, now(), title) ?: throw CancellationException()
+            made = e
+            synchronized(lines) { lines.forEach { HtmlLog.i(p.id, e.id, it) } }
+            if (p.template == null) store.edit(p.id, now()) { it.copy(name = "🎬 " + e.name.take(50)) }
+            if (whole) {
+                store.edit(p.id, now()) { if (it.cast.used) it else it.copy(cast = it.cast.copy(on = true, emote = true)) }
+                // the animation of a retelling says its text in the passport: the script is written only when it does not
+                if (HtmlShow.paragraphs(e.text).isEmpty()) HtmlLog.step(p.id, e.id, "script") { writeScript(prov, p.id, e.id, "", task) }
+                voiced(app, p.id, e.id, task) { geminiTake(p.id, e.id, it) }
+                HtmlJob.build(app, p.id, e.id, side, task)
+            }
+            e
+        }, { x ->
+            val e = made
+            if (whole && x !is CancellationException) HtmlJob.note(app, p.id, e?.id.orEmpty(), "✗ " + (if (e == null) t("Пересказ не получился", "The retelling failed") else t("Ролик не собрался: ", "The video was not built: ") + e.name),
+                x.message ?: x.javaClass.simpleName, null)
+            if (!isDestroyed) {
+                if (e != null && this.pid == p.id) eid = e.id
+                render()
+                err(x)
+            }
+        }) { e ->
             Lumen.ui {
-                val e = store.add(p.id, html, link, now(), title) ?: return@ui
-                synchronized(lines) { lines.forEach { HtmlLog.i(p.id, e.id, it) } }
-                if (p.template == null) store.edit(p.id, now()) { it.copy(name = "🎬 " + e.name.take(50)) }
                 if (isDestroyed || this.pid != p.id) return@ui
                 textBox = null
                 forget()
                 eid = e.id
-                render()
-                preview()
+                if (whole) built() else {
+                    render()
+                    preview()
+                }
             }
-        }
+        }.ownReport = whole
         render()
+    }
+
+    /** The voice of [make] saved to the episode (worker thread). */
+    private fun voiced(app: Context, p: String, id: String, task: BgTasks.Task, make: (BgTasks.Task) -> Pair<String, HtmlVoice.Take>) {
+        val text = store.get(p)?.episodes?.firstOrNull { it.id == id }?.text ?: throw CancellationException()
+        val (by, r) = HtmlLog.step(p, id, "voice") { make(task) }
+        HtmlLog.i(p, id, "voice-over: $by · ${r.ms} ms · ${r.words.size} words")
+        HtmlVoice.writeWav(store.voiceFile(p, id), r.pcm, r.rate)
+        store.editEpisode(p, id, now()) { it.copy(voiced = text, words = r.words, voiceMs = r.ms, voiceBy = by) }
     }
 
     /** [work] with the models in turn while they are busy or out of their limit (worker thread). */
@@ -924,11 +984,7 @@ class HtmlActivity : LumenBase() {
         note = ""
         BgTasks.run(this, TASK + p, title, intent(this, p, id), { task ->
             write?.let { HtmlLog.step(p, id, "script") { it(task) } }
-            val text = store.get(p)?.episodes?.firstOrNull { it.id == id }?.text ?: throw CancellationException()
-            val (by, r) = HtmlLog.step(p, id, "voice") { make(task) }
-            HtmlLog.i(p, id, "voice-over: $by · ${r.ms} ms · ${r.words.size} words")
-            HtmlVoice.writeWav(store.voiceFile(p, id), r.pcm, r.rate)
-            store.editEpisode(p, id, now()) { it.copy(voiced = text, words = r.words, voiceMs = r.ms, voiceBy = by) }
+            voiced(app, p, id, task, make)
             if (thenBuild) HtmlJob.build(app, p, id, side, task)
         }, { x -> if (thenBuild) told(app, p, e, x); failed(x) }) { if (thenBuild) built() else if (!isDestroyed) render() }.ownReport = thenBuild
         render()

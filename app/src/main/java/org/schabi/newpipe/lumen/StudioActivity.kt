@@ -3632,6 +3632,8 @@ class StudioActivity : LumenBase() {
         if (Llm.geminiKey() == null) return toast(t("Нужен ключ Gemini: только он смотрит видео по ссылке (Настройки → ИИ)", "A Gemini key is needed: only it watches videos by a link (Settings → AI)"))
         if (!search && cutClips.isEmpty()) return toast(t("Сначала добавьте видео", "Add videos first"))
         StudioPrefs.cutsLate = true
+        // the blurred areas belong to the clips of the last video, not to new ones
+        CutsPrefs.areas = emptyList()
         busy = "footage"
         cancel = false
         val stop = java.util.concurrent.atomic.AtomicBoolean(false)

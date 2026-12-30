@@ -513,7 +513,7 @@
 - `SettingsActivity.kt` (17): .render():62, .logs():422, .backup():255, .updates():563, SettingsActivity:16, .onActivityResult():329
 - `ShortsSearch.kt` (14): .search():96, ShortsCards:15, ShortsSearch.kt:1, .cards():35, .kinds():66, ShortsSearch:79
 - `Store.kt` (35): .project():51, .videos():112, Store:22, .writeFile():167, .readFile():162, .save():56
-- `StudioActivity.kt` (144): StudioActivity.kt:1, render():708, videoCard():1965, findClips():2774, musicSearch():2233, retellSheet():989
+- `StudioActivity.kt` (144): StudioActivity.kt:1, render():708, videoCard():1969, findClips():2778, musicSearch():2237, retellSheet():991
 - `StudioAssist.kt` (11): StudioAssist.kt:1, StudioAssist:22, .parse():54, .summary():66, .castRule():49, AssistResult:20
 - `StudioAuto.kt` (40): .scene():122, .split():83, StudioCompact:289, .row():335, .direct():245, StudioAuto.kt:1
 - `StudioBones.kt` (24): BonePlan:29, StudioBones:35, BoneScene:19, .build():191, StudioBones.kt:1, .parse():103
@@ -557,7 +557,7 @@
 - `StudioTplPicker.kt` (27): .texts():132, StudioTplPicker.kt:1, TplPreview:24, TplPicker:68, .heads():172, .schemes():210
 - `Style.kt` (37): .measure():345, styleCard():529, Style.kt:1, .ai():477, StyleMath:24, StyleMetrics:220
 - `TaskHub.kt` (24): .dismiss():124, .render():223, .rows():50, TaskHub:23, TaskHub.kt:1, .watchdog():132
-- `Tasks.kt` (64): BgTasks:115, .checkpoint():246, bgTask():478, .run():196, .progress():265, Tasks.kt:1
+- `Tasks.kt` (64): BgTasks:115, .checkpoint():248, bgTask():481, .run():198, .progress():267, Tasks.kt:1
 - `TatarSay.kt` (5): .say():46, .number():23, TatarSay:12, .ordinal():35, TatarSay.kt:1
 - `Text.kt` (24): .firstObject():10, .videoIdFromUrl():246, .array():47, .tokens():129, .mini():265, .top():134
 - `TextScan.kt` (8): TextScan.kt:1, TextScan:83, .find():27, .level():70, .boxes():96, TextBox:14

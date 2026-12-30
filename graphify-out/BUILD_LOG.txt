@@ -2,6 +2,7 @@
 Name: graphifyy
 Version: 0.9.137
 Summary: AI coding assistant skill (Claude Code, CodeBuddy, Codex, OpenCode, Kilo Code, Cursor, Gemini CLI, Aider, OpenClaw, Factory Droid, Trae, Hermes, Kiro, Pi, Devin CLI, Google Antigravity) - turn any folder of code, docs, papers, images, or videos into a queryable knowledge graph
+ERROR: Pipe to stdout was broken
 Usage: graphify <command>
 
 Commands:
@@ -83,13 +84,13 @@ cluster exit=0
 graph_map: 299 communities named, 382 files mapped
 map exit=0
 total 23412
-drwxr-xr-x 3 runner runner     4096 Dec 30 05:43 .
-drwxr-xr-x 4 runner runner     4096 Dec 30 05:43 ..
--rw-r--r-- 1 runner runner   895710 Dec 30 05:43 .graphify_analysis.json
--rw-r--r-- 1 runner runner   812713 Dec 30 05:43 .graphify_partition_cache.json
--rw-r--r-- 1 runner runner       27 Dec 30 05:43 .graphify_root
--rw-r--r-- 1 runner runner     6628 Dec 30 05:43 BUILD_LOG.txt
--rw-r--r-- 1 runner runner   106339 Dec 30 05:43 GRAPH_REPORT.md
-drwxr-xr-x 3 runner runner     4096 Dec 30 05:43 cache
--rw-r--r-- 1 runner runner 22033223 Dec 30 05:43 graph.json
--rw-r--r-- 1 runner runner    92751 Dec 30 05:43 manifest.json
+drwxr-xr-x 3 runner runner     4096 Dec 30 05:55 .
+drwxr-xr-x 4 runner runner     4096 Dec 30 05:55 ..
+-rw-r--r-- 1 runner runner   895710 Dec 30 05:55 .graphify_analysis.json
+-rw-r--r-- 1 runner runner   812713 Dec 30 05:55 .graphify_partition_cache.json
+-rw-r--r-- 1 runner runner       27 Dec 30 05:55 .graphify_root
+-rw-r--r-- 1 runner runner     6661 Dec 30 05:55 BUILD_LOG.txt
+-rw-r--r-- 1 runner runner   106339 Dec 30 05:55 GRAPH_REPORT.md
+drwxr-xr-x 3 runner runner     4096 Dec 30 05:55 cache
+-rw-r--r-- 1 runner runner 22033350 Dec 30 05:55 graph.json
+-rw-r--r-- 1 runner runner    92775 Dec 30 05:55 manifest.json

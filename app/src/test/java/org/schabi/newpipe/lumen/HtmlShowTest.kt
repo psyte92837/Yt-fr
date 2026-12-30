@@ -128,6 +128,14 @@ class HtmlShowTest {
     }
 
     @Test
+    fun aChatGivesAReadyFileThatStartsByItself() {
+        assertTrue(HtmlShow.chatFile("Cats & Dogs 2").contains("cats_dogs_2.html"))
+        assertTrue(HtmlShow.chatFile("англ").contains("lumen_video.html"))
+        val b = HtmlShow.newBrief("", "", 30, "Русский", StudioAspect.PORTRAIT)
+        assertTrue(b.contains("Tap to Play") && b.contains("drawHero") && !b.contains("{w}"))
+    }
+
+    @Test
     fun projectsKeepTheirSeries() {
         val st = HtmlStore(tmp.root)
         val p = st.create("Серия", StudioAspect.PORTRAIT, 1000)

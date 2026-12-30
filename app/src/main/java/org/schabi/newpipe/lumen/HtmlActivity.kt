@@ -269,8 +269,8 @@ class HtmlActivity : LumenBase() {
         }
         c.card {
             add(text(ctx, t("Нет шаблона? Сделайте его в Gemini за пару минут", "No template? Make one in Gemini in a couple of minutes"), Type.TITLE_M, bold = true), 0)
-            p(t("① Напишите ниже, о чём серия и какие герои (можно оставить пустым).\n② «⧉ Скопировать запрос» и вставьте его в Gemini. Лучше включить модель Pro.\n③ Посмотрите результат, попросите поправить героев, если нужно.\n④ Скачайте файл .html и загрузите его здесь. Или скопируйте весь код и вернитесь — Lumen увидит его в буфере.",
-                "① Write below what the series is about and who the heroes are (may stay empty).\n② Tap \"⧉ Copy the request\" and paste it into Gemini. The Pro model is better.\n③ Look at the result and ask to change the heroes if needed.\n④ Download the .html file and load it here. Or copy the whole code and come back — Lumen sees it in the clipboard."), 15f)
+            p(t("① Напишите ниже, о чём серия и какие герои (можно оставить пустым).\n② «⧉ Скопировать запрос» и вставьте его в Gemini. Лучше включить модель Pro.\n③ Посмотрите результат, попросите поправить героев, если нужно.\n④ ИИ отдаст готовый файл .html: скачайте его и загрузите здесь. Или скопируйте весь код и вернитесь — Lumen увидит его в буфере.",
+                "① Write below what the series is about and who the heroes are (may stay empty).\n② Tap \"⧉ Copy the request\" and paste it into Gemini. The Pro model is better.\n③ Look at the result and ask to change the heroes if needed.\n④ The AI gives a ready .html file: download it and load it here. Or copy the whole code and come back — Lumen sees it in the clipboard."), 15f)
             topicBox = edit(t("О чём серия, какие герои и стиль", "What the series is about, heroes and style"), topic, multiline = true)
             button(t("⧉ Скопировать запрос", "⧉ Copy the request"), style = BtnStyle.TONAL) {
                 saveInputs()
@@ -582,7 +582,7 @@ class HtmlActivity : LumenBase() {
     }
 
     private fun copyRequest(user: String) = try {
-        copy(RelayText.request("studio_html", HtmlShow.SYSTEM, user, false, null, false, ""))
+        copy(RelayText.request("studio_html", HtmlShow.SYSTEM, user + HtmlShow.chatFile(project?.name.orEmpty()), false, null, false, ""))
         toast(t("Запрос скопирован — вставьте его в чат", "Request copied — paste it into the chat"))
     } catch (e: Exception) {
         err(e)

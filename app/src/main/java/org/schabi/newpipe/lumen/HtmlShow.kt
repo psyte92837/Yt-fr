@@ -52,10 +52,13 @@ lumen.html v1 — анимированный ролик одним файлом 
 <script type="application/json" id="lumen">{"title":"…","live":true,"duration":30,"heroes":[{"name":"…","look":"…","role":"…"}],"scenes":[{"id":"hook","start":0,"end":4,"say":"Текст диктора для этой сцены"}]}</script>
   duration, start и end — в секундах; сцены идут подряд без дыр; say — ровно то, что произносит диктор (числа и сокращения так, как их читают вслух, без эмодзи и ремарок).
 • Тайминг: Lumen озвучит say и передаст настоящие времена в window.LUMEN = {duration, scenes:[{id,start,end,text}], words:[{w,s,e}]}. Бери их так: const show = JSON.parse(document.getElementById('lumen').textContent); const scenes = (window.LUMEN || show).scenes; const duration = (window.LUMEN || show).duration. Всё движение считай от start и end сцен, а не от вписанных чисел: сцена может стать длиннее или короче. "live":true означает, что страница так и делает.
-• Кадр — чистая функция времени: function render(t) рисует момент t (секунды); requestAnimationFrame только вызывает её. Без накопления состояния.
+• Кадр — чистая функция времени: function render(t) рисует момент t (секунды); requestAnimationFrame только вызывает её. Без накопления состояния (никаких x += speed). После duration держи последний кадр.
+• Запуск — сам при загрузке: render(0) сразу, дальше по requestAnimationFrame. Без заставки «Tap to Play», кнопок Play/пауза, таймлайна и HUD; не жди клика, звука или скролла, не проверяй prefers-reduced-motion. Звук не нужен: озвучку делает Lumen.
+• Сцена заполняет окно: html, body {margin:0; height:100%; overflow:hidden; background — цвет фона сцены}, сцена width:100vw; height:100vh (у svg — preserveAspectRatio="xMidYMid meet"). Под canvas ставь размер {w}×{h} и масштабируй CSS.
 • Герои постоянно живут: дышат, моргают, жестикулируют, ходят, берут предметы, реагируют друг на друга и на графику. В каждой сцене — действие и взаимодействие, а не стоящие фигуры. Каждые 2–3 секунды в кадре что-то меняется.
 • В вертикальном кадре не ставь важное в нижних 18% и правых 12% (там кнопки Shorts). Текст крупный: от 48 единиц при ширине 1080. Надписи не повторяют речь дословно — только ключевые слова и цифры. Субтитры не рисуй.
 • Структура: хук в первые 3 секунды, 3–6 сцен с одной мыслью в каждой, короткий финал.
+• Перед ответом проверь сам: паспорт читается JSON.parse; сцены от 0 до duration без дыр; ничего не грузится из сети (src, href, url() и @import на http — нельзя; xmlns у svg можно); без нажатий страница двигается с первой секунды; в консоли нет ошибок.
 • Ответ: только полный код страницы от <!DOCTYPE html> до </html> одним блоком ```html, без сокращений и «остальное без изменений».
 """.trim()
 
@@ -478,6 +481,7 @@ info:function(){var l=[];try{l=D.getAnimations()}catch(e){}
     /** The first page of a project: heroes, style and the first video. */
     fun newBrief(topic: String, wish: String, seconds: Int, lang: String, aspect: StudioAspect): String = protocol(aspect) +
         "\n\nЗАДАНИЕ. Придумай с нуля 2–3 запоминающихся героев (разный силуэт, цвет, характер, свой предмет в руках) и единый яркий стиль — из них вырастет серия роликов. Сделай первый ролик серии.\n" +
+        "Серия будет продолжаться по этому файлу, поэтому: палитра из 4–6 цветов в CSS-переменных или константах в начале скрипта; каждый герой — отдельная функция рисования с позой и временем (например drawHero(name, pose, t)), с морганием, дыханием и жестами внутри; в паспорте у героя подробный look (форма, цвета, одежда, предмет), чтобы следующие ролики повторили его один в один.\n" +
         task(topic, wish, seconds, lang, aspect)
 
     /** The next video of the series; [html] null — the AI remembers the page (the same chat). */
@@ -492,6 +496,14 @@ info:function(){var l=[];try{l=D.getAnimations()}catch(e){}
     /** [nextBrief] answered with edits: the drawing of the template stays as it is. */
     fun nextEdits(html: String, topic: String, wish: String, seconds: Int, lang: String, aspect: StudioAspect, seen: Boolean): String =
         HtmlEdit.next(html, task(topic, wish, seconds, lang, aspect), protocol(aspect), seen)
+
+    /** For a chat (Gemini, ChatGPT, Claude…), not for the API: the answer comes as a ready file to download. Pure, tested. */
+    fun chatFile(name: String): String {
+        val f = name.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(40).ifEmpty { "lumen_video" } + ".html"
+        return "\n\nКАК ОТДАТЬ (это чат, не API). Отдай результат ГОТОВЫМ ФАЙЛОМ $f, который можно скачать одним нажатием: в Gemini — через Canvas, в ChatGPT — файлом для скачивания, в Claude — HTML-артефактом. " +
+            "Внутри файла — полная страница от <!DOCTYPE html> до </html>. Если создавать файлы ты не умеешь — дай тот же полный код одним блоком ```html. " +
+            "Не дели код на части и не пиши «остальное без изменений». После файла — не больше двух строк: кто герои и сколько секунд ролик."
+    }
 
     fun fixBrief(html: String, wish: String, problem: String, aspect: StudioAspect): String = protocol(aspect) +
         "\n\nЗАДАНИЕ. Исправь страницу и верни её ПОЛНЫЙ код. Чего не просят — не меняй.\n" + WHOLE +

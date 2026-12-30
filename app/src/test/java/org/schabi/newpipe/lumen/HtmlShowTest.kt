@@ -255,6 +255,23 @@ class HtmlShowTest {
     }
 
     @Test
+    fun retellingOfAVideo() {
+        assertEquals("https://www.youtube.com/watch?v=N8gHhtN7aM4", HtmlRetell.link("Смотри https://youtu.be/N8gHhtN7aM4?si=98lyISNjpqJKwG_r!"))
+        assertEquals("https://www.youtube.com/watch?v=N8gHhtN7aM4", HtmlRetell.link("https://m.youtube.com/watch?v=N8gHhtN7aM4&t=3"))
+        assertEquals("https://www.youtube.com/watch?v=N8gHhtN7aM4", HtmlRetell.link("https://youtube.com/shorts/N8gHhtN7aM4"))
+        assertNull(HtmlRetell.link("https://example.com/watch?v=N8gHhtN7aM4"))
+        assertNull(HtmlRetell.link(null))
+        assertEquals("motion", HtmlRetell.style("nope").id)
+        val a = StudioAspect.entries.first { it.label == "9:16" }
+        val b = HtmlRetell.newBrief(HtmlRetell.style("comic"), "про кота", 45, "English", a)
+        assertTrue(b.contains("lumen.html") && b.contains("про кота") && b.contains("English") && b.contains("108 слов") && b.contains("комикс"))
+        assertTrue(HtmlRetell.storyBrief(listOf("Тим"), HtmlRetell.style("story"), "", 30, "русский").contains("Тим"))
+        assertEquals("Спор о рыбе", HtmlRetell.title("**Название: Спор о рыбе**\n00:00 сцена"))
+        assertTrue(HtmlRetell.bare("<html>" + "x".repeat(5000) + "</html>"))
+        assertFalse(HtmlRetell.bare(doc() + "x".repeat(20_000)))
+    }
+
+    @Test
     fun editsKeepTheRestOfThePage() {
         val pic = "data:image/png;base64," + "A".repeat(500)
         val src = (1..60).map { if (it == 7) "<img src='$pic'>" else "<path d='M$it 0'/>" }.joinToString("\r\n")

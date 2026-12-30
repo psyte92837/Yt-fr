@@ -427,6 +427,8 @@ info:function(){var l=[];try{l=D.getAnimations()}catch(e){}
 
     const val SYSTEM = "You are a motion designer and scriptwriter who makes animated HTML5 videos with recurring characters. Answer with one complete HTML page in a single ```html code block only."
 
+    fun protocolFor(aspect: StudioAspect): String = protocol(aspect)
+
     private fun protocol(aspect: StudioAspect): String = aspect.size(1080).let { (w, h) -> PROTOCOL.replace("{w}", "$w").replace("{h}", "$h") }
 
     private fun task(topic: String, wish: String, seconds: Int, lang: String, aspect: StudioAspect): String = buildString {

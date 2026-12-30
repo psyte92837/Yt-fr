@@ -4,300 +4,310 @@
 - cluster-only mode — file stats not available
 
 ## Summary
-- 10716 nodes · 38676 edges · 289 communities (201 shown, 88 thin omitted)
-- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 3853 edges (avg confidence: 0.85)
+- 10716 nodes · 38687 edges · 299 communities (201 shown, 98 thin omitted)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 3857 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Community Hubs (Navigation)
-- Community 0: StudioEditorActivity + StudioEdit (t) — 239 симв.
-- Community 1: StudioActivity + RemakeKit (Col) — 207 симв.
-- Community 2: EditInsert + EditInsertTest (EditInsert) — 166 симв.
-- Community 3: BoardActivity + Ui (text) — 146 симв.
-- Community 4: Remake + RemakeTest (Remake) — 130 симв.
-- Community 5: EditTrack + EditClipsTest (VClip) — 123 симв.
-- Community 6: ProjectActivity + LangGameActivity (toast) — 120 симв.
-- Community 7: AiStatsTest + AlgoParseTest (assertequals) — 119 симв.
-- Community 8: Core + RemakeJob (file) — 118 симв.
-- Community 9: BotActivity + BotStore (.async) — 117 симв.
-- Community 10: StudioEdit + StudioEditTest (SWord) — 116 симв.
-- Community 11: StudioRender + StudioDirect (StudioPainter) — 116 симв.
-- Community 12: RemakeNewsCore + RemakeNews (News) — 114 симв.
+- Community 0: StudioEditorActivity + StudioEdit (t) — 200 симв.
+- Community 1: StudioActivity + Ui (Col) — 173 симв.
+- Community 2: EditInsert + EditSuggest (EditInsert) — 171 симв.
+- Community 3: BotActivity + BotStore (toast) — 148 симв.
+- Community 4: HomeActivities + Ui (LumenBase) — 139 симв.
+- Community 5: Remake + RemakeTest (Remake) — 137 симв.
+- Community 6: RemakeNewsCore + RemakeNews (News) — 135 симв.
+- Community 7: RemakeNewsUi + RemakeTopicsUi (file) — 128 симв.
+- Community 8: StudioEdit + StudioScheme (SWord) — 127 симв.
+- Community 9: AiStatsTest + AlgoParseTest (assertequals) — 123 симв.
+- Community 10: StudioRender + StudioDirect (StudioPainter) — 118 симв.
+- Community 11: Ui + BiteShare (text) — 113 симв.
+- Community 12: StudioCore + StudioAudioTest (Studio) — 113 симв.
 - Community 13: Ideas + IdeasActivity (.dashboard) — 109 симв.
-- Community 14: PlayerActivity + PlayerData (PlayerActivity) — 107 симв.
-- Community 15: BiteActivity + BotPostsTab (intent) — 106 симв.
-- Community 16: Watch + YouTube (Video) — 105 симв.
-- Community 17: StudioMixActivity + StudioMix (StudioMixActivity) — 105 симв.
-- Community 18: HarvestActivity + Ui (btn) — 102 симв.
-- Community 19: RemakeActivity + RemakeTopics (RemakeActivity) — 100 симв.
-- Community 20: Diagram + DiagramDraw (Diagram) — 99 симв.
-- Community 21: RemakeTopics + RemakeTopicsTest (RemakeTopics) — 99 симв.
-- Community 22: StudioTest + StudioCore (Studio) — 99 симв.
-- Community 23: LumenCoreTest + Models (Test) — 97 симв.
-- Community 24: FreeAi + FreeAiStore (FreeUse) — 95 симв.
-- Community 25: Recs + WatchNext (.w) — 94 симв.
-- Community 26: StudioMix + StudioMixTest (MixItem) — 91 симв.
-- Community 27: Charts + StudioEditorActivity (StudioEditorActivity.kt) — 86 симв.
-- Community 28: LlmCore + LlmCoreTest (.call) — 85 симв.
-- Community 29: StudioDirect + StudioDirectTest (SScene) — 84 симв.
-- Community 30: Pains + Voc (Pains) — 80 симв.
-- Community 31: StudioCuts + StudioCutsTest (SClip) — 79 симв.
-- Community 32: Llm + ParTest (.complete) — 77 симв.
-- Community 33: RelayActivity + Ui (LumenBase) — 77 симв.
-- Community 34: StudioCore + StudioStock (StudioStock) — 77 симв.
-- Community 35: Retell + RetellTest (Retell) — 75 симв.
-- Community 36: HtmlActivity + HtmlStore (HtmlActivity) — 74 симв.
-- Community 37: Audit + AuditTest (AuditRun) — 73 симв.
-- Community 38: EditFx + EditLook (EBlock) — 72 симв.
-- Community 39: AudioAmb + Log (.recipe) — 71 симв.
-- Community 40: Analysis + Store (.fill) — 70 симв.
-- Community 41: KnowledgeMap + KnowledgeMapTest (KnowledgeMap.kt) — 69 симв.
-- Community 42: RemakeRetell + RemakeLog (RItem) — 69 симв.
-- Community 43: RetellMusic + EditTracker (max) — 68 симв.
-- Community 44: Channels + Topic (.firstObject) — 68 симв.
-- Community 45: StudioTemplates + StudioTemplatesTest (.compile) — 67 симв.
-- Community 46: StudioScheme + SchemeTemplates (SScheme) — 66 симв.
-- Community 47: StudioAuto + StudioAutoTest (.scene) — 65 симв.
-- Community 48: UxLogic + UxLogicTest (UxLogicTest) — 63 симв.
-- Community 49: StudioAudioTest + StudioCore (StudioAudioTest) — 61 симв.
-- Community 50: Outbox + SendReviewActivity (.render) — 61 симв.
-- Community 51: HtmlShow + HtmlShowTest (HtmlShow) — 59 симв.
-- Community 52: VoiceCast + VoiceCastTest (ROptions) — 59 симв.
-- Community 53: TtsService (TtsService) — 59 симв.
-- Community 54: StudioEditAnim + EditSuggest (.renderAnim) — 58 симв.
-- Community 55: BotJs + BotService (Host) — 56 симв.
-- Community 56: AudioEdit + AudioEditorActivity (AProject) — 55 симв.
-- Community 57: AudioEditorActivity + Ui (AudioEditorActivity.kt) — 54 симв.
-- Community 58: Complaints + ComplaintsTest (Complaints) — 54 симв.
-- Community 59: PlayerActivity + PlayerData (PlayerActivity.kt) — 53 симв.
-- Community 60: LangGame + LangGameTest (LangGame) — 53 симв.
-- Community 61: Seo + AlgoPredict (Project) — 51 симв.
-- Community 62: EditTheme + LumenFonts (EditTheme) — 51 симв.
-- Community 63: PredictTab + BotService (jsonarray) — 50 симв.
-- Community 64: Harvest + HarvestTest (.videos) — 50 симв.
-- Community 65: GeminiVoice + GeminiVoiceTest (GeminiVoice) — 48 симв.
-- Community 66: Text + Export (.videos) — 47 симв.
-- Community 67: HomeActivities + Services (.render) — 47 симв.
-- Community 68: Board + BoardTest (BoardData) — 47 симв.
-- Community 69: StudioEditRender + EditLottie (StudioEditPainter) — 47 симв.
-- Community 70: Tts + StudioCore (EdgeTts) — 47 симв.
-- Community 71: StudioMiniLook + StudioMixActivity (.stamp) — 46 симв.
+- Community 14: HtmlActivity + HtmlShow (HtmlActivity) — 104 симв.
+- Community 15: StudioMixActivity + StudioMix (StudioMixActivity) — 103 симв.
+- Community 16: RemakeActivity + RemakeTopics (RemakeActivity) — 103 симв.
+- Community 17: Watch + Models (Video) — 100 симв.
+- Community 18: Retell + RemakeRetell (Retell) — 100 симв.
+- Community 19: Diagram + DiagramDraw (Diagram) — 99 симв.
+- Community 20: PlayerActivity + PlayerData (PlayerActivity) — 98 симв.
+- Community 21: StudioMix + StudioMixTest (MixItem) — 98 симв.
+- Community 22: EditFx + EditTrack (EBlock) — 96 симв.
+- Community 23: EditTrack + EditClipsTest (VClip) — 89 симв.
+- Community 24: RemakeTopics + RemakeTopicsTest (RemakeTopics) — 88 симв.
+- Community 25: Core + RemakeJob (Browser.kt) — 85 симв.
+- Community 26: Recs + WatchNext (.w) — 84 симв.
+- Community 27: Store + Quick (.project) — 83 симв.
+- Community 28: FreeAi + FreeAiStore (FreeUse) — 83 симв.
+- Community 29: AlgoTab + Analysis (.num) — 81 симв.
+- Community 30: LlmCore + LlmCoreTest (.call) — 81 симв.
+- Community 31: Pains + Voc (Pains) — 80 симв.
+- Community 32: StudioCore + StudioStock (StudioStock) — 77 симв.
+- Community 33: Audit + AuditActivity (.report) — 75 симв.
+- Community 34: StudioActivity + StudioPrompter (StudioActivity.kt) — 73 симв.
+- Community 35: RetellMusic + EditTracker (jsonarray) — 72 симв.
+- Community 36: StudioCuts + StudioCutsTest (SClip) — 71 симв.
+- Community 37: StudioEditorActivity + RemakeRetell (StudioEditorActivity.kt) — 69 симв.
+- Community 38: KnowledgeMap + KnowledgeMapTest (KnowledgeMap.kt) — 69 симв.
+- Community 39: ProjectActivity + LangGameActivity (ProjectActivity) — 68 симв.
+- Community 40: LumenCoreTest + Text (Test) — 67 симв.
+- Community 41: StudioTest + StudioCore (SScene) — 67 симв.
+- Community 42: StudioTemplates + StudioTemplatesTest (.compile) — 67 симв.
+- Community 43: StudioEditAnim + EditInsert (.renderAnim) — 64 симв.
+- Community 44: BotPostsCore + BotPostsTest (PostCore) — 63 симв.
+- Community 45: HtmlShow + HtmlShowTest (HtmlShow) — 63 симв.
+- Community 46: PlayerData + PlayerActivity (PlayerActivity.kt) — 62 симв.
+- Community 47: Llm + LlmParse (.complete) — 62 симв.
+- Community 48: Outbox + SendReviewActivity (.render) — 62 симв.
+- Community 49: BoardActivity + Board (BoardActivity.kt) — 61 симв.
+- Community 50: VoiceCast + VoiceCastTest (.dubWithRoles) — 60 симв.
+- Community 51: StudioAuto + StudioAutoTest (.scene) — 60 симв.
+- Community 52: AgentFunctions + Log (.i) — 59 симв.
+- Community 53: Seo + LlmCore (Seo) — 59 симв.
+- Community 54: AudioAmb + Log (.recipe) — 58 симв.
+- Community 55: StudioDirect + StudioDirectTest (StudioDirector) — 57 симв.
+- Community 56: StudioEditorActivity + StudioEditRender (EProject) — 56 симв.
+- Community 57: AudioEdit + AudioEditorActivity (AProject) — 55 симв.
+- Community 58: BotJs + BotActivity (BotHost) — 55 симв.
+- Community 59: Complaints + ComplaintsTest (Complaints) — 55 симв.
+- Community 60: AudioEditorActivity + Ui (AudioEditorActivity.kt) — 54 симв.
+- Community 61: EditLook + EditLookTest (EditColor) — 53 симв.
+- Community 62: LangGame + LangGameTest (LangGame) — 53 симв.
+- Community 63: Analysis + Models (Project) — 51 симв.
+- Community 64: StudioEditViews + StudioEdit (EditTimeline) — 51 симв.
+- Community 65: Topic + AlgoJudge (.firstObject) — 50 симв.
+- Community 66: EditTheme + LumenFonts (EditTheme) — 50 симв.
+- Community 67: Harvest + HarvestTest (.videos) — 50 симв.
+- Community 68: BotCoreTest + BotJs (BotCoreTest) — 49 симв.
+- Community 69: UxLogic + UxLogicTest (UxLogicTest) — 49 симв.
+- Community 70: StudioTemplatesActivity + StudioTemplates (StudioTemplatesActivity) — 48 симв.
+- Community 71: Board + BoardTest (BoardData) — 47 симв.
 - Community 72: StudioBonesActivity + StudioCore (StudioBonesActivity) — 46 симв.
-- Community 73: StudioLayers + StudioRender (.tokens) — 46 симв.
-- Community 74: CrashLog + CrashTextTest (Context) — 45 симв.
-- Community 75: StudioCartoon + StudioCartoonTest (SChar) — 45 симв.
-- Community 76: StudioEditRender + StudioEditorActivity (EProject) — 44 симв.
-- Community 77: BotCoreTest + BotJs (BotCoreTest) — 43 симв.
+- Community 73: VoiceCastUi + StudioRender (StudioRender.kt) — 45 симв.
+- Community 74: PredictTab + BotService (PredictTab.kt) — 45 симв.
+- Community 75: CrashLog + CrashTextTest (Context) — 45 симв.
+- Community 76: StudioCartoon + StudioCartoonTest (SChar) — 45 симв.
+- Community 77: PlaylistLinksActivity + PlaylistText (PlaylistText) — 43 симв.
 - Community 78: EditSound (EditSound) — 43 симв.
-- Community 79: PlaylistLinksActivity + PlaylistText (PlaylistText) — 42 симв.
+- Community 79: StudioExplain + StudioExplainTest (.tokens) — 42 симв.
 - Community 80: StudioBonesRig + StudioCartoon (StudioBonesRig.kt) — 42 симв.
-- Community 81: AgentFunctions + AgentCoreTest (AgentFunctions.kt) — 41 симв.
-- Community 82: EditLook + EditLookTest (EditColor) — 41 симв.
-- Community 83: StudioFootage + StudioFootageLoad (.find) — 41 симв.
-- Community 84: StudioTemplatesActivity + StudioTemplates (StudioTemplatesActivity) — 41 симв.
-- Community 85: BotCore + BotStore (BotCore.kt) — 40 симв.
-- Community 86: PlayerCore + PlayerCoreTest (PlayerCore) — 40 симв.
-- Community 87: RemakeBatch + RemakeBatchTest (.find) — 40 симв.
-- Community 88: StudioCharEditor + StudioChar (StudioCharEditor) — 40 симв.
-- Community 89: Style + StyleTest (StyleMath) — 40 симв.
-- Community 90: Algo + AlgoCore (AlgoResult) — 39 симв.
-- Community 91: Bite + BiteTest (Bite) — 39 симв.
-- Community 92: Insta + RetellPage (HtmlHost.kt) — 39 симв.
-- Community 93: I18n + I18nTest (I18n) — 39 симв.
-- Community 94: LlmCore + Llm (GeminiPool) — 39 симв.
-- Community 95: Media + MediaTest (Media.kt) — 39 симв.
-- Community 96: Nav (Nav) — 39 симв.
-- Community 97: StudioChar + StudioCharTest (.parse) — 39 симв.
-- Community 100: HtmlJob + HtmlSubs (.checkpoint) — 38 симв.
-- Community 101: TtsActivity + TtsService (TtsActivity) — 38 симв.
-- Community 102: VideoListActivity (.start) — 38 симв.
-- Community 103: WebLayerActivity + WebLayer (WebLayerActivity) — 38 симв.
-- Community 98: BotPostsCore + BotPostsTest (PostCore) — 38 симв.
-- Community 99: EditMotion + EditInsert (EditMotion) — 38 симв.
-- Community 104: AudioEngine + AudioEditorActivity (.decodeWith) — 37 симв.
-- Community 105: Services + BiteLoad (.builder) — 37 симв.
-- Community 106: BotTelegram + BotCore (TgApi) — 36 симв.
-- Community 107: EditTrans + Ui (EditTrans) — 36 симв.
-- Community 108: Watch + LangGameActivity (.writeFile) — 35 симв.
-- Community 109: HtmlScript + VoiceLangs (.writeScript) — 35 симв.
-- Community 110: PlayerCore + PlayerData (PSearch) — 35 симв.
-- Community 111: StudioMixAssist + StudioMixAssistTest (StudioMixAssist.kt) — 35 симв.
-- Community 112: VoiceCastUi + AskAi (StudioRender.kt) — 34 симв.
-- Community 113: BiteActivity (BiteActivity) — 34 симв.
-- Community 114: BotService + BotsActivity (.sync) — 34 симв.
-- Community 115: AiJournal + TopicActivity (.render) — 33 симв.
-- Community 116: AlgoCore + AlgoCoreTest (.repeat) — 33 симв.
-- Community 117: Tasks + ClipsKit (BgTasks) — 33 симв.
-- Community 118: Dossier + ReportsTest (Dossier) — 33 симв.
-- Community 119: HtmlFilm + HtmlShowTest (HtmlFilm.kt) — 33 симв.
-- Community 120: HtmlStore + HtmlShowTest (HtmlStore) — 33 симв.
-- Community 121: StudioSchemeStyle + SchemeStylesTest (SchemeStyles) — 33 симв.
-- Community 122: TtsActivity + Graph (.onActivityResult) — 31 симв.
-- Community 123: CanvasHost + WebLayer (CanvasHost) — 31 симв.
-- Community 124: StudioPrompter + StudioPrompterTest (.record) — 31 симв.
-- Community 125: HtmlEdit + HtmlShowTest (HtmlMaker) — 31 симв.
-- Community 126: StudioBonesPack + StudioBonesTest (StudioBonesTest) — 31 симв.
-- Community 127: AudioDsp + AudioEngine (AudioGen) — 30 симв.
-- Community 128: RemakeSift + RemakeSiftTest (url) — 30 симв.
-- Community 129: StudioExplainTest + StudioExplain (.finalAudio) — 30 симв.
-- Community 130: StudioEditViews + StudioEdit (EditTimeline) — 30 симв.
-- Community 131: Artifacts + ArtifactsTest (Artifacts) — 29 симв.
-- Community 132: EditAudio (.build) — 29 симв.
-- Community 133: PredictTest + Predict (.analyse) — 28 симв.
-- Community 134: StudioBones + StudioBonesTest (BonePlan) — 28 симв.
-- Community 135: BiteShare (.sheet) — 27 симв.
-- Community 136: BotService + BotCore (BotAi) — 27 симв.
-- Community 137: GraphAlgo + GraphReport (.blocks) — 27 симв.
-- Community 138: Predict (Predict) — 27 симв.
-- Community 139: StudioTplPicker (StudioTplPicker.kt) — 27 симв.
-- Community 140: AudioMp3 + AudioEditTest (AudioMp3.kt) — 26 симв.
-- Community 141: BotPostsCore + BotPostsTest (PostsData) — 26 симв.
-- Community 142: ReportKit + DossierReport (ReportKit) — 26 симв.
-- Community 143: TextStyles + HeadStyles (TextStyle) — 26 симв.
-- Community 144: StudioDrafts + StudioDraftsTest (StudioDrafts) — 26 симв.
-- Community 145: StudioMixActivity + StudioMix (.pieceSheet) — 26 симв.
-- Community 147: InfoUi + InfoStyles (InfoUi) — 25 симв.
+- Community 81: PlayerCore + PlayerCoreTest (PlayerCore) — 41 симв.
+- Community 82: StudioFootage + StudioFootageLoad (.find) — 41 симв.
+- Community 83: AlgoCore + AlgoCoreTest (.repeat) — 40 симв.
+- Community 84: RemakeSift + RemakeSiftTest (MediaOpts) — 40 симв.
+- Community 85: StudioMiniLook + StudioCuts (.stamp) — 40 симв.
+- Community 86: StudioCharEditor + StudioChar (StudioCharEditor) — 40 симв.
+- Community 87: Style + StyleTest (StyleMath) — 40 симв.
+- Community 88: TtsService (TtsService) — 40 симв.
+- Community 89: Services + BiteLoad (.builder) — 39 симв.
+- Community 90: BotService + BotsActivity (.sync) — 39 симв.
+- Community 91: Channels + Quick (ChannelData) — 39 симв.
+- Community 92: I18n + I18nTest (I18n) — 39 симв.
+- Community 93: EditLook + StudioEdit (.fromJson) — 39 симв.
+- Community 94: Nav (Nav) — 39 симв.
+- Community 95: StudioEditRender + StudioEdit (StudioEditPainter) — 39 симв.
+- Community 96: StudioChar + StudioCharTest (.parse) — 39 симв.
+- Community 100: VideoListActivity (.start) — 38 симв.
+- Community 101: WebLayerActivity + WebLayer (.render) — 38 симв.
+- Community 97: Tasks + ClipsKit (BgTasks) — 38 симв.
+- Community 98: EditMotion + EditInsert (EditMotion) — 38 симв.
+- Community 99: Media + MediaTest (Media.kt) — 38 симв.
+- Community 102: AudioEngine + AudioEditorActivity (.decodeWith) — 37 симв.
+- Community 103: HtmlStore + HtmlShowTest (HtmlProject) — 37 симв.
+- Community 104: EditTrans + Ui (EditTrans) — 36 симв.
+- Community 105: HtmlJob + HtmlSubs (.checkpoint) — 36 симв.
+- Community 106: StudioLayers + StudioRender (StudioPlan) — 36 симв.
+- Community 107: Bite + BiteTest (Bite) — 35 симв.
+- Community 108: StudioOverlay + StudioOverlayTest (StudioOverlay) — 35 симв.
+- Community 109: StudioMixAssist + StudioMixAssistTest (StudioMixAssist.kt) — 35 симв.
+- Community 110: StudioSchemeStyle + SchemeStylesTest (SchemeStyles) — 35 симв.
+- Community 111: BiteActivity (BiteActivity) — 34 симв.
+- Community 112: BiteLoad + StudioEditRender (.error) — 34 симв.
+- Community 113: PlayerCore + PlayerData (PSearch) — 34 симв.
+- Community 114: Graph + Charts (Graph.kt) — 33 симв.
+- Community 115: TtsActivity + Tts (TtsActivity) — 33 симв.
+- Community 116: BotCore + BotService (BotCore.kt) — 32 симв.
+- Community 117: BotTelegram + BotCore (TgApi) — 32 симв.
+- Community 118: HtmlScript + VoiceLangs (.writeScript) — 31 симв.
+- Community 119: HtmlEdit + HtmlShowTest (HtmlMaker) — 31 симв.
+- Community 120: HtmlFilm + HtmlShowTest (HtmlFilm.kt) — 31 симв.
+- Community 121: InfoStyles + InfoStylesTest (InfoStyles) — 31 симв.
+- Community 122: RemakeBatch + RemakeBatchTest (.find) — 31 симв.
+- Community 123: StudioBonesPack + StudioBonesTest (StudioBonesTest) — 31 симв.
+- Community 124: TtsPoolTest + Tts (.render) — 31 симв.
+- Community 125: AudioDsp + AudioEngine (AudioGen) — 30 симв.
+- Community 126: Dossier + ReportsTest (Dossier) — 30 симв.
+- Community 127: Artifacts + ArtifactsTest (Artifacts) — 29 симв.
+- Community 128: EditAudio (.build) — 29 симв.
+- Community 129: Tts + StudioBonesActivity (EdgeTts) — 29 симв.
+- Community 130: AiJournal + VideoActivity (.render) — 28 симв.
+- Community 131: Algo + AlgoParse (AlgoResult) — 28 симв.
+- Community 132: BotService + BotActivity (BotWorker) — 28 симв.
+- Community 133: BotCore + BotService (BotAi) — 28 симв.
+- Community 134: PredictTest + Predict (.analyse) — 28 симв.
+- Community 135: StudioBones + StudioBonesTest (BonePlan) — 28 симв.
+- Community 136: LangGameActivity + Recs (.writeFile) — 27 симв.
+- Community 137: CanvasHost + StudioEditAnim (CanvasHost) — 27 симв.
+- Community 138: GraphAlgo + GraphReport (.blocks) — 27 симв.
+- Community 139: InfoUi + InfoStyles (InfoUi) — 27 симв.
+- Community 140: Predict (Predict) — 27 симв.
+- Community 141: StudioPrompter + StudioPrompterTest (PrompterClock) — 27 симв.
+- Community 142: AudioMp3 + AudioEditTest (AudioMp3.kt) — 26 симв.
+- Community 143: ReportKit + DossierReport (ReportKit) — 26 симв.
+- Community 144: SearchTranscriptsActivity + PlayerActivity (.render) — 26 симв.
+- Community 145: StudioDrafts + StudioDraftsTest (StudioDrafts) — 26 симв.
+- Community 147: TextStyles + HeadStyles (TextStyle) — 25 симв.
 - Community 148: StudioCartoon + StudioChar (StudioToonArt) — 25 симв.
-- Community 149: StudioService + StudioBonesRig (StudioService) — 25 симв.
-- Community 150: StudioOverlay + StudioOverlayTest (StudioOverlay) — 25 симв.
-- Community 151: TtsPoolTest + Tts (Test) — 25 симв.
+- Community 149: StudioMixActivity + StudioMix (.pieceSheet) — 25 симв.
 - Community 146: StudioEditInsert + AudioDsp (InsertHost) — 25 симв.
-- Community 152: BotService + BotCore (BotWorker) — 24 симв.
-- Community 153: HtmlHost + CanvasHost (HtmlHost) — 24 симв.
-- Community 154: RelayTextTest + Relay (.detect) — 24 симв.
-- Community 155: HtmlRetell + HtmlActivity (.retell) — 24 симв.
-- Community 156: TextScan + TextScanTest (TextScanTest) — 24 симв.
-- Community 157: Ui + ProjectActivity (Ic) — 24 симв.
-- Community 158: AudioDsp + AudioEdit (AMixer) — 23 симв.
-- Community 159: BotPostsTab + BotPosts (.build) — 23 симв.
-- Community 162: Insta + InstaTest (InstaLink) — 23 симв.
-- Community 160: ReportKit + GraphReport (.card) — 23 симв.
-- Community 161: HtmlActivity + HtmlLog (.run) — 23 симв.
-- Community 163: Algo (.report) — 22 симв.
-- Community 165: AlgoPredict (.checkOne) — 22 симв.
-- Community 167: InfoStyles + InfoStylesTest (.isSpec) — 22 симв.
-- Community 168: Predict + PredictTest (JSONObject) — 22 симв.
-- Community 169: TaskHub + Services (.rows) — 22 симв.
-- Community 164: AlgoTab + AlgoParse (.p) — 22 симв.
-- Community 166: BotPosts + BotPostsCore (.runPlan) — 22 симв.
-- Community 170: AiStats + AiStatsTest (AiStats) — 21 симв.
-- Community 171: AlgoCore + AlgoCoreTest (TextSim) — 21 симв.
-- Community 172: Analysis + Text (.analyticsTab) — 21 симв.
-- Community 173: AudioEdit + AudioEditPropertyTest (ASource) — 21 симв.
-- Community 174: EditSoundTest + EditSound (EditSoundTest) — 21 симв.
-- Community 175: NavTest + Nav (.plan) — 21 симв.
-- Community 176: EdgeTtsTest + Tts (EdgeTtsTest) — 21 симв.
-- Community 177: AudioEditTest + AudioEdit (AudioEditTest) — 20 симв.
-- Community 178: VoiceSync + ClipsKit (VoiceSync) — 20 симв.
-- Community 179: Graph (Graph.kt) — 20 симв.
-- Community 180: Updates + UpdateCheckTest (UpdateLogic) — 20 симв.
-- Community 181: Tasks + TaskHealthTest (TaskHealth) — 20 симв.
-- Community 182: AzureSpeech + AzureSpeechTest (AzureSpeech) — 19 симв.
-- Community 183: EditSoundPreview (EditSoundProcessor) — 19 симв.
-- Community 184: InfoStyles + InfoUi (InfoStyles) — 19 симв.
-- Community 186: SearchTranscriptsActivity (.render) — 19 симв.
-- Community 187: ShortsSearch + ShortsSearchTest (.search) — 19 симв.
-- Community 188: StudioBonesPaint + StudioBonesActivity (.film) — 19 симв.
-- Community 189: StudioCutsLoad + StudioMix (StudioCutsLoad) — 19 симв.
-- Community 185: PredictTab (.runJob) — 19 симв.
-- Community 190: BiteLoad + BotCore (.error) — 18 симв.
-- Community 192: StudioEditRender (AudioCopy) — 18 симв.
+- Community 150: HtmlHost + CanvasHost (HtmlHost) — 24 симв.
+- Community 151: RelayTextTest + Relay (.detect) — 24 симв.
+- Community 152: LinkList + LinkListTest (Store.kt) — 24 симв.
+- Community 153: Ui + ProjectActivity (Ic) — 24 симв.
+- Community 154: AlgoPredict (.checkOne) — 23 симв.
+- Community 155: AudioDsp + AudioEdit (AMixer) — 23 симв.
+- Community 156: BiteShare + Bite (BiteShare.kt) — 23 симв.
+- Community 159: Insta + InstaTest (InstaLink) — 23 симв.
+- Community 160: SchemeTemplates + StudioTplPicker (.templateSheet) — 23 симв.
+- Community 161: StudioService + StudioBonesRig (StudioService) — 23 симв.
+- Community 157: BotPosts + BotPostsCore (.runPlan) — 23 симв.
+- Community 158: ReportKit + GraphReport (.card) — 23 симв.
+- Community 162: BotPostsTab + BotPosts (.build) — 22 симв.
+- Community 163: Predict + PredictTest (JSONObject) — 22 симв.
+- Community 164: TaskHub + Services (.rows) — 22 симв.
+- Community 165: AiStats + AiStatsTest (AiStats) — 21 симв.
+- Community 166: AlgoCore + AlgoCoreTest (TextSim) — 21 симв.
+- Community 167: AudioEdit + AudioEditPropertyTest (ASource) — 21 симв.
+- Community 168: EditSoundTest + EditSound (EditSoundTest) — 21 симв.
+- Community 169: LlmCore + LlmCoreTest (GeminiKeys) — 21 симв.
+- Community 170: NavTest + Nav (.plan) — 21 симв.
+- Community 171: TtsService (TtsService.kt) — 21 симв.
+- Community 172: Algo (.report) — 20 симв.
+- Community 173: AudioEditTest + AudioEdit (AudioEditTest) — 20 симв.
+- Community 174: Browser (.startRec) — 20 симв.
+- Community 175: RemakeLog + RemakeTest (RemakeLog) — 20 симв.
+- Community 176: Updates + UpdateCheckTest (UpdateLogic) — 20 симв.
+- Community 177: WebLayer + WebLayerActivity (WebLayer) — 20 симв.
+- Community 178: Tasks + TaskHealthTest (TaskHealth) — 20 симв.
+- Community 179: TtsActivity (TtsActivity.kt) — 20 симв.
+- Community 180: AzureSpeech + AzureSpeechTest (AzureSpeech) — 19 симв.
+- Community 181: VoiceSync + ClipsKit (VoiceSync) — 19 симв.
+- Community 182: EditSoundPreview (EditSoundProcessor) — 19 симв.
+- Community 183: HtmlRetell + HtmlShowTest (HtmlRetell) — 19 симв.
+- Community 185: ShortsSearch + ShortsSearchTest (.search) — 19 симв.
+- Community 186: StudioBonesPaint + StudioBonesActivity (.film) — 19 симв.
+- Community 188: StudioCutsLoad + StudioMix (StudioCutsLoad) — 19 симв.
+- Community 189: StudioEditRender (StudioEditRender.kt) — 19 симв.
+- Community 190: EdgeTtsTest + Tts (EdgeTtsTest) — 19 симв.
+- Community 184: PredictTab (.runJob) — 19 симв.
+- Community 187: Tts + EdgeTtsTest (WebSocketListener) — 19 симв.
+- Community 191: AlgoParse + Algo (AlgoParse) — 18 симв.
 - Community 193: VoiceTone + VoiceToneTest (.of) — 18 симв.
-- Community 194: WebLayerTest + WebLayer (WebLayerTest) — 18 симв.
-- Community 195: ArchitectureRulesTest (ArchitectureRulesTest) — 18 симв.
-- Community 196: ManifestContractTest (ManifestContractTest) — 18 симв.
-- Community 191: PlayerActivity + PlayerCore (.chipsRow) — 18 симв.
-- Community 197: AlgoParse (AlgoParse) — 17 симв.
+- Community 194: ArchitectureRulesTest (ArchitectureRulesTest) — 18 симв.
+- Community 195: ManifestContractTest (ManifestContractTest) — 18 симв.
+- Community 192: StudioMixActivity + Ui (.onActivityResult) — 18 симв.
+- Community 196: StudioMixActivity (BoardAdapter) — 17 симв.
+- Community 198: GeminiVoiceTest + GeminiVoice (GeminiVoiceTest) — 17 симв.
 - Community 199: MyVoices + GeminiVoice (MyVoices) — 17 симв.
-- Community 200: LinkList + LinkListTest (LinkList) — 17 симв.
-- Community 202: Updates + LiveYouTubeTest (LiveYouTubeTest.kt) — 17 симв.
-- Community 198: EdgeGec (EdgeGec) — 17 симв.
-- Community 201: Tasks (ActivityLifecycleCallbacks) — 17 симв.
-- Community 203: AlgoCore + AlgoPredict (DoubleArray) — 16 симв.
-- Community 204: SettingsActivity + AlgoPrompts (.render) — 16 симв.
-- Community 205: Predict (Analysis) — 16 симв.
-- Community 206: AlgoPredict + AlgoCore (Check) — 15 симв.
-- Community 207: Backup + BackupTest (AutoBackup) — 15 симв.
-- Community 208: BotMiniApp (BotMiniApp.kt) — 15 симв.
-- Community 209: BrowserUiTest + Browser (BrowserUiTest) — 15 симв.
-- Community 210: EditLook + EditEntranceTest (EditCaptions) — 15 симв.
-- Community 211: Help + HelpMapTest (Help.kt) — 15 симв.
-- Community 214: RemakeTemplates + RemakeSyncTest (RemakeTemplates) — 15 симв.
-- Community 215: WebLayer + WebLayerTest (LayerStore) — 15 симв.
-- Community 212: HtmlHost (WebView) — 15 симв.
-- Community 213: RemakeJob (remove) — 15 симв.
-- Community 217: TasksTest + StudioAssist (TasksTest) — 14 симв.
-- Community 218: StudioBonesRig (P) — 14 симв.
-- Community 219: StudioEditRender (GlTrack) — 14 симв.
-- Community 216: PredictTab + Predict (.review) — 14 симв.
-- Community 220: ArtifactsTest + Artifacts (ArtifactsTest) — 13 симв.
-- Community 221: AskAiTest + AskAi (AskAiTest) — 13 симв.
-- Community 222: BotJs + WebLayer (BotJs.kt) — 13 симв.
-- Community 223: CaptionPaint + EditLook (CaptionPaint) — 13 симв.
-- Community 224: Predict (Point) — 13 симв.
-- Community 226: StudioOverlayUi (.sheet) — 13 симв.
-- Community 228: TtsRetryTest + Tts (TtsRetry) — 13 симв.
-- Community 225: StudioRender + StudioAuto (.code) — 13 симв.
-- Community 227: Tts (.fromFile) — 13 симв.
-- Community 229: StudioMixActivity (.onCreateViewHolder) — 12 симв.
-- Community 230: EditSound + AudioDsp (.dbToGain) — 12 симв.
-- Community 231: Browser (BrowserActivity) — 12 симв.
-- Community 233: HtmlFilm (HtmlCam) — 12 симв.
-- Community 234: GeminiKeysStoreTest + LlmCore (GeminiKeysStoreTest) — 12 симв.
-- Community 235: Updates (ExtractorHealth) — 12 симв.
-- Community 236: VideoTranscriptActivity (.render) — 12 симв.
-- Community 232: Browser (.startRec) — 12 симв.
-- Community 237: EditSound (.stages) — 11 симв.
-- Community 238: EditSound (Noise) — 11 симв.
-- Community 240: StudioAssist + StudioAssistTest (StudioAssist.kt) — 11 симв.
-- Community 241: StudioBonesPaint (BonesPainter) — 11 симв.
-- Community 243: UpdatesTest + Updates (UpdatesTest) — 11 симв.
-- Community 244: ParserFuzzTest (ParserFuzzTest) — 11 симв.
-- Community 239: WeakAi + LlmCore (WeakAi) — 11 симв.
-- Community 242: StudioEditorActivity (SeekBar) — 11 симв.
-- Community 245: BotStore (BotDb) — 10 симв.
-- Community 246: EditVoiceBase + EditVoiceBaseTest (.backgroundAsLongAsTheVoice) — 10 симв.
-- Community 249: ProgressTextTest + Ui (.fraction) — 10 симв.
-- Community 247: StudioActivity (TextWatcher) — 10 симв.
-- Community 248: StudioActivity (SeekBar) — 10 симв.
-- Community 250: Browser (.finishRec) — 9 симв.
-- Community 252: Relay (Relay) — 9 симв.
-- Community 254: WebLayer + WebLayerActivity (.renderVideo) — 9 симв.
-- Community 255: AssetsContractTest (AssetsContractTest) — 9 симв.
-- Community 256: CustomReportTest (CustomReportTest) — 9 симв.
-- Community 251: Browser (WebView) — 9 симв.
-- Community 253: StudioEditorActivity (TextWatcher) — 9 симв.
-- Community 257: Artifacts (Format) — 8 симв.
-- Community 258: Browser (RecKeepAlive) — 8 симв.
-- Community 259: PredictTab (.check) — 8 симв.
-- Community 260: RetellTemplates + RetellTest (.hundredWaysToRetell) — 8 симв.
-- Community 261: StudioParTest + StudioCore (StudioParTest) — 8 симв.
-- Community 262: StudioLangTest + StudioCore (StudioLangTest) — 8 симв.
-- Community 263: AlgoParseTest (AlgoParseTest) — 8 симв.
-- Community 266: Predict (.mergeSimilar) — 7 симв.
-- Community 264: AudioEditorActivity (OnSeekBarChangeListener) — 7 симв.
-- Community 265: EditAudio (AudioOut) — 7 симв.
-- Community 267: AiStats (Group) — 6 симв.
-- Community 273: StudioDirect (StudioTask) — 6 симв.
-- Community 275: Updates (Updates.kt) — 6 симв.
-- Community 268: RemakeActivity (TextWatcher) — 6 симв.
-- Community 269: RemakeActivity (OnSeekBarChangeListener) — 6 симв.
-- Community 270: StudioChar (StudioCharImage) — 6 симв.
-- Community 272: StudioCore (StudioTtsCache) — 6 симв.
-- Community 274: TtsActivity (OnSeekBarChangeListener) — 6 симв.
-- Community 271: StudioCharEditor (.box) — 6 симв.
-- Community 276: EditSound (Chain) — 5 симв.
-- Community 279: StudioEditorActivity (ActKind) — 5 симв.
-- Community 280: StudioMix + StudioMixActivity (MixFill) — 5 симв.
-- Community 282: Ui (BtnStyle) — 5 симв.
-- Community 283: StudioSharedFilesTest (StudioSharedFilesTest.kt) — 5 симв.
-- Community 284: WizardStepsTest (WizardStepsTest) — 5 симв.
-- Community 278: StudioCartoon (.get) — 5 симв.
-- Community 281: TatarSay (.say) — 5 симв.
-- Community 277: WebLayerActivity + StudioActivity (openLayer) — 5 симв.
-- Community 287: RecogGiveUpTest (RecogGiveUpTest) — 4 симв.
-- Community 288: TemplatesCatalogTest (.sharedChoiceKeepsTheStyles) — 4 симв.
-- Community 286: Core + LumenCoreTest (.md) — 4 симв.
-- Community 285: Artifacts (Artifacts.kt) — 4 симв.
+- Community 202: RelayActivity (.render) — 17 симв.
+- Community 204: Updates + LiveYouTubeTest (LiveYouTubeTest.kt) — 17 симв.
+- Community 205: WebLayerTest (WebLayerTest) — 17 симв.
+- Community 197: EdgeGec (EdgeGec) — 17 симв.
+- Community 200: Llm + LlmCore (GeminiPool) — 17 симв.
+- Community 203: Tasks (ActivityLifecycleCallbacks) — 17 симв.
+- Community 201: PlayerActivity + PlayerCore (.chipsRow) — 17 симв.
+- Community 206: AlgoCore + AlgoPredict (DoubleArray) — 16 симв.
+- Community 207: EditLook + EditEntranceTest (EditCaptions) — 16 симв.
+- Community 209: GeminiVoice + GeminiVoiceTest (.words) — 16 симв.
+- Community 210: Predict (Analysis) — 16 симв.
+- Community 208: GeminiVoice + GeminiVoiceTest (GeminiVoice) — 16 симв.
+- Community 211: AlgoPredict + AlgoCore (Check) — 15 симв.
+- Community 212: Backup + BackupTest (AutoBackup) — 15 симв.
+- Community 213: ParserFuzzTest + StudioCuts (.parseTime) — 15 симв.
+- Community 214: BotMiniApp (BotMiniApp.kt) — 15 симв.
+- Community 215: BrowserUiTest + Browser (BrowserUiTest) — 15 симв.
+- Community 216: Help + HelpMapTest (Help.kt) — 15 симв.
+- Community 218: TextScanTest + TextScan (TextScanTest) — 15 симв.
+- Community 219: RemakeTemplates + RemakeSyncTest (RemakeTemplates) — 15 симв.
+- Community 221: StudioCore + StudioParTest (.ttsCacheKeyAndWords) — 15 симв.
+- Community 217: HtmlHost (WebView) — 15 симв.
+- Community 220: StudioRender + StudioAuto (.liveEmojiCodes) — 15 симв.
+- Community 222: CaptionPaint + HtmlFilm (CaptionPaint) — 14 симв.
+- Community 224: TasksTest + StudioAssist (TasksTest) — 14 симв.
+- Community 225: StudioBonesRig (P) — 14 симв.
+- Community 227: YtFallback + YtFallbackTest (.message) — 14 симв.
+- Community 223: PredictTab + Predict (.review) — 14 симв.
+- Community 226: StudioTplPicker (TextWatcher) — 14 симв.
+- Community 228: ArtifactsTest + Artifacts (ArtifactsTest) — 13 симв.
+- Community 229: AskAiTest + AskAi (AskAiTest) — 13 симв.
+- Community 230: Predict (Point) — 13 симв.
+- Community 231: StudioOverlayUi (.sheet) — 13 симв.
+- Community 232: TopicActivity (TopicActivity) — 13 симв.
+- Community 234: TtsRetryTest + Tts (TtsRetry) — 13 симв.
+- Community 235: WebLayer + WebLayerTest (LayerStore) — 13 симв.
+- Community 233: Tts (.fromFile) — 13 симв.
+- Community 236: EditSound + AudioDsp (.dbToGain) — 12 симв.
+- Community 237: Browser (BrowserActivity) — 12 симв.
+- Community 238: HtmlFilm (HtmlCam) — 12 симв.
+- Community 239: GeminiKeysStoreTest + LlmCore (GeminiKeysStoreTest) — 12 симв.
+- Community 240: Updates (ExtractorHealth) — 12 симв.
+- Community 241: VideoTranscriptActivity (.render) — 12 симв.
+- Community 242: BotMiniApp (GhPages) — 11 симв.
+- Community 243: EditSound (.stages) — 11 симв.
+- Community 244: EditSound (Noise) — 11 симв.
+- Community 246: StudioAssist + StudioAssistTest (StudioAssist.kt) — 11 симв.
+- Community 247: StudioBonesPaint (BonesPainter) — 11 симв.
+- Community 249: UpdatesTest + Updates (UpdatesTest) — 11 симв.
+- Community 245: WeakAi + LlmCore (WeakAi) — 11 симв.
+- Community 248: StudioEditorActivity (SeekBar) — 11 симв.
+- Community 250: BotStore (BotDb) — 10 симв.
+- Community 251: EditVoiceBase + EditVoiceBaseTest (.backgroundAsLongAsTheVoice) — 10 симв.
+- Community 253: RetellTunes + RemakeRetell (RetellTunes) — 10 симв.
+- Community 257: ProgressTextTest + Ui (.fraction) — 10 симв.
+- Community 252: RemakeJob (RemakePrefs) — 10 симв.
+- Community 254: StudioActivity (TextWatcher) — 10 симв.
+- Community 255: StudioActivity (SeekBar) — 10 симв.
+- Community 256: StudioTplPicker (StudioTplPicker.kt) — 10 симв.
+- Community 258: Browser (.finishRec) — 9 симв.
+- Community 260: Relay (Relay) — 9 симв.
+- Community 262: TextScan (TextScan.kt) — 9 симв.
+- Community 263: WebLayer + WebLayerActivity (.renderVideo) — 9 симв.
+- Community 264: AssetsContractTest (AssetsContractTest) — 9 симв.
+- Community 259: Browser (WebView) — 9 симв.
+- Community 261: StudioEditorActivity (TextWatcher) — 9 симв.
+- Community 266: Artifacts (Format) — 8 симв.
+- Community 267: BotCore (Cmd) — 8 симв.
+- Community 269: PredictTab (.check) — 8 симв.
+- Community 270: StudioLangTest + StudioCore (StudioLangTest) — 8 симв.
+- Community 271: AlgoParseTest (AlgoParseTest) — 8 симв.
+- Community 272: CustomReportTest (CustomReportTest) — 8 симв.
+- Community 268: BotPostsTab (TextWatcher) — 8 симв.
+- Community 265: AskAi (AskAi.kt) — 8 симв.
+- Community 276: Predict (.mergeSimilar) — 7 симв.
+- Community 273: AudioEditorActivity (OnSeekBarChangeListener) — 7 симв.
+- Community 274: BiteActivity (TextWatcher) — 7 симв.
+- Community 275: EditAudio (AudioOut) — 7 симв.
+- Community 277: AiStats (Group) — 6 симв.
+- Community 284: StudioDirect (StudioTask) — 6 симв.
+- Community 285: Updates (Updates.kt) — 6 симв.
+- Community 279: RemakeActivity (TextWatcher) — 6 симв.
+- Community 280: RemakeActivity (OnSeekBarChangeListener) — 6 симв.
+- Community 281: RemakeKit (TextWatcher) — 6 симв.
+- Community 282: StudioChar (StudioCharImage) — 6 симв.
+- Community 278: AudienceTab (insightCard) — 6 симв.
+- Community 283: StudioCharEditor (.box) — 6 симв.
+- Community 286: EditSound (Chain) — 5 симв.
+- Community 287: RemakeTopics (RMark) — 5 симв.
+- Community 289: StudioEditorActivity (ActKind) — 5 симв.
+- Community 291: Ui (BtnStyle) — 5 симв.
+- Community 292: StudioSharedFilesTest (StudioSharedFilesTest.kt) — 5 симв.
+- Community 293: WizardStepsTest (WizardStepsTest) — 5 симв.
+- Community 288: StudioCartoon (.get) — 5 симв.
+- Community 290: TatarSay (.say) — 5 симв.
+- Community 297: StudioMix (MixFill) — 4 симв.
+- Community 298: RecogGiveUpTest (RecogGiveUpTest) — 4 симв.
+- Community 295: Core + LumenCoreTest (.md) — 4 симв.
+- Community 296: PlayerActivity (QualityResolver) — 4 симв.
+- Community 294: Artifacts (Artifacts.kt) — 4 симв.
 
 ## God Nodes (most connected - your core abstractions)
 1. `t()` - 607 edges
@@ -307,11 +317,13 @@
 5. `Col` - 217 edges
 6. `text()` - 169 edges
 7. `SWord` - 156 edges
-8. `btn()` - 147 edges
+8. `btn()` - 148 edges
 9. `dp()` - 127 edges
-10. `Video` - 123 edges
+10. `StudioMixActivity` - 123 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `now()` --calls--> `toast()`  [INFERRED]
+  app/src/main/java/org/schabi/newpipe/lumen/StudioActivity.kt → app/src/main/java/org/schabi/newpipe/lumen/Ui.kt
 - `StudioEditorActivity` --calls--> `EditSoundProcessor`  [INFERRED]
   app/src/main/java/org/schabi/newpipe/lumen/StudioEditorActivity.kt → app/src/main/java/org/schabi/newpipe/lumen/EditSoundPreview.kt
 - `StudioEditorActivity` --calls--> `EditHistory`  [INFERRED]
@@ -320,8 +332,6 @@
   app/src/main/java/org/schabi/newpipe/lumen/SettingsActivity.kt → app/src/main/java/org/schabi/newpipe/lumen/AiSettings.kt
 - `AiJournalActivity` --calls--> `Col`  [INFERRED]
   app/src/main/java/org/schabi/newpipe/lumen/AiJournal.kt → app/src/main/java/org/schabi/newpipe/lumen/Ui.kt
-- `render()` --calls--> `Col`  [INFERRED]
-  app/src/main/java/org/schabi/newpipe/lumen/ChannelActivity.kt → app/src/main/java/org/schabi/newpipe/lumen/Ui.kt
 
 ## Import Cycles
 - None detected.
@@ -332,7 +342,7 @@
 - `AiJournal.kt` (17): .render():163, .open():161, AiJournalActivity:135, .list():85, .record():58, AiJournal:17
 - `AiSettings.kt` (14): .geminiKeys():310, .ai():104, .editProvider():227, .usage():61, .sendRules():156, AiSettings:14
 - `AiStats.kt` (19): AiStats:14, Rec:15, Group:28, .aggregate():73, .importJournal():46, .toJson():61
-- `Algo.kt` (53): AlgoResult:81, .compute():177, AlgoAnalysis:147, .opportunities():581, Algo.kt:1, .report():442
+- `Algo.kt` (53): AlgoResult:81, .compute():177, AlgoAnalysis:147, .opportunities():581, Algo.kt:1, .run():536
 - `AlgoCore.kt` (52): AlgoCore:23, TextSim:358, Logit:440, AlgoCore.kt:1, IEdge:21, TopicScorer:554
 - `AlgoJudge.kt` (17): .videos():114, .topicVars():42, .scorer():88, .load():58, Cuts:85, AlgoText:10
 - `AlgoParse.kt` (17): AlgoParse:15, .obj():70, .strings():76, Grades:17, Pitch:54, Result:65
@@ -341,7 +351,7 @@
 - `AlgoTab.kt` (23): predictSection():437, oppsSection():343, AlgoTab.kt:1, myChannelSection():297, nichesSection():210, algoHeader():81
 - `Analysis.kt` (37): .requireProvider():141, AiTasks:133, .videoSummary():194, .sentiment():261, .chat():307, .projectSummary():239
 - `Artifacts.kt` (41): Artifacts:18, Source:41, .markdown():135, .blocks():488, .html():379, artifactsShare():616
-- `AskAi.kt` (11): askAiSheet():117, AskAi.kt:1, AskAi:18, askAiBar():71, listen():105, .framed():62
+- `AskAi.kt` (11): askAiSheet():117, AskAi.kt:1, AskAi:18, askAiBar():71, .framed():62, .spoken():22
 - `AudienceTab.kt` (5): audienceTab():30, insightCard():164, AudienceTab.kt:1, confidenceLabel():23, vocLabel():10
 - `AudioAmb.kt` (57): .recipe():564, G:172, AudioAmb:26, Bq:129, .fireBed():506, .bi():179
 - `AudioDsp.kt` (42): AudioDsp.kt:1, AMixer:46, AudioGen:372, .synth():423, .clip():139, .layer():113
@@ -355,7 +365,7 @@
 - `Backup.kt` (10): AutoBackup:21, .maybe():49, Backup.kt:1, .restore():139, .runNow():67, .writeToTree():82
 - `Bite.kt` (21): Bite:14, .fromJson():108, .endFor():77, .initial():166, Range:38, .fileName():73
 - `BiteActivity.kt` (37): BiteActivity:26, .pieceCard():239, BiteActivity.kt:1, .doneCard():440, .render():138, .saveCard():395
-- `BiteLoad.kt` (24): BiteLoad.kt:1, BiteLoad:36, .start():324, .bite():136, .notifyDone():351, BiteJob:286
+- `BiteLoad.kt` (24): BiteLoad.kt:1, BiteLoad:36, .bite():136, .start():324, .notifyDone():351, BiteJob:286
 - `BiteShare.kt` (22): .sheet():201, BiteShare.kt:1, BiteShareActivity:131, .fine():254, BiteRangeBar:30, .onCreate():160
 - `Board.kt` (37): BoardData:76, Board.kt:1, BItem:37, BPrio:22, BType:27, BStatus:16
 - `BoardActivity.kt` (49): BoardActivity.kt:1, card():404, row():538, planCard():665, plansView():624, render():253
@@ -363,7 +373,7 @@
 - `BotCore.kt` (67): .error():127, BotInfo:248, BotCore.kt:1, Tg:58, TgUpdate:33, .markup():182
 - `BotJs.kt` (43): BotRuntime:78, BotHost:26, .install():152, NoopBotHost:52, BotJs.kt:1, .handle():122
 - `BotMiniApp.kt` (23): BotMiniApp.kt:1, GhPages:72, .build():30, .edit():40, .publish():142, .connect():57
-- `BotPosts.kt` (20): .runPlan():150, PostEngine:66, .update():27, .publish():77, .tick():212, .api():72
+- `BotPosts.kt` (20): .runPlan():150, PostEngine:66, .update():27, .publish():77, .tick():212, .load():18
 - `BotPostsCore.kt` (50): PostCore:144, PostsData:108, BotPostsCore.kt:1, PostPlan:56, .parseFeed():223, BotPost:23
 - `BotPostsTab.kt` (27): .build():67, BotPostsTab:17, .planCard():244, .editPlan():434, .postCard():200, .work():47
 - `BotService.kt` (78): BotService.kt:1, BotWorker:330, Host:605, .run():349, .handle():528, .owner():569
@@ -376,7 +386,7 @@
 - `ChannelActivity.kt` (6): render():55, ChannelActivity.kt:1, load():40, onCreate():23, fold():35, folded():33
 - `Channels.kt` (26): ChannelData:28, .key():152, Channels.kt:1, .run():267, .fetch():176, .get():143
 - `Charts.kt` (7): BarChartView:78, Charts.kt:1, .bars():15, .hbars():59, .onDraw():89, ChartDraw:14
-- `ClipsKit.kt` (10): .settings():108, ClipsKit:19, .ending():78, ClipsKit.kt:1, .templates():31, .cut():46
+- `ClipsKit.kt` (10): .settings():108, ClipsKit:19, .ending():78, ClipsKit.kt:1, .voiceManner():34, .templates():31
 - `CommentDigest.kt` (11): .ai():49, .chatContext():69, CommentDigest:12, .latest():47, .input():18, .text():83
 - `Complaints.kt` (44): Complaints:20, .build():341, Topic:41, .parseBook():158, .walk():295, .onTopic():276
 - `ComplaintsUi.kt` (5): complaintsCard():38, ComplaintsUi.kt:1, complaintsSetup():16, shareComplaints():113, complaintDialog():99
@@ -398,7 +408,7 @@
 - `EditMotion.kt` (39): EditMotion:46, .compare():290, MPrim:17, Content:159, .checklist():264, .counter():192
 - `EditSound.kt` (79): EditSound:28, .stages():151, Stage:277, EditSound.kt:1, .chain():124, Biq:319
 - `EditSoundPreview.kt` (10): EditSoundProcessor:21, EditSoundPreview.kt:1, EditSoundRenderers:107, .queueInput():55, .buildAudioSink():108, .onConfigure():46
-- `EditSuggest.kt` (23): .report():161, EditSuggest:37, InsertStat:22, EditSuggest.kt:1, .schemeFromRows():130, .suggest():80
+- `EditSuggest.kt` (23): .report():161, EditSuggest:37, InsertStat:22, EditSuggest.kt:1, .pack():285, .suggest():80
 - `EditTheme.kt` (28): EditTheme:19, EditThemes:39, .parse():115, .json():106, .preset():71, .apply():230
 - `EditTrack.kt` (49): VClip:18, EditTrack:64, FRect:408, .starts():88, .total():86, .of():76
 - `EditTracker.kt` (2): EditTracker.kt:1, track():19
@@ -409,21 +419,21 @@
 - `FreeAi.kt` (33): FreeUse:33, FreeAi:41, FreeCatalog:25, FreeAi.kt:1, Fail:47, FreeModel:18
 - `FreeAiActivity.kt` (6): .render():23, .editProvider():129, FreeAiActivity:14, FreeAiActivity.kt:1, .onCreate():18, .open():176
 - `FreeAiStore.kt` (18): FreeAiStore:15, .candidates():60, .state():52, .catalog():25, .has():36, .update():97
-- `GeminiVoice.kt` (33): GeminiVoice:16, .audio():191, .words():270, .chain():84, .wordsTimed():410, .isOwn():126
-- `Graph.kt` (22): .build():277, Graph.kt:1, .showNode():458, GraphActivity:244, GraphView:73, .onCreate():258
+- `GeminiVoice.kt` (33): GeminiVoice:16, .words():270, .audio():191, .chain():84, .wordsTimed():410, .isOwn():126
+- `Graph.kt` (22): .build():277, Graph.kt:1, .showNode():458, GraphView:73, GraphActivity:244, .onCreate():258
 - `GraphAlgo.kt` (17): .story():252, .keywords():119, .matches():121, .of():183, GraphStats:147, GraphAlgo.kt:1
 - `GraphReport.kt` (13): .blocks():185, GraphReport.kt:1, Input:25, Picture:72, GraphReport:24, NodeCard:351
 - `Harvest.kt` (41): .videos():362, HarvestSpec:21, HarvestRules:153, HarvestItem:67, HarvestState:105, Harvest.kt:1
 - `HarvestActivity.kt` (16): .render():235, harvestSetup():49, HarvestActivity.kt:1, HarvestActivity:203, .videoRow():321, startHarvest():21
 - `HeadStyles.kt` (8): HeadStyles:12, .pick():171, .inArea():153, .search():157, .areaName():155, .h():34
-- `Help.kt` (11): .render():690, HelpActivity:661, .open():663, Help.kt:1, .topics():83, .onCreate():683
-- `HomeActivities.kt` (44): .render():772, .render():166, SimpleWatcher:94, LumenActivity:101, .trashSheet():455, .ideasCard():285
+- `Help.kt` (11): .render():690, HelpActivity:661, .open():663, Help.kt:1, .onCreate():683, .topics():83
+- `HomeActivities.kt` (44): .render():772, .render():166, LumenActivity:101, SimpleWatcher:94, .trashSheet():455, .ideasCard():285
 - `HtmlActivity.kt` (89): HtmlActivity:34, .episode():316, .retell():877, .writeScript():1302, .retellSheet():722, .render():151
 - `HtmlEdit.kt` (28): HtmlMaker:141, HtmlEdit:19, .edit():155, .make():192, .running():232, HtmlEdit.kt:1
 - `HtmlFilm.kt` (26): HtmlFilm.kt:1, .film():351, HtmlCam:37, HtmlPiece:231, .join():457, .shots():307
 - `HtmlHost.kt` (27): HtmlHost:35, HtmlHost.kt:1, .js():145, .await():133, PageError:37, Presentation:100
 - `HtmlJob.kt` (17): .build():136, Plan:55, HtmlJob:19, .preview():119, .info():51, .note():182
-- `HtmlLog.kt` (11): .sheet():113, .report():63, .i():21, .step():50, HtmlLog:15, .write():24
+- `HtmlLog.kt` (11): .report():63, .sheet():113, .i():21, .step():50, HtmlLog:15, .write():24
 - `HtmlRetell.kt` (23): HtmlRetell:15, .newBrief():188, .storyBrief():196, .task():177, .onCreate():213, .onCreate():225
 - `HtmlScript.kt` (18): HtmlScript:15, .parse():45, .proofread():83, .rule():37, .key():111, .withTail():66
 - `HtmlShow.kt` (37): HtmlShow:16, .paragraphs():372, Clock:407, .extract():293, .nextBrief():489, Info:343
@@ -450,7 +460,7 @@
 - `LlmMedia.kt` (6): MediaOpts:16, .config():51, .thinking():36, .links():30, .version():47, LlmMedia.kt:1
 - `LlmParse.kt` (8): .gemini():63, .openAi():22, LlmParse:11, .anthropic():47, .models():96, .errorMessage():12
 - `Log.kt` (20): .w():69, .i():68, .e():70, L:21, .report():167, .d():64
-- `LumenFonts.kt` (11): .chips():110, .of():83, LumenFonts:21, .typeface():145, LumenFonts.kt:1, .motions():129
+- `LumenFonts.kt` (11): .chips():110, .of():83, LumenFonts:21, .typeface():145, LumenFonts.kt:1, .isBuiltIn():81
 - `Media.kt` (20): Media.kt:1, MediaAction:32, runMedia():63, videoMenu():75, mediaBtn():90, MediaActivity:98
 - `Models.kt` (35): Video:262, Project:196, AiResult:352, SearchFilters:19, Comment:331, Models.kt:1
 - `MyVoices.kt` (15): MyVoices:17, .nameOf():45, MyVoice:11, .choices():48, .keyOf():89, .make():71
@@ -496,14 +506,14 @@
 - `SchemeTemplates.kt` (16): SchemeTpl:13, SchemeTemplates:27, .scheme():402, .studioWish():435, .lines():432, .name():385
 - `SearchActivity.kt` (7): show():63, SearchActivity.kt:1, onCreate():24, row():89, SearchActivity:17, kindName():55
 - `SearchTranscriptsActivity.kt` (16): .render():56, SearchTranscriptsActivity:20, .go():168, SearchTranscriptsActivity.kt:1, TextWatcher:114, TextWatcher:66
-- `SendReviewActivity.kt` (16): .render():89, SendReviewActivity:14, .blockCard():169, .answer():54, .refreshSummary():77, .rules():233
+- `SendReviewActivity.kt` (16): .render():89, SendReviewActivity:14, .answer():54, .blockCard():169, .refreshSummary():77, .rules():233
 - `Seo.kt` (53): Seo:137, .extractInsights():247, .aiJson():181, .qualify():512, .insights():145, .brief():533
 - `SeoTab.kt` (2): seoTab():10, SeoTab.kt:1
 - `Services.kt` (30): .runOnce():391, .builder():49, .channels():35, Services.kt:1, .apply():371, .onStartCommand():131
 - `SettingsActivity.kt` (17): .render():62, .logs():422, .backup():255, .updates():563, SettingsActivity:16, .onActivityResult():329
 - `ShortsSearch.kt` (14): .search():96, ShortsCards:15, ShortsSearch.kt:1, .cards():35, .kinds():66, ShortsSearch:79
 - `Store.kt` (35): .project():51, .videos():112, Store:22, .writeFile():167, .readFile():162, .save():56
-- `StudioActivity.kt` (144): StudioActivity.kt:1, render():708, videoCard():1932, findClips():2741, musicSearch():2200, analyseCard():1799
+- `StudioActivity.kt` (144): StudioActivity.kt:1, render():708, videoCard():1965, findClips():2774, musicSearch():2233, retellSheet():989
 - `StudioAssist.kt` (11): StudioAssist.kt:1, StudioAssist:22, .parse():54, .summary():66, .castRule():49, AssistResult:20
 - `StudioAuto.kt` (40): .scene():122, .split():83, StudioCompact:289, .row():335, .direct():245, StudioAuto.kt:1
 - `StudioBones.kt` (24): BonePlan:29, StudioBones:35, BoneScene:19, .build():191, StudioBones.kt:1, .parse():103
@@ -524,8 +534,8 @@
 - `StudioEditInsert.kt` (25): StudioEditInsert.kt:1, InsertHost:39, start():153, .project():41, library():92, .canvas():53
 - `StudioEditRender.kt` (78): .render():1512, .renderCpu():736, StudioEditPainter:39, StudioEditRender.kt:1, .draw():60, .render():703
 - `StudioEditViews.kt` (35): EditTimeline:339, StudioEditViews.kt:1, .refresh():94, EditStage:36, .onTouchEvent():190, .onTouchEvent():896
-- `StudioEditorActivity.kt` (263): StudioEditorActivity:57, .tools():1063, .fxSheet():3332, .pause():1628, StudioEditorActivity.kt:1, .buildEditor():620
-- `StudioExplain.kt` (10): StudioExplain:12, .headline():87, .title():45, .label():80, .chapters():25, .sfx():103
+- `StudioEditorActivity.kt` (263): StudioEditorActivity:57, .tools():1063, .pause():1628, .fxSheet():3332, StudioEditorActivity.kt:1, .buildEditor():620
+- `StudioExplain.kt` (10): StudioExplain:12, .headline():87, .label():80, .chapters():25, .title():45, .sfx():103
 - `StudioFootage.kt` (26): StudioFootage:28, CutsCast:202, SAim:24, StudioFootage.kt:1, FPick:19, .aimsFor():157
 - `StudioFootageLoad.kt` (10): .find():38, .watch():142, .pick():120, .search():98, StudioFootageLoad.kt:1, StudioFootageLoad:33
 - `StudioLayers.kt` (14): StudioLayers:8, .hasScheme():20, .toonMode():30, .toonScale():33, .toonSchemeScale():36, .of():12
@@ -534,13 +544,13 @@
 - `StudioMixActivity.kt` (134): StudioMixActivity:43, .render():416, .download():2648, .finalCard():1280, .clipSheet():1176, .pieceSheet():1090
 - `StudioMixAssist.kt` (22): StudioMixAssist.kt:1, MixBeat:18, MixMoment:23, parseBatch():161, Similar:247, parse():108
 - `StudioMusic.kt` (16): StudioBroll:82, .search():33, .search():200, .fetch():243, .fetchClip():215, StudioMusic.kt:1
-- `StudioOverlay.kt` (23): StudioOverlay:23, .style():200, .fromJson():119, .schemeLook():157, .needCompose():233, .parse():160
+- `StudioOverlay.kt` (23): StudioOverlay:23, .style():200, .fromJson():119, .schemeLook():157, .lookOf():135, .needCompose():233
 - `StudioOverlayUi.kt` (16): .subStyleRow():105, .sheet():139, StudioOverlayUi:13, .summary():68, .block():87, .templateWish():125
 - `StudioPrompter.kt` (18): PrompterClock:23, .words():142, PromptMark:20, StudioPrompter:85, .tick():44, StudioPrompter.kt:1
 - `StudioRender.kt` (107): StudioPainter:168, StudioRender.kt:1, StudioPlan:56, .drawOnVideo():1019, .draw():588, .visual():1325
 - `StudioScheme.kt` (26): SScheme:19, StudioScheme:32, SchNode:11, .fromJson():63, .problems():109, .layout():192
 - `StudioSchemeStyle.kt` (24): SchemeStyle:19, SchemeStyles:44, .contrast():217, .find():339, .fromJson():274, .enforce():243
-- `StudioService.kt` (24): StudioService:134, StudioService.kt:1, .finalAudio():61, .begin():203, .build():83, .uriOf():126
+- `StudioService.kt` (24): StudioService:134, StudioService.kt:1, .begin():203, .finalAudio():61, .build():83, .uriOf():126
 - `StudioStock.kt` (17): StudioStock:26, StockClip:16, .parseCommons():104, StudioStock.kt:1, .isVideo():38, .parsePexels():73
 - `StudioTemplates.kt` (59): StudioTemplates.kt:1, .compile():259, MotionTpl:150, .direct():420, StudioTplStore:557, .parse():330
 - `StudioTemplatesActivity.kt` (31): StudioTemplatesActivity:22, .render():86, .checkAndSave():171, .motionCard():116, .change():267, .fromVideo():358
@@ -549,7 +559,7 @@
 - `TaskHub.kt` (24): .dismiss():124, .render():223, .rows():50, TaskHub:23, TaskHub.kt:1, .watchdog():132
 - `Tasks.kt` (64): BgTasks:115, .checkpoint():246, bgTask():478, .run():196, .progress():265, Tasks.kt:1
 - `TatarSay.kt` (5): .say():46, .number():23, TatarSay:12, .ordinal():35, TatarSay.kt:1
-- `Text.kt` (24): .firstObject():10, .videoIdFromUrl():246, .array():47, .tokens():129, .top():134, .mini():265
+- `Text.kt` (24): .firstObject():10, .videoIdFromUrl():246, .array():47, .tokens():129, .mini():265, .top():134
 - `TextScan.kt` (8): TextScan.kt:1, TextScan:83, .find():27, .level():70, .boxes():96, TextBox:14
 - `TextStyles.kt` (13): TextStyle:22, .of():584, TextStyles:51, .name():593, .ofLook():587, .problems():607
 - `Topic.kt` (19): .ensure():104, .judgeChannelsGraded():149, TopicFilter:46, .load():93, TopicProfile:15, .keywordsOf():95
@@ -582,7 +592,7 @@
 - `YtFallback.kt` (9): .message():33, .isBotCheck():15, .fetch():56, .parse():41, YtFallback.kt:1, OEmbed:37
 - `AgentCoreTest.kt` (8): AgentCoreTest:11, .findByRelevanceThenViews():36, .topCommentsSkipRepliesAndSortByLikes():55, AgentCoreTest.kt:1, .clipKeepsShortAndCutsOnLine():26, .limitDefaultsAndCaps():18
 - `AiStatsTest.kt` (7): AiStatsTest:11, .jsonRoundTripAndBadLine():36, .periodFilterAndTotals():27, AiStatsTest.kt:1, .formatsTokens():43, .groupsByProjectSortedByTokens():17
-- `AlgoCoreTest.kt` (21): AlgoCoreTest:11, .logisticRegressionLearnsAndValidatesByGroup():128, .e():12, .textSimilarityHandlesWordForms():117, AlgoCoreTest.kt:1, .louvainSplitsTwoCliques():68
+- `AlgoCoreTest.kt` (21): AlgoCoreTest:11, .logisticRegressionLearnsAndValidatesByGroup():128, .textSimilarityHandlesWordForms():117, .e():12, AlgoCoreTest.kt:1, .louvainSplitsTwoCliques():68
 - `AlgoParseTest.kt` (8): AlgoParseTest:13, AlgoParseTest.kt:1, .citedIdsAreChecked():70, .nichesKeepOnlyKnownIds():46, .opportunitiesAndPitchDropUnknownIds():53, .gradesNeedExactlyCountValues():14
 - `ArchitectureRulesTest.kt` (17): ArchitectureRulesTest:16, .rule():35, .sources():25, .grep():28, Hit:21, .aiProvidersAreCalledOnlyThroughLlm():49
 - `ArtifactsTest.kt` (12): ArtifactsTest:13, .numbersAndStats():118, ArtifactsTest.kt:1, .extraFilesSkipWhatIsAlreadyThere():156, .extrasGoInOnlyWhenAsked():136, .htmlIsEscapedWithContents():92
@@ -604,13 +614,13 @@
 - `CrashTextTest.kt` (8): CrashTextTest:12, CrashTextTest.kt:1, .reasons():64, .anrDigestCutsLongBlocks():43, .anrDigestKeepsMainAndLumenThreads():33, .settingsKeepSecretsOut():71
 - `CustomReportTest.kt` (8): CustomReportTest:13, CustomReportTest.kt:1, .brokenOrEmptyInputDoesNotThrow():55, .formatKinds():89, .numbersWithSuffixes():68, .parsesTitleSubKpisTableListsAndCallout():38
 - `DiagramTest.kt` (12): DiagramTest:14, .flow():15, .noOverlapInWideFlowAndMindMap():74, DiagramTest.kt:1, .mermaidAndOutline():108, .cyclesWithoutStartStillLayOut():88
-- `EdgeTtsTest.kt` (17): EdgeTtsTest:13, .messagesAndTimestamp():100, EdgeTtsTest.kt:1, .ssmlEscapesAndFormatsProsody():25, .languageDetectionAndVoicePick():87, .binaryFrameAudioExtraction():62
+- `EdgeTtsTest.kt` (17): EdgeTtsTest:13, .messagesAndTimestamp():100, EdgeTtsTest.kt:1, .ssmlEscapesAndFormatsProsody():25, .binaryFrameAudioExtraction():62, .languageDetectionAndVoicePick():87
 - `EditCaptionMotionTest.kt` (5): .motionIsSavedWithTheBlock():39, .subtitlesKnowWhenEachWordIsSaid():17, EditCaptionMotionTest.kt:1, EditCaptionMotionTest:13, .builtInFonts():56
-- `EditClipsTest.kt` (25): EditClipsTest:13, .turnAndBlurSurviveJson():133, EditClipsTest.kt:1, EditKeysTest:144, .keysSurviveJsonAndMakeTheLayerMove():174, .anotherVideoMakesTheTrackAndItsSoundNotPlain():43
+- `EditClipsTest.kt` (25): EditClipsTest:13, .turnAndBlurSurviveJson():133, EditClipsTest.kt:1, EditKeysTest:144, .thePictureBeforeFadesOutOverTheNextPiece():185, .anotherVideoMakesTheTrackAndItsSoundNotPlain():43
 - `EditEntranceTest.kt` (4): EditEntranceTest.kt:1, .entrancesHideMoveAndSettle():15, .scrambleDecodesIntoTheWord():40, EditEntranceTest:14
 - `EditFxTest.kt` (10): .soundAndColourAtATime():45, .layersOfEachKindAndTheirNames():17, EditFxTest:14, .layersKeepTheirEffectInJsonAndStayOffTheFrame():94, .effectTracksComeRightUnderTheVideo():77, .layersStackOverThePieceColour():67
 - `EditInsertBlurTest.kt` (7): .theBriefKeepsTheBlurAndTheSamplePicture():51, EditInsertBlurTest.kt:1, EditInsertBlurTest:15, .theBlurSurvivesTheProject():43, .theBlurCoversTheBlockWithAMarginInsideTheFrame():17, .theRequestMentionsTheBlurAndThePicture():63
-- `EditInsertTest.kt` (21): EditInsertTest:16, .blocksOfTheWizardInTheProjectFile():242, .recipesAndTheStyleOfTheVideo():282, .lookOverTheStyle():262, .requestIsOneSelfContainedText():76, .warningsComeWithFixes():188
+- `EditInsertTest.kt` (21): EditInsertTest:16, .recipesAndTheStyleOfTheVideo():282, .blocksOfTheWizardInTheProjectFile():242, .lookOverTheStyle():262, .requestIsOneSelfContainedText():76, .warningsComeWithFixes():188
 - `EditInsertV2Test.kt` (22): EditInsertV2Test:16, .newPoses():375, .requestV11():220, .themeOnBlocks():41, .translationKeepsTheStructure():318, .statsAndPacks():337
 - `EditLookTest.kt` (23): EditLookTest:14, .musicIsABlockThatIsNotDrawnAndStaysInTime():234, .colourMakesTheTrackNotPlainButKeepsItsSound():151, .concatAppliesTheRightOneFirst():78, .slidersMoveTheColourTheRightWay():53, EditLookTest.kt:1
 - `EditSoundTest.kt` (17): EditSoundTest:17, .rms():49, EditSoundTest.kt:1, .run():35, .pieceKeepsItsEffectInJson():145, .distanceIsQuieterAndHalfStrengthIsBetween():96
@@ -634,7 +644,7 @@
 - `LangGameTest.kt` (13): LangGameTest:13, LangGameTest.kt:1, .compactFitsLimit():96, .scriptAndTagsFromAnswer():103, .titleShapesAndAddress():57, .briefCarriesProtocolTaskAndData():85
 - `LinkListTest.kt` (7): .searchHeaderAndFileName():65, LinkListTest.kt:1, LinkListTest:14, .aiFilterInHeaderAndDroppedAtTheEnd():82, .brokenAndPackedFiles():31, .linksInsideMessyText():15
 - `LiveYouTubeTest.kt` (5): LiveYouTubeTest.kt:1, .youtubeWorksThroughExtractor():45, JvmDownloader:25, LiveYouTubeTest:24, .execute():26
-- `LlmCoreTest.kt` (20): LlmCoreTest:16, .vocBatchesParseBlock():153, .everyKeyIsTriedOnAStrongModelBeforeAWeakerOne():259, .geminiKeysSwitchOnLimitsAndRejectedKeys():226, LlmCoreTest.kt:1, .jsonTidyAndRepairPrompts():127
+- `LlmCoreTest.kt` (20): LlmCoreTest:16, .everyKeyIsTriedOnAStrongModelBeforeAWeakerOne():259, .geminiKeysSwitchOnLimitsAndRejectedKeys():226, .vocBatchesParseBlock():153, LlmCoreTest.kt:1, .jsonTidyAndRepairPrompts():127
 - `LumenCoreTest.kt` (54): LumenCoreTest.kt:1, .modelsRoundTrip():497, RecGraphTest:74, .graph():75, video():16, LlmParseTest:242
 - `ManifestContractTest.kt` (17): ManifestContractTest:19, ManifestContractTest.kt:1, .noPermissionThatPlayProtectBlocks():82, Component:26, .actions():48, .declaredComponents():58
 - `MediaTest.kt` (5): MediaTest:11, .menuOrderAndKeys():33, MediaTest.kt:1, .playableNormalisesVideoLinks():14, .playableRejectsNonVideos():23
@@ -664,7 +674,7 @@
 - `ShortsSearchTest.kt` (4): .cardsOfShortsAreFoundAnywhere():13, ShortsSearchTest.kt:1, ShortsSearchTest:12, .viewsAreRead():33
 - `StudioAlignTest.kt` (4): .phraseEndsStickToPausesSoWordsDoNotDrift():14, .weightsAndBreaks():51, StudioAlignTest.kt:1, StudioAlignTest:13
 - `StudioAssistTest.kt` (6): StudioAssistTest:12, .summaryCountsScenesAndWords():42, StudioAssistTest.kt:1, .castRuleNamesEveryone():35, .cartoonPresetsOnlyForAnimation():14, .parsesScriptAndNotes():24
-- `StudioAudioTest.kt` (31): StudioAudioTest:23, .tone():26, StudioAudioTest.kt:1, .quiet():29, .recordingToJumpCutChain():124, .freesoundParsingAndLicenses():307
+- `StudioAudioTest.kt` (31): StudioAudioTest:23, .tone():26, StudioAudioTest.kt:1, .quiet():29, .recordingToJumpCutChain():124, .take():31
 - `StudioAutoTest.kt` (14): StudioAutoTest:13, .liveEmojiCodes():158, .words():15, .hybridPatchesOnlyNamedScenes():142, StudioAutoTest.kt:1, .compactParse():120
 - `StudioBeatsTest.kt` (5): .rhythmTemplateWorksWithoutText():30, StudioBeatsTest:11, .beatsCoverSpeech():12, StudioBeatsTest.kt:1, .noSpeechUsesWholeTake():22
 - `StudioBonesTest.kt` (17): StudioBonesTest:18, StudioBonesTest.kt:1, .everyActionRunsInTheRuntime():87, .packTaskNamesEveryPart():200, .planKeepsOnlyTheCatalogue():26, .trackKeepsTheVoiceAndThePictureTogether():64
@@ -673,7 +683,7 @@
 - `StudioCutsTest.kt` (25): StudioCutsTest:14, .bareScenesKeepTheClip():252, .downloadQualityByShortSide():303, .piecesCutAtTheStoryboardFillTheVoiceOver():324, .sidx():67, .slotsFollowScenes():149
 - `StudioDirectTest.kt` (28): StudioDirectTest:14, .sceneFieldsSurviveSaving():179, StudioKeysTest:222, .effectEventsAndMix():205, .directorCarriesShapesAndBroll():280, StudioDirectTest.kt:1
 - `StudioDraftsTest.kt` (6): .stashListRestoreDelete():33, StudioDraftsTest.kt:1, StudioDraftsTest:15, .jsonRoundTrip():25, .sizeLabel():70, .titleFromTopicOrScript():17
-- `StudioEditTest.kt` (26): StudioEditTest:14, .b():16, .wordsOfTheMoment():179, .sizesAndLabels():226, .projectRoundTrip():265, .timeEditsStayInsideTheVideo():29
+- `StudioEditTest.kt` (26): StudioEditTest:14, .b():16, .wordsOfTheMoment():179, .sizesAndLabels():226, .projectRoundTrip():265, .transformSnapsAndClamps():146
 - `StudioExplainTest.kt` (8): StudioExplainTest:12, .questionsBecomeChapters():16, .soundsOnCutsAndChapters():57, StudioExplainTest.kt:1, .bigWordsOfAPlainScene():47, .chapterTitle():34
 - `StudioFootageTest.kt` (10): StudioFootageTest:14, .thePlanOfPiecesFollowsTheShots():80, .shotsFindTheirScenesAfterANewLayout():54, StudioFootageTest.kt:1, .aim():18, .aSceneIsCutByTheFewestLongEnoughShots():68
 - `StudioLangTest.kt` (5): StudioLangTest:10, .screenTextFollowsChosenLanguageOnlyInItsAlphabet():26, .chosenLanguageWinsOverScriptAndUi():11, .languageNamesAreNative():19, StudioLangTest.kt:1
@@ -681,7 +691,7 @@
 - `StudioMixAssistTest.kt` (13): StudioMixAssistTest:12, .clipsAndStoryboardFromPlan():95, StudioMixAssistTest.kt:1, .boundsFollowTheSettings():145, .planFollowsBeatsAndVoice():75, .thinkingConfigByModel():169
 - `StudioMixTest.kt` (31): StudioMixTest:12, .editsOfOneElement():238, .savesAndReads():98, .fillsTheSetLengthWithWholePieces():363, .keysStayUniqueAndPinsAreSaved():275, .fitsTheVoiceOver():286
 - `StudioMusicRetryTest.kt` (7): StudioMusicRetryTest.kt:1, .timeoutBecomesReadable():26, StudioMusicRetryTest:12, StudioSpeechPackTest:37, .secondTryWins():13, .downloadOncePerWeek():46
-- `StudioOverlayTest.kt` (10): StudioOverlayTest:13, .fullScreenMoments():94, StudioOverlayTest.kt:1, .everyLookReadsWithEveryBackground():52, .jsonRoundTripAndBadValues():23, .builtInLooksAndOldIds():68
+- `StudioOverlayTest.kt` (10): StudioOverlayTest:13, .fullScreenMoments():94, StudioOverlayTest.kt:1, .jsonRoundTripAndBadValues():23, .everyLookReadsWithEveryBackground():52, .cardAlphaAndAmount():79
 - `StudioParTest.kt` (7): .ttsCacheKeyAndWords():42, StudioParTest:12, StudioParTest.kt:1, .concatKeepsOrder():14, .cpuWorkersBounded():31, .frameWorkersLeaveACoreForTheEncoder():21
 - `StudioPrompterTest.kt` (12): StudioPrompterTest:13, .pauseStopsAndJumpMoves():45, StudioPrompterTest.kt:1, .fasterSpeedFinishesSooner():34, .logIsKeptOnlyForItsScriptAndTake():118, .wordsSnapToSpeechAndFollowCuts():105
 - `StudioSchemeTest.kt` (14): StudioSchemeTest:14, .chain():17, .sceneKeepsItsScheme():124, .naturalLinks():64, StudioSchemeTest.kt:1, .problemsAreFound():39
@@ -710,831 +720,831 @@
 - `WizardStepsTest.kt` (4): WizardStepsTest:10, .everyStepHasNextAndLastFinishes():18, WizardStepsTest.kt:1, .appearanceComesRightAfterLanguage():11
 - `YtFallbackTest.kt` (6): YtFallbackTest:12, YtFallbackTest.kt:1, .parsesOEmbed():28, .detectsBotCheckInMessageAndCause():13, .messageUsesHintOnlyForBotCheck():22, .rejectsOEmbedWithoutTitle():38
 
-## Communities (289 total, 88 thin omitted)
+## Communities (299 total, 98 thin omitted)
 
 ### Community 0 - "StudioEditorActivity + StudioEdit (t)"
-Cohesion: 0.04
-Nodes (9): t(), StudioEditorActivity, Act, Listener, ViewOutlineProvider, ClickableSpan, AccessibilityDelegate, TplPicker (+1 more)
+Cohesion: 0.05
+Nodes (7): t(), StudioEditorActivity, Act, ClickableSpan, AccessibilityDelegate, TplPicker, choiceChips()
 
-### Community 1 - "StudioActivity + RemakeKit (Col)"
+### Community 1 - "StudioActivity + Ui (Col)"
+Cohesion: 0.06
+Nodes (87): AiSettings, algoAuditCard(), algoHeader(), algoLeakCard(), labelSheet(), audienceTab(), render(), BarChartView (+79 more)
+
+### Community 2 - "EditInsert + EditSuggest (EditInsert)"
 Cohesion: 0.03
-Nodes (127): AiSettings, algoAuditCard(), labelSheet(), ClipsKit, filtersEditor(), manner(), modelOrder(), pickModels() (+119 more)
+Nodes (24): AnimCue, AnimHeader, AnimParam, AnimV11, AnimExamples, Example, BlockLook, BriefRow (+16 more)
 
-### Community 2 - "EditInsert + EditInsertTest (EditInsert)"
+### Community 3 - "BotActivity + BotStore (toast)"
+Cohesion: 0.04
+Nodes (27): BotActivity, Msg, SimHost, BotInfo, TgUpdate, BotNewActivity, BotsActivity, Bots (+19 more)
+
+### Community 4 - "HomeActivities + Ui (LumenBase)"
 Cohesion: 0.03
-Nodes (22): AnimCue, AnimHeader, AnimParam, AnimV11, AnimExamples, Example, BlockLook, BriefRow (+14 more)
+Nodes (24): algoPromptLabels(), LumenActivity, NewProjectActivity, openProjectScreen(), restoreFrom(), SimpleWatcher, WizardActivity, CutsRetellShareActivity (+16 more)
 
-### Community 3 - "BoardActivity + Ui (text)"
+### Community 5 - "Remake + RemakeTest (Remake)"
 Cohesion: 0.04
-Nodes (77): busyRow(), BFilter, BItem, BNote, BPlan, actions(), boardView(), card() (+69 more)
+Nodes (19): RArea, Remake, Piece, Slot, RItem, RLine, ROptions, RPlan (+11 more)
 
-### Community 4 - "Remake + RemakeTest (Remake)"
+### Community 6 - "RemakeNewsCore + RemakeNews (News)"
 Cohesion: 0.04
-Nodes (12): MediaOpts, RArea, Remake, Piece, Slot, RLine, RPlan, RScene (+4 more)
+Nodes (10): RemakeNews, Ask, NBrief, News, NItem, NList, NQuery, NTopic (+2 more)
 
-### Community 5 - "EditTrack + EditClipsTest (VClip)"
-Cohesion: 0.05
-Nodes (10): EditSplit, EditTrack, Pos, VClip, EditCaptionsTest, EditClipsTest, EditDissolveTest, EditTurnTest (+2 more)
-
-### Community 6 - "ProjectActivity + LangGameActivity (toast)"
-Cohesion: 0.05
-Nodes (26): artifactsShare(), askAiSheet(), load(), shareComplaints(), isLocalSource(), schemesTab(), LangGameActivity, runMedia() (+18 more)
-
-### Community 8 - "Core + RemakeJob (file)"
+### Community 7 - "RemakeNewsUi + RemakeTopicsUi (file)"
 Cohesion: 0.04
-Nodes (9): TabRec, Lumen, LumenEnv, Settings, SendCancelled, ended(), main(), redraw() (+1 more)
+Nodes (12): DiagramAi, dialogTheme(), WizardSteps, KnowledgeMapActivity, onCreate(), ended(), redraw(), ended() (+4 more)
 
-### Community 9 - "BotActivity + BotStore (.async)"
-Cohesion: 0.05
-Nodes (11): BotActivity, Msg, SimHost, BotInfo, TgUpdate, BotNewActivity, BotsActivity, Bots (+3 more)
-
-### Community 10 - "StudioEdit + StudioEditTest (SWord)"
+### Community 8 - "StudioEdit + StudioScheme (SWord)"
 Cohesion: 0.04
-Nodes (7): SWord, EPose, StudioEdit, EditStage, EditCaptionMotionTest, EditInsertBlurTest, StudioEditTest
+Nodes (11): SWord, EPose, StudioEdit, SchBox, SchLink, SchNode, SScheme, StudioScheme (+3 more)
 
-### Community 11 - "StudioRender + StudioDirect (StudioPainter)"
-Cohesion: 0.07
+### Community 10 - "StudioRender + StudioDirect (StudioPainter)"
+Cohesion: 0.06
 Nodes (4): StudioMotion, StudioClipPhoto, StudioPainter, SchemeStyle
 
-### Community 12 - "RemakeNewsCore + RemakeNews (News)"
+### Community 11 - "Ui + BiteShare (text)"
 Cohesion: 0.05
-Nodes (9): RemakeNews, Ask, NBrief, News, NItem, NList, NQuery, NTopic (+1 more)
+Nodes (31): busyRow(), HelpActivity, filtersEditor(), mediaBtn(), predictRow(), recRow(), hitRow(), bottomNav() (+23 more)
+
+### Community 12 - "StudioCore + StudioAudioTest (Studio)"
+Cohesion: 0.05
+Nodes (12): HtmlVoice, Take, Span, Studio, StudioEditRender, Probe, wav(), VoiceEar (+4 more)
 
 ### Community 13 - "Ideas + IdeasActivity (.dashboard)"
 Cohesion: 0.05
 Nodes (7): Ideas, IdeasConfig, IdeasLogic, Digest, RunInfo, IdeasActivity, IdeasTest
 
-### Community 14 - "PlayerActivity + PlayerData (PlayerActivity)"
+### Community 15 - "StudioMixActivity + StudioMix (StudioMixActivity)"
 Cohesion: 0.06
-Nodes (10): complaintsSetup(), dialogTheme(), PlayerActivity, VideoBox, Listener, PItem, PlayerHandoff, chooseLinkAction() (+2 more)
+Nodes (3): state(), StudioMixActivity, Prefs
 
-### Community 15 - "BiteActivity + BotPostsTab (intent)"
-Cohesion: 0.04
-Nodes (12): TextWatcher, TextWatcher, fold(), folded(), onCreate(), DiagramAi, WizardSteps, KnowledgeMapActivity (+4 more)
-
-### Community 16 - "Watch + YouTube (Video)"
-Cohesion: 0.05
-Nodes (19): RunRecord, SearchFilters, Video, QuickAnalysis, QuickState, Step, addVideosUndoable(), VideoBrief (+11 more)
-
-### Community 17 - "StudioMixActivity + StudioMix (StudioMixActivity)"
-Cohesion: 0.06
-Nodes (3): state(), StudioMixActivity, SimpleCallback
-
-### Community 18 - "HarvestActivity + Ui (btn)"
-Cohesion: 0.06
-Nodes (37): algoHeader(), audienceTab(), confidenceLabel(), insightCard(), vocLabel(), render(), BarChartView, complaintsCard() (+29 more)
-
-### Community 19 - "RemakeActivity + RemakeTopics (RemakeActivity)"
+### Community 16 - "RemakeActivity + RemakeTopics (RemakeActivity)"
 Cohesion: 0.05
 Nodes (10): YtLink, Link, RemakeActivity, AreaView, RemakeShareActivity, RemakeNewsUi, RemakeRetellUi, RemakeUsed (+2 more)
 
-### Community 20 - "Diagram + DiagramDraw (Diagram)"
+### Community 17 - "Watch + Models (Video)"
+Cohesion: 0.05
+Nodes (17): filtersSummary(), CollectConfig, MonitorConfig, SearchFilters, SeoContext, strings(), toJsonArray(), Video (+9 more)
+
+### Community 18 - "Retell + RemakeRetell (Retell)"
+Cohesion: 0.05
+Nodes (10): RemakeRetell, NotRead, Retell, RtArticle, RtPic, RtSlide, RetellMotion, RetellTemplates (+2 more)
+
+### Community 19 - "Diagram + DiagramDraw (Diagram)"
 Cohesion: 0.05
 Nodes (25): DBox, DEdge, Diagram, DiagramBuild, Funnel, DiagramLayout, DiagramStore, Entry (+17 more)
 
-### Community 21 - "RemakeTopics + RemakeTopicsTest (RemakeTopics)"
+### Community 20 - "PlayerActivity + PlayerData (PlayerActivity)"
 Cohesion: 0.06
-Nodes (12): RFound, RSearch, RemakeTopics, RMark, FAILED, NEW, USED, WORK (+4 more)
+Nodes (11): complaintsSetup(), runMedia(), videoMenu(), PlayerActivity, VideoBox, Listener, PItem, PlayerHandoff (+3 more)
 
-### Community 22 - "StudioTest + StudioCore (Studio)"
-Cohesion: 0.05
-Nodes (9): Span, Studio, Analysis, VoiceStats, StudioEditRender, Probe, StudioAlignTest, StudioBeatsTest (+1 more)
-
-### Community 23 - "LumenCoreTest + Models (Test)"
-Cohesion: 0.04
-Nodes (21): ChannelStats, Result, CollectConfig, Comment, MonitorConfig, RecConfig, SeoContext, strings() (+13 more)
-
-### Community 24 - "FreeAi + FreeAiStore (FreeUse)"
-Cohesion: 0.05
-Nodes (22): GhPages, Resp, FreeAi, Fail, AUTH, DAILY, MODEL, NETWORK (+14 more)
-
-### Community 25 - "Recs + WatchNext (.w)"
+### Community 21 - "StudioMix + StudioMixTest (MixItem)"
 Cohesion: 0.06
-Nodes (17): AlgoJudge, AlgoLabels, Mark, ChannelExplorer, Config, Page, RecEngine, Ctx (+9 more)
-
-### Community 26 - "StudioMix + StudioMixTest (MixItem)"
-Cohesion: 0.07
 Nodes (13): ClipCut, MixCut, EVEN, MARKS, RANDOM, MixItem, MixOrder, ORDER (+5 more)
 
-### Community 27 - "Charts + StudioEditorActivity (StudioEditorActivity.kt)"
-Cohesion: 0.04
-Nodes (4): ChartDraw, while, RetellShareActivity, EditShareActivity
-
-### Community 28 - "LlmCore + LlmCoreTest (.call)"
-Cohesion: 0.05
-Nodes (19): DescClean, JsonFix, LlmBusy, LlmErrors, Kind, DAILY, KEY, REGION (+11 more)
-
-### Community 29 - "StudioDirect + StudioDirectTest (SScene)"
+### Community 22 - "EditFx + EditTrack (EBlock)"
 Cohesion: 0.06
-Nodes (15): withClips(), SCue, SItem, SKey, SScene, SScript, SShape, StudioDirector (+7 more)
+Nodes (11): EditFx, Adjust, Type, ADJUST, FILTER, SOUND, EditMusic, EditSplit (+3 more)
 
-### Community 30 - "Pains + Voc (Pains)"
+### Community 23 - "EditTrack + EditClipsTest (VClip)"
+Cohesion: 0.07
+Nodes (8): EditTrack, Pos, VClip, Listener, EditCaptionsTest, EditClipsTest, EditTurnTest, EditTrackTest
+
+### Community 24 - "RemakeTopics + RemakeTopicsTest (RemakeTopics)"
+Cohesion: 0.07
+Nodes (9): RFound, RSearch, get(), remove(), RemakeTopics, RTopic, SeenVideo, TopicLogic (+1 more)
+
+### Community 25 - "Core + RemakeJob (Browser.kt)"
+Cohesion: 0.05
+Nodes (9): TabRec, Lumen, LumenEnv, Settings, open(), Page, page(), SendCancelled (+1 more)
+
+### Community 26 - "Recs + WatchNext (.w)"
+Cohesion: 0.06
+Nodes (14): ChannelExplorer, Config, Par, Page, RecConfig, RecEngine, Ctx, DepthStat (+6 more)
+
+### Community 27 - "Store + Quick (.project)"
+Cohesion: 0.05
+Nodes (15): Compare, DossierReport, Export, Comment, RunRecord, QuickAnalysis, QuickState, Step (+7 more)
+
+### Community 28 - "FreeAi + FreeAiStore (FreeUse)"
+Cohesion: 0.06
+Nodes (20): FreeAi, Fail, AUTH, DAILY, MODEL, NETWORK, RATE, REQUEST (+12 more)
+
+### Community 29 - "AlgoTab + Analysis (.num)"
+Cohesion: 0.06
+Nodes (28): aiMarkdown(), AlertDialogs, algoResult(), algoSections(), copy(), dynamicsSection(), f1(), flowsSection() (+20 more)
+
+### Community 30 - "LlmCore + LlmCoreTest (.call)"
+Cohesion: 0.05
+Nodes (18): JsonFix, LlmBusy, LlmErrors, Kind, DAILY, KEY, REGION, LlmTasks (+10 more)
+
+### Community 31 - "Pains + Voc (Pains)"
 Cohesion: 0.06
 Nodes (16): CommentDigest, GraphAlgo, Pains, Case, Local, Msg, Pain, Quote (+8 more)
 
-### Community 31 - "StudioCuts + StudioCutsTest (SClip)"
-Cohesion: 0.07
-Nodes (13): bgSpec(), coveredScenes(), readyParts(), saveCuts(), saveParts(), SceneTime, ClipSlot, CutHit (+5 more)
-
-### Community 32 - "Llm + ParTest (.complete)"
-Cohesion: 0.06
-Nodes (23): Par, Flavor, ApiKind, ANTHROPIC, GEMINI, OPENAI_COMPAT, Llm, LlmEndpoint (+15 more)
-
-### Community 33 - "RelayActivity + Ui (LumenBase)"
-Cohesion: 0.04
-Nodes (12): HelpActivity, CutsRetellShareActivity, HtmlRetellShareActivity, LinkActivity, RelayActivity, TasksActivity, TtsShareBase, TtsShareListen (+4 more)
-
-### Community 34 - "StudioCore + StudioStock (StudioStock)"
+### Community 32 - "StudioCore + StudioStock (StudioStock)"
 Cohesion: 0.06
 Nodes (12): MusicHit, StudioMusicCatalog, StudioSpeechPack, BrollHit, StudioBrollCatalog, StudioBroll, StudioMusic, StockClip (+4 more)
 
-### Community 35 - "Retell + RetellTest (Retell)"
-Cohesion: 0.06
-Nodes (6): Retell, RtSlide, RetellMotion, RetellTunes, Group, RetellTest
-
-### Community 36 - "HtmlActivity + HtmlStore (HtmlActivity)"
-Cohesion: 0.10
-Nodes (3): HtmlActivity, HtmlEpisode, HtmlProject
-
-### Community 37 - "Audit + AuditTest (AuditRun)"
+### Community 33 - "Audit + AuditActivity (.report)"
 Cohesion: 0.08
 Nodes (13): AuditConfig, AuditCount, AuditEngine, AuditItem, AuditMath, AuditReport, AuditRun, AuditStep (+5 more)
 
-### Community 38 - "EditFx + EditLook (EBlock)"
-Cohesion: 0.07
-Nodes (12): EditFx, Adjust, Type, ADJUST, FILTER, SOUND, EditKeys, EditMusic (+4 more)
+### Community 34 - "StudioActivity + StudioPrompter (StudioActivity.kt)"
+Cohesion: 0.05
+Nodes (56): azureList(), canLeave(), captureVideo(), changeWpm(), clips(), copyCredit(), copyText(), currentStyle() (+48 more)
 
-### Community 39 - "AudioAmb + Log (.recipe)"
-Cohesion: 0.10
-Nodes (8): AudioAmb, Bq, G, Group, Sound, Svf, L, LumenCrashHandler
-
-### Community 40 - "Analysis + Store (.fill)"
-Cohesion: 0.08
-Nodes (8): AiTasks, Ctx, sha1(), Prompts, ViewStats, AiResult, ChannelAi, Store
-
-### Community 41 - "KnowledgeMap + KnowledgeMapTest (KnowledgeMap.kt)"
-Cohesion: 0.07
-Nodes (23): aspects(), build(), commentsNode(), countSub(), fresh(), gaps(), group(), key() (+15 more)
-
-### Community 42 - "RemakeRetell + RemakeLog (RItem)"
-Cohesion: 0.07
-Nodes (9): RItem, output(), RemakeLog, RemakePulse, RemakeRetell, NotRead, RtArticle, RtPic (+1 more)
-
-### Community 43 - "RetellMusic + EditTracker (max)"
+### Community 35 - "RetellMusic + EditTracker (jsonarray)"
 Cohesion: 0.08
 Nodes (11): track(), hz(), Inst, inst(), late(), Mood, of(), pick() (+3 more)
 
-### Community 44 - "Channels + Topic (.firstObject)"
-Cohesion: 0.06
-Nodes (10): AlgoText, ChannelData, ChannelFetch, ChannelStore, PlaylistRef, Relevance, TopicFilter, ChVerdict (+2 more)
-
-### Community 45 - "StudioTemplates + StudioTemplatesTest (.compile)"
+### Community 36 - "StudioCuts + StudioCutsTest (SClip)"
 Cohesion: 0.07
-Nodes (14): EditTpl, ERule, JsonPatch, MKey, MLayer, MotionTpl, StudioEditTpl, StudioExpr (+6 more)
+Nodes (12): bgSpec(), coveredScenes(), readyParts(), saveCuts(), saveParts(), SceneTime, ClipSlot, DashSeg (+4 more)
 
-### Community 46 - "StudioScheme + SchemeTemplates (SScheme)"
-Cohesion: 0.09
-Nodes (9): SchemeTemplates, Area, SchemeTpl, SchBox, SchLink, SchNode, SScheme, StudioScheme (+1 more)
+### Community 37 - "StudioEditorActivity + RemakeRetell (StudioEditorActivity.kt)"
+Cohesion: 0.04
+Nodes (3): while, RetellShareActivity, EditShareActivity
 
-### Community 47 - "StudioAuto + StudioAutoTest (.scene)"
+### Community 38 - "KnowledgeMap + KnowledgeMapTest (KnowledgeMap.kt)"
 Cohesion: 0.07
-Nodes (11): StudioApproach, FULL, HYBRID, LITE, RHYTHM, RULES, StudioCompact, StudioRhythm (+3 more)
+Nodes (23): aspects(), build(), commentsNode(), countSub(), fresh(), gaps(), group(), key() (+15 more)
 
-### Community 48 - "UxLogic + UxLogicTest (UxLogicTest)"
+### Community 39 - "ProjectActivity + LangGameActivity (ProjectActivity)"
+Cohesion: 0.08
+Nodes (10): artifactsShare(), askAiSheet(), shareComplaints(), LangGameActivity, sharePains(), ProjectActivity, startRecs(), bgTask() (+2 more)
+
+### Community 40 - "LumenCoreTest + Text (Test)"
 Cohesion: 0.05
-Nodes (14): A11yText, FieldMemo, PrefsIo, ProjectOrder, Row, ScrollMemo, SearchIndex, Hit (+6 more)
+Nodes (17): ImportParser, Parsed, Chunks, JsonSalvage, JsonText, ThumbUrl, Vtt, YtQuery (+9 more)
 
-### Community 49 - "StudioAudioTest + StudioCore (StudioAudioTest)"
-Cohesion: 0.09
-Nodes (6): HtmlVoice, Take, wav(), VoiceEar, Heard, StudioAudioTest
+### Community 41 - "StudioTest + StudioCore (SScene)"
+Cohesion: 0.07
+Nodes (7): withClips(), SItem, SScene, SScript, Analysis, VoiceStats, StudioTest
 
-### Community 50 - "Outbox + SendReviewActivity (.render)"
+### Community 42 - "StudioTemplates + StudioTemplatesTest (.compile)"
+Cohesion: 0.07
+Nodes (12): EditTpl, ERule, JsonPatch, MKey, MLayer, StudioEditTpl, StudioExpr, P (+4 more)
+
+### Community 43 - "StudioEditAnim + EditInsert (.renderAnim)"
+Cohesion: 0.06
+Nodes (9): AnimMeta, EditLottie, Info, AnimFrames, AnimRender, InsertLibrary, InsertStats, SavedInsert (+1 more)
+
+### Community 44 - "BotPostsCore + BotPostsTest (PostCore)"
+Cohesion: 0.07
+Nodes (9): BotPost, FeedItem, PostCore, PostLog, PostPlan, PostsData, PostSource, PostTarget (+1 more)
+
+### Community 45 - "HtmlShow + HtmlShowTest (HtmlShow)"
+Cohesion: 0.07
+Nodes (15): Plan, HtmlShow, Clock, Fit, AUTO, HOLD, LOOP, STRETCH (+7 more)
+
+### Community 46 - "PlayerData + PlayerActivity (PlayerActivity.kt)"
+Cohesion: 0.04
+Nodes (3): TextWatcher, PlayerAi, PlayerSearch
+
+### Community 47 - "Llm + LlmParse (.complete)"
+Cohesion: 0.08
+Nodes (21): Flavor, ApiKind, ANTHROPIC, GEMINI, OPENAI_COMPAT, Llm, LlmEndpoint, LlmException (+13 more)
+
+### Community 48 - "Outbox + SendReviewActivity (.render)"
 Cohesion: 0.08
 Nodes (14): Outgoing, Block, Rule, ASK, BLOCK, SEND, Selection, Stats (+6 more)
 
-### Community 51 - "HtmlShow + HtmlShowTest (HtmlShow)"
-Cohesion: 0.07
-Nodes (14): HtmlShow, Clock, Fit, AUTO, HOLD, LOOP, STRETCH, Info (+6 more)
+### Community 49 - "BoardActivity + Board (BoardActivity.kt)"
+Cohesion: 0.11
+Nodes (53): BFilter, BItem, BNote, BPlan, actions(), boardView(), card(), closePlan() (+45 more)
 
-### Community 52 - "VoiceCast + VoiceCastTest (ROptions)"
+### Community 50 - "VoiceCast + VoiceCastTest (.dubWithRoles)"
 Cohesion: 0.09
-Nodes (10): ROptions, RetellPrefs, CutsCast, CutsPrefs, CastOpt, CastRole, VoiceCast, Comic (+2 more)
+Nodes (8): CutsCast, CutsPrefs, CastOpt, CastRole, VoiceCast, Comic, Given, VoiceCastTest
 
-### Community 53 - "TtsService (TtsService)"
+### Community 51 - "StudioAuto + StudioAutoTest (.scene)"
 Cohesion: 0.08
-Nodes (4): TtsService, BroadcastReceiver, Callback, TtsState
+Nodes (11): StudioApproach, FULL, HYBRID, LITE, RHYTHM, RULES, StudioCompact, StudioRhythm (+3 more)
 
-### Community 54 - "StudioEditAnim + EditSuggest (.renderAnim)"
+### Community 52 - "AgentFunctions + Log (.i)"
 Cohesion: 0.07
-Nodes (9): AnimMeta, Pack, InsertStat, AnimFrames, AnimRender, InsertLibrary, InsertStats, SavedInsert (+1 more)
+Nodes (9): AgentCore, AgentInsight, AgentProject, AgentVideo, AgentVideoDetails, LumenAgentServiceBase, L, LumenCrashHandler (+1 more)
 
-### Community 55 - "BotJs + BotService (Host)"
-Cohesion: 0.07
-Nodes (3): BotHost, NoopBotHost, Host
+### Community 53 - "Seo + LlmCore (Seo)"
+Cohesion: 0.10
+Nodes (3): ViewStats, Seo, SeoChecklist
 
-### Community 56 - "AudioEdit + AudioEditorActivity (AProject)"
+### Community 54 - "AudioAmb + Log (.recipe)"
+Cohesion: 0.13
+Nodes (6): AudioAmb, Bq, G, Group, Sound, Svf
+
+### Community 55 - "StudioDirect + StudioDirectTest (StudioDirector)"
+Cohesion: 0.08
+Nodes (11): SCue, SKey, SShape, StudioDirector, Applied, Direction, DScene, StudioKeys (+3 more)
+
+### Community 56 - "StudioEditorActivity + StudioEditRender (EProject)"
+Cohesion: 0.08
+Nodes (4): EditHistory, EProject, StudioEditStore, RemakeVoiceTest
+
+### Community 57 - "AudioEdit + AudioEditorActivity (AProject)"
 Cohesion: 0.11
 Nodes (7): AClip, AProject, ASnippet, ATrack, AudioEdit, applyTo(), targetClips()
 
-### Community 57 - "AudioEditorActivity + Ui (AudioEditorActivity.kt)"
-Cohesion: 0.10
-Nodes (42): clipBadges(), commit(), context(), copySel(), cropSel(), crossfadeSheet(), dbText(), deleteSel() (+34 more)
+### Community 58 - "BotJs + BotActivity (BotHost)"
+Cohesion: 0.06
+Nodes (5): BotHost, BotJsError, BotTimeout, NoopBotHost, Error
 
-### Community 58 - "Complaints + ComplaintsTest (Complaints)"
+### Community 59 - "Complaints + ComplaintsTest (Complaints)"
 Cohesion: 0.10
 Nodes (9): Complaints, Book, Cfg, Complaint, Msg, Quote, Topic, complaintDialog() (+1 more)
 
-### Community 59 - "PlayerActivity + PlayerData (PlayerActivity.kt)"
-Cohesion: 0.05
-Nodes (4): TextWatcher, QualityResolver, PlayerAi, PlayerSearch
+### Community 60 - "AudioEditorActivity + Ui (AudioEditorActivity.kt)"
+Cohesion: 0.10
+Nodes (42): clipBadges(), commit(), context(), copySel(), cropSel(), crossfadeSheet(), dbText(), deleteSel() (+34 more)
 
-### Community 60 - "LangGame + LangGameTest (LangGame)"
+### Community 61 - "EditLook + EditLookTest (EditColor)"
+Cohesion: 0.10
+Nodes (5): EditCanvas, EditColor, Fade, EditDissolveTest, EditLookTest
+
+### Community 62 - "LangGame + LangGameTest (LangGame)"
 Cohesion: 0.10
 Nodes (9): LangGame, Doc, Kind, PODCAST, SEO, SHORTS, VIDEO, Term (+1 more)
 
-### Community 61 - "Seo + AlgoPredict (Project)"
+### Community 63 - "Analysis + Models (Project)"
 Cohesion: 0.13
-Nodes (4): Pitch, Project, Seo, SeoChecklist
+Nodes (9): Pitch, AiTasks, Ctx, sha1(), Prompts, DescClean, AiResult, Project (+1 more)
 
-### Community 62 - "EditTheme + LumenFonts (EditTheme)"
-Cohesion: 0.10
+### Community 65 - "Topic + AlgoJudge (.firstObject)"
+Cohesion: 0.08
+Nodes (9): AlgoJudge, AlgoLabels, Mark, AlgoText, Relevance, TopicFilter, ChVerdict, TopicProfile (+1 more)
+
+### Community 66 - "EditTheme + LumenFonts (EditTheme)"
+Cohesion: 0.09
 Nodes (5): EditTheme, EditThemes, StyleIssue, LumenFonts, LFont
 
-### Community 63 - "PredictTab + BotService (jsonarray)"
-Cohesion: 0.06
-Nodes (11): BotBootReceiver, BotWatchJob, checkText(), dur(), featLabel(), predictOpen(), predictToggle(), rangeText() (+3 more)
-
-### Community 64 - "Harvest + HarvestTest (.videos)"
+### Community 67 - "Harvest + HarvestTest (.videos)"
 Cohesion: 0.11
 Nodes (6): Harvest, HarvestItem, HarvestRules, HarvestSpec, HarvestState, HarvestTest
 
-### Community 65 - "GeminiVoice + GeminiVoiceTest (GeminiVoice)"
-Cohesion: 0.09
-Nodes (3): GeminiVoice, Chunk, GeminiVoiceTest
-
-### Community 66 - "Text + Export (.videos)"
-Cohesion: 0.08
-Nodes (11): Compare, DossierReport, Export, Chunks, Csv, JsonSalvage, JsonText, ThumbUrl (+3 more)
-
-### Community 67 - "HomeActivities + Services (.render)"
+### Community 68 - "BotCoreTest + BotJs (BotCoreTest)"
 Cohesion: 0.10
-Nodes (7): LumenActivity, NewProjectActivity, openProjectScreen(), restoreFrom(), WizardActivity, Monitoring, heading()
+Nodes (7): AiLimiter, BotRuntime, Meta, BotCoreTest, NoopBotHost, Rec, NoopBotHost
 
-### Community 68 - "Board + BoardTest (BoardData)"
+### Community 69 - "UxLogic + UxLogicTest (UxLogicTest)"
+Cohesion: 0.08
+Nodes (14): A11yText, FieldMemo, PrefsIo, ProjectOrder, Row, ScrollMemo, SearchIndex, Hit (+6 more)
+
+### Community 70 - "StudioTemplatesActivity + StudioTemplates (StudioTemplatesActivity)"
+Cohesion: 0.10
+Nodes (5): MotionTpl, StudioTplCatalog, StudioVideoTpl, Parts, StudioTemplatesActivity
+
+### Community 71 - "Board + BoardTest (BoardData)"
 Cohesion: 0.06
 Nodes (32): BCheck, BDue, LATER, NONE, OVERDUE, TODAY, TOMORROW, WEEK (+24 more)
-
-### Community 69 - "StudioEditRender + EditLottie (StudioEditPainter)"
-Cohesion: 0.11
-Nodes (3): EditLottie, Info, StudioEditPainter
-
-### Community 70 - "Tts + StudioCore (EdgeTts)"
-Cohesion: 0.09
-Nodes (5): EdgeTts, WebSocketListener, Forbidden, TtsException, TtsOptions
-
-### Community 71 - "StudioMiniLook + StudioMixActivity (.stamp)"
-Cohesion: 0.10
-Nodes (6): Range, findClips(), MiniLook, Listener, MarkBar, FeedItem
 
 ### Community 72 - "StudioBonesActivity + StudioCore (StudioBonesActivity)"
 Cohesion: 0.10
 Nodes (3): BonesPreview, StudioBonesActivity, Prefs
 
-### Community 73 - "StudioLayers + StudioRender (.tokens)"
-Cohesion: 0.07
-Nodes (13): StudioLayers, ALL, GRAPHICS, NONE, SUBS, StudioPlan, StudioStyle, DARK (+5 more)
+### Community 73 - "VoiceCastUi + StudioRender (StudioRender.kt)"
+Cohesion: 0.06
+Nodes (4): decode(), Pcm, written(), TextWatcher
 
-### Community 74 - "CrashLog + CrashTextTest (Context)"
+### Community 74 - "PredictTab + BotService (PredictTab.kt)"
+Cohesion: 0.07
+Nodes (11): BotBootReceiver, BotWatchJob, checkText(), dur(), featLabel(), predictOpen(), predictToggle(), rangeText() (+3 more)
+
+### Community 75 - "CrashLog + CrashTextTest (Context)"
 Cohesion: 0.10
 Nodes (5): CrashLog, CrashLogActivity, CrashText, Hang, CrashTextTest
 
-### Community 75 - "StudioCartoon + StudioCartoonTest (SChar)"
+### Community 76 - "StudioCartoon + StudioCartoonTest (SChar)"
 Cohesion: 0.12
 Nodes (4): SChar, StudioToon, TtsVoice, StudioCartoonTest
 
-### Community 76 - "StudioEditRender + StudioEditorActivity (EProject)"
-Cohesion: 0.10
-Nodes (4): EditCanvas, EditHistory, EProject, StudioEditStore
-
-### Community 77 - "BotCoreTest + BotJs (BotCoreTest)"
-Cohesion: 0.12
-Nodes (6): BotRuntime, Meta, BotCoreTest, NoopBotHost, Rec, NoopBotHost
+### Community 77 - "PlaylistLinksActivity + PlaylistText (PlaylistText)"
+Cohesion: 0.11
+Nodes (8): PlaylistLinksActivity, TranscriptFetch, PlaylistText, Item, Meta, Tr, Track, PlaylistTextTest
 
 ### Community 78 - "EditSound (EditSound)"
 Cohesion: 0.10
 Nodes (20): EditSound, Comb, Crush, DcBlock, Delay, Drive, Fold, Group (+12 more)
 
-### Community 79 - "PlaylistLinksActivity + PlaylistText (PlaylistText)"
-Cohesion: 0.11
-Nodes (8): PlaylistLinksActivity, TranscriptFetch, PlaylistText, Item, Meta, Tr, Track, PlaylistTextTest
+### Community 79 - "StudioExplain + StudioExplainTest (.tokens)"
+Cohesion: 0.08
+Nodes (5): StudioSfx, StudioExplain, Request, StudioExplainTest, VoiceSyncTest
 
 ### Community 80 - "StudioBonesRig + StudioCartoon (StudioBonesRig.kt)"
 Cohesion: 0.12
 Nodes (32): Act, along(), bake(), board(), BonesFilm, build(), dayAt(), face() (+24 more)
 
-### Community 81 - "AgentFunctions + AgentCoreTest (AgentFunctions.kt)"
-Cohesion: 0.11
-Nodes (7): AgentCore, AgentInsight, AgentProject, AgentVideo, AgentVideoDetails, LumenAgentServiceBase, AgentCoreTest
-
-### Community 82 - "EditLook + EditLookTest (EditColor)"
-Cohesion: 0.14
-Nodes (3): EditColor, Fade, EditLookTest
-
-### Community 83 - "StudioFootage + StudioFootageLoad (.find)"
-Cohesion: 0.10
-Nodes (9): aimed(), saveAims(), FPick, SAim, StudioFootage, FootageAsk, FootageFound, StudioFootageLoad (+1 more)
-
-### Community 84 - "StudioTemplatesActivity + StudioTemplates (StudioTemplatesActivity)"
-Cohesion: 0.12
-Nodes (3): StudioVideoTpl, Parts, StudioTemplatesActivity
-
-### Community 85 - "BotCore + BotStore (BotCore.kt)"
-Cohesion: 0.08
-Nodes (17): BotAccess, BotLogEntry, BotNet, BotOwner, Cmd, Claim, Help, Logs (+9 more)
-
-### Community 86 - "PlayerCore + PlayerCoreTest (PlayerCore)"
+### Community 81 - "PlayerCore + PlayerCoreTest (PlayerCore)"
 Cohesion: 0.12
 Nodes (4): PFilter, PlayerCore, PRule, PlayerCoreTest
 
-### Community 87 - "RemakeBatch + RemakeBatchTest (.find)"
+### Community 82 - "StudioFootage + StudioFootageLoad (.find)"
 Cohesion: 0.10
-Nodes (4): RAnswer, RemakeBatch, RemakeFind, RemakeBatchTest
+Nodes (9): aimed(), saveAims(), FPick, SAim, StudioFootage, FootageAsk, FootageFound, StudioFootageLoad (+1 more)
 
-### Community 88 - "StudioCharEditor + StudioChar (StudioCharEditor)"
+### Community 83 - "AlgoCore + AlgoCoreTest (.repeat)"
+Cohesion: 0.12
+Nodes (4): AlgoCore, Leak, IEdge, AlgoCoreTest
+
+### Community 84 - "RemakeSift + RemakeSiftTest (MediaOpts)"
+Cohesion: 0.08
+Nodes (5): MediaOpts, RecWalk, Shape, VideoLang, RemakeSiftTest
+
+### Community 85 - "StudioMiniLook + StudioCuts (.stamp)"
+Cohesion: 0.11
+Nodes (6): findClips(), CutHit, MiniLook, Listener, MarkBar, FeedItem
+
+### Community 86 - "StudioCharEditor + StudioChar (StudioCharEditor)"
 Cohesion: 0.15
 Nodes (4): ToonImage, FaceView, StudioCharEditor, ToonPreview
 
-### Community 89 - "Style + StyleTest (StyleMath)"
+### Community 87 - "Style + StyleTest (StyleMath)"
 Cohesion: 0.10
 Nodes (7): StyleMath, Cue, Frame, Speech, StyleMetrics, styleTokenEstimate(), StyleTest
 
-### Community 90 - "Algo + AlgoCore (AlgoResult)"
+### Community 88 - "TtsService (TtsService)"
+Cohesion: 0.14
+Nodes (6): TtsMode, LISTEN, PREVIEW, SAVE, TtsService, Callback
+
+### Community 90 - "BotService + BotsActivity (.sync)"
+Cohesion: 0.11
+Nodes (4): BotManager, BotRun, Status, BotService
+
+### Community 91 - "Channels + Quick (ChannelData)"
 Cohesion: 0.10
-Nodes (6): AlgoAi, AlgoAnalysis, AlgoChannel, AlgoDiff, AlgoEgo, AlgoResult
+Nodes (7): ChannelData, ChannelFetch, ChannelStats, Result, ChannelStore, PlaylistRef, QuickConfig
 
-### Community 91 - "Bite + BiteTest (Bite)"
-Cohesion: 0.10
-Nodes (4): Bite, Done, BiteJob, BiteTest
-
-### Community 92 - "Insta + RetellPage (HtmlHost.kt)"
-Cohesion: 0.07
-Nodes (4): open(), Page, page(), WebViewClient
-
-### Community 93 - "I18n + I18nTest (I18n)"
+### Community 92 - "I18n + I18nTest (I18n)"
 Cohesion: 0.11
 Nodes (5): tf(), I18n, Lang, Machine, I18nTest
 
-### Community 94 - "LlmCore + Llm (GeminiPool)"
-Cohesion: 0.11
-Nodes (7): GeminiPool, GeminiKeys, Spent, Why, DAILY, KEY, RATE
+### Community 93 - "EditLook + StudioEdit (.fromJson)"
+Cohesion: 0.10
+Nodes (4): EditKeys, EKey, EditCaptionMotionTest, EditKeysTest
 
-### Community 95 - "Media + MediaTest (Media.kt)"
-Cohesion: 0.08
-Nodes (8): MediaAction, AUDIO, BACKGROUND, VIDEO, MediaActivity, FragmentLifecycleCallbacks, MediaLink, MediaTest
-
-### Community 96 - "Nav (Nav)"
+### Community 94 - "Nav (Nav)"
 Cohesion: 0.11
 Nodes (4): Nav, ActivityLifecycleCallbacks, Live, NavRouter
 
-### Community 97 - "StudioChar + StudioCharTest (.parse)"
+### Community 96 - "StudioChar + StudioCharTest (.parse)"
 Cohesion: 0.12
 Nodes (4): StudioCharProto, Parsed, StudioParts, StudioCharTest
 
-### Community 98 - "BotPostsCore + BotPostsTest (PostCore)"
-Cohesion: 0.11
-Nodes (3): FeedItem, PostCore, BotPostsTest
+### Community 97 - "Tasks + ClipsKit (BgTasks)"
+Cohesion: 0.10
+Nodes (5): ClipsKit, task(), BgTasks, Task, TaskService
 
-### Community 99 - "EditMotion + EditInsert (EditMotion)"
+### Community 98 - "EditMotion + EditInsert (EditMotion)"
 Cohesion: 0.22
 Nodes (11): EditMotion, Bar, Content, Num, MotionPreset, MPrim, Arc, Box (+3 more)
 
-### Community 100 - "HtmlJob + HtmlSubs (.checkpoint)"
-Cohesion: 0.12
-Nodes (5): HtmlJob, HtmlLog, HtmlCaptions, HtmlStyledSubs, HtmlSubs
+### Community 99 - "Media + MediaTest (Media.kt)"
+Cohesion: 0.08
+Nodes (8): MediaAction, AUDIO, BACKGROUND, VIDEO, MediaActivity, FragmentLifecycleCallbacks, MediaLink, MediaTest
 
-### Community 101 - "TtsActivity + TtsService (TtsActivity)"
-Cohesion: 0.09
-Nodes (6): TtsActivity, TextWatcher, TtsMode, LISTEN, PREVIEW, SAVE
-
-### Community 102 - "VideoListActivity (.start)"
+### Community 100 - "VideoListActivity (.start)"
 Cohesion: 0.11
 Nodes (6): TranscriptsJob, Find, Found, Result, VideoListActivity, TextWatcher
 
-### Community 104 - "AudioEngine + AudioEditorActivity (.decodeWith)"
+### Community 102 - "AudioEngine + AudioEditorActivity (.decodeWith)"
 Cohesion: 0.11
 Nodes (8): paste(), peaksOf(), AudioImport, Resampler, Result, AudioStore, Peaks, SrcWriter
 
-### Community 106 - "BotTelegram + BotCore (TgApi)"
-Cohesion: 0.11
-Nodes (3): Tg, Batch, TgApi
+### Community 103 - "HtmlStore + HtmlShowTest (HtmlProject)"
+Cohesion: 0.17
+Nodes (3): HtmlEpisode, HtmlProject, HtmlStore
 
-### Community 107 - "EditTrans + Ui (EditTrans)"
+### Community 104 - "EditTrans + Ui (EditTrans)"
 Cohesion: 0.09
 Nodes (7): EditTrans, Group, T, Palette, Grad, EditTransTest, GradientThemesTest
 
-### Community 108 - "Watch + LangGameActivity (.writeFile)"
+### Community 105 - "HtmlJob + HtmlSubs (.checkpoint)"
+Cohesion: 0.13
+Nodes (5): HtmlJob, HtmlLog, HtmlCaptions, HtmlStyledSubs, HtmlSubs
+
+### Community 106 - "StudioLayers + StudioRender (StudioPlan)"
+Cohesion: 0.09
+Nodes (12): StudioLayers, ALL, GRAPHICS, NONE, SUBS, StudioPlan, StudioStyle, DARK (+4 more)
+
+### Community 107 - "Bite + BiteTest (Bite)"
 Cohesion: 0.11
-Nodes (6): filtersSummary(), LangGameData, LangGuess, Regions, WatchFilter, WatchTest
+Nodes (4): Bite, Done, BiteJob, BiteTest
 
-### Community 109 - "HtmlScript + VoiceLangs (.writeScript)"
-Cohesion: 0.12
-Nodes (4): Plan, HtmlScript, Script, VoiceLangs
+### Community 108 - "StudioOverlay + StudioOverlayTest (StudioOverlay)"
+Cohesion: 0.11
+Nodes (4): StudioOverlay, FullShow, StudioOverlayTest, TemplatesCatalogTest
 
-### Community 110 - "PlayerCore + PlayerData (PSearch)"
-Cohesion: 0.14
-Nodes (3): PSearch, PWatch, PlayerStore
-
-### Community 111 - "StudioMixAssist + StudioMixAssistTest (StudioMixAssist.kt)"
+### Community 109 - "StudioMixAssist + StudioMixAssistTest (StudioMixAssist.kt)"
 Cohesion: 0.12
 Nodes (20): beats(), beatsBlock(), beatsFromWords(), bound(), Bounds, fallbackQuery(), MixBeat, MixMoment (+12 more)
 
-### Community 112 - "VoiceCastUi + AskAi (StudioRender.kt)"
-Cohesion: 0.07
-Nodes (7): askAiBar(), listen(), voiceIntent(), decode(), Pcm, written(), TextWatcher
-
-### Community 115 - "AiJournal + TopicActivity (.render)"
-Cohesion: 0.12
-Nodes (4): AiJournal, Entry, AiJournalActivity, TopicActivity
-
-### Community 116 - "AlgoCore + AlgoCoreTest (.repeat)"
-Cohesion: 0.14
-Nodes (4): AlgoCore, Leak, IEdge, AlgoCoreTest
-
-### Community 117 - "Tasks + ClipsKit (BgTasks)"
-Cohesion: 0.12
-Nodes (4): task(), BgTasks, Task, TaskService
-
-### Community 118 - "Dossier + ReportsTest (Dossier)"
-Cohesion: 0.13
-Nodes (7): Dossier, ChannelCard, Config, Group, Overview, VideoCard, DossierTest
-
-### Community 119 - "HtmlFilm + HtmlShowTest (HtmlFilm.kt)"
-Cohesion: 0.11
-Nodes (4): HtmlFilm, HtmlPiece, Sample, HtmlSubsPaint
-
-### Community 123 - "CanvasHost + WebLayer (CanvasHost)"
+### Community 112 - "BiteLoad + StudioEditRender (.error)"
 Cohesion: 0.10
-Nodes (7): CanvasHost, LayerError, WebViewClient, Trial, Frame, Empty, Png
+Nodes (8): BiteLoad, Result, Src, Tr, TgError, StudioEditGl, Frames, GlTrack
 
-### Community 124 - "StudioPrompter + StudioPrompterTest (.record)"
-Cohesion: 0.17
-Nodes (4): PrompterClock, PromptMark, StudioPrompter, StudioPrompterTest
+### Community 113 - "PlayerCore + PlayerData (PSearch)"
+Cohesion: 0.14
+Nodes (3): PSearch, PWatch, PlayerStore
 
-### Community 125 - "HtmlEdit + HtmlShowTest (HtmlMaker)"
+### Community 114 - "Graph + Charts (Graph.kt)"
+Cohesion: 0.09
+Nodes (6): fold(), folded(), onCreate(), ChartDraw, GraphColors, GraphView
+
+### Community 116 - "BotCore + BotService (BotCore.kt)"
+Cohesion: 0.10
+Nodes (9): BotAccess, BotLogEntry, BotNet, BotSchedule, Spec, Daily, Every, BotStats (+1 more)
+
+### Community 117 - "BotTelegram + BotCore (TgApi)"
+Cohesion: 0.12
+Nodes (3): Tg, Batch, TgApi
+
+### Community 118 - "HtmlScript + VoiceLangs (.writeScript)"
+Cohesion: 0.14
+Nodes (3): HtmlScript, Script, VoiceLangs
+
+### Community 119 - "HtmlEdit + HtmlShowTest (HtmlMaker)"
 Cohesion: 0.16
 Nodes (6): HtmlEdit, Edit, Result, HtmlMaker, Bad, Made
 
-### Community 126 - "StudioBonesPack + StudioBonesTest (StudioBonesTest)"
+### Community 120 - "HtmlFilm + HtmlShowTest (HtmlFilm.kt)"
+Cohesion: 0.12
+Nodes (3): HtmlFilm, HtmlPiece, Sample
+
+### Community 121 - "InfoStyles + InfoStylesTest (InfoStyles)"
+Cohesion: 0.15
+Nodes (5): InfoOpts, InfoStyle, InfoStyles, Area, InfoStylesTest
+
+### Community 122 - "RemakeBatch + RemakeBatchTest (.find)"
+Cohesion: 0.14
+Nodes (3): RAnswer, RemakeBatch, RemakeFind
+
+### Community 123 - "StudioBonesPack + StudioBonesTest (StudioBonesTest)"
 Cohesion: 0.14
 Nodes (5): BoneArt, BonePack, StudioBonesPack, Part, StudioBonesTest
 
-### Community 127 - "AudioDsp + AudioEngine (AudioGen)"
+### Community 124 - "TtsPoolTest + Tts (.render)"
+Cohesion: 0.12
+Nodes (5): TtsPool, TtsProgress, TtsQueue, TtsPoolTest, TtsQueueTest
+
+### Community 125 - "AudioDsp + AudioEngine (AudioGen)"
 Cohesion: 0.11
 Nodes (10): ASrc, AudioGen, Group, Lp, Osc, Sound, MemSrc, FileSrc (+2 more)
 
-### Community 128 - "RemakeSift + RemakeSiftTest (url)"
-Cohesion: 0.10
-Nodes (4): RecWalk, Shape, VideoLang, RemakeSiftTest
+### Community 126 - "Dossier + ReportsTest (Dossier)"
+Cohesion: 0.13
+Nodes (7): Dossier, ChannelCard, Config, Group, Overview, VideoCard, DossierTest
 
-### Community 129 - "StudioExplainTest + StudioExplain (.finalAudio)"
-Cohesion: 0.11
-Nodes (4): StudioSfx, StudioExplain, Request, StudioExplainTest
-
-### Community 131 - "Artifacts + ArtifactsTest (Artifacts)"
+### Community 127 - "Artifacts + ArtifactsTest (Artifacts)"
 Cohesion: 0.23
 Nodes (4): Artifacts, Extra, Opts, Source
 
-### Community 132 - "EditAudio (.build)"
+### Community 128 - "EditAudio (.build)"
 Cohesion: 0.16
 Nodes (6): EditAudio, FxMix, Packet, Remix, SideMix, Writer
 
-### Community 134 - "StudioBones + StudioBonesTest (BonePlan)"
+### Community 129 - "Tts + StudioBonesActivity (EdgeTts)"
+Cohesion: 0.15
+Nodes (4): EdgeTts, Forbidden, TtsException, TtsOptions
+
+### Community 130 - "AiJournal + VideoActivity (.render)"
+Cohesion: 0.15
+Nodes (5): AiJournal, Entry, AiJournalActivity, isLocalSource(), VideoActivity
+
+### Community 131 - "Algo + AlgoParse (AlgoResult)"
+Cohesion: 0.15
+Nodes (6): AlgoAi, AlgoAnalysis, AlgoChannel, AlgoEgo, AlgoNiche, AlgoResult
+
+### Community 133 - "BotCore + BotService (BotAi)"
+Cohesion: 0.17
+Nodes (5): BotCode, MiniApp, MiniAppAi, BotAi, Result
+
+### Community 135 - "StudioBones + StudioBonesTest (BonePlan)"
 Cohesion: 0.17
 Nodes (6): BoneAct, BoneCard, BonePlan, BoneScene, BonesTrack, StudioBones
 
-### Community 135 - "BiteShare (.sheet)"
-Cohesion: 0.17
-Nodes (3): BiteRangeBar, BiteShareActivity, TextWatcher
+### Community 136 - "LangGameActivity + Recs (.writeFile)"
+Cohesion: 0.15
+Nodes (4): AlgoDiff, LangGameData, RecSnap, Node
 
-### Community 136 - "BotService + BotCore (BotAi)"
-Cohesion: 0.18
-Nodes (5): BotCode, MiniApp, MiniAppAi, BotAi, Result
+### Community 137 - "CanvasHost + StudioEditAnim (CanvasHost)"
+Cohesion: 0.12
+Nodes (4): CanvasHost, LayerError, WebViewClient, Trial
 
-### Community 137 - "GraphAlgo + GraphReport (.blocks)"
+### Community 138 - "GraphAlgo + GraphReport (.blocks)"
 Cohesion: 0.15
 Nodes (9): GraphStats, Summary, Plural, GraphReport, Input, LinkRow, NodeCard, Picture (+1 more)
 
-### Community 138 - "Predict (Predict)"
+### Community 139 - "InfoUi + InfoStyles (InfoUi)"
+Cohesion: 0.15
+Nodes (3): InfoUi, Action, TextWatcher
+
+### Community 140 - "Predict (Predict)"
 Cohesion: 0.17
 Nodes (7): Predict, Check, Feat, Fit, Item, Model, Profile
 
-### Community 139 - "StudioTplPicker (StudioTplPicker.kt)"
-Cohesion: 0.10
-Nodes (4): TextWatcher, TextWatcher, TextWatcher, TplPreview
+### Community 141 - "StudioPrompter + StudioPrompterTest (PrompterClock)"
+Cohesion: 0.19
+Nodes (4): PrompterClock, PromptMark, StudioPrompter, StudioPrompterTest
 
-### Community 141 - "BotPostsCore + BotPostsTest (PostsData)"
-Cohesion: 0.16
-Nodes (6): BotPost, PostLog, PostPlan, PostsData, PostSource, PostTarget
-
-### Community 142 - "ReportKit + DossierReport (ReportKit)"
+### Community 143 - "ReportKit + DossierReport (ReportKit)"
 Cohesion: 0.19
 Nodes (15): ChannelHeader, VideoBlock, ReportKit, Bars, Block, Footer, Gap, Hero (+7 more)
 
-### Community 143 - "TextStyles + HeadStyles (TextStyle)"
-Cohesion: 0.16
-Nodes (4): HeadStyles, TextStyle, TextStyles, Area
+### Community 144 - "SearchTranscriptsActivity + PlayerActivity (.render)"
+Cohesion: 0.11
+Nodes (3): SearchTranscriptsActivity, TextWatcher, TextWatcher
 
-### Community 144 - "StudioDrafts + StudioDraftsTest (StudioDrafts)"
+### Community 145 - "StudioDrafts + StudioDraftsTest (StudioDrafts)"
 Cohesion: 0.17
 Nodes (3): SDraft, StudioDrafts, StudioDraftsTest
 
-### Community 147 - "InfoUi + InfoStyles (InfoUi)"
-Cohesion: 0.15
-Nodes (3): InfoUi, Action, TextWatcher
+### Community 147 - "TextStyles + HeadStyles (TextStyle)"
+Cohesion: 0.16
+Nodes (4): HeadStyles, TextStyle, TextStyles, Area
 
 ### Community 148 - "StudioCartoon + StudioChar (StudioToonArt)"
 Cohesion: 0.36
 Nodes (4): charBitmap(), StudioToonArt, ToonPose, ToonParts
 
-### Community 149 - "StudioService + StudioBonesRig (StudioService)"
-Cohesion: 0.15
-Nodes (3): end(), StudioJob, StudioService
-
-### Community 150 - "StudioOverlay + StudioOverlayTest (StudioOverlay)"
-Cohesion: 0.15
-Nodes (3): StudioOverlay, FullShow, StudioOverlayTest
-
-### Community 151 - "TtsPoolTest + Tts (Test)"
-Cohesion: 0.14
-Nodes (5): TtsPool, TtsProgress, TtsQueue, TtsPoolTest, TtsQueueTest
-
-### Community 152 - "BotService + BotCore (BotWorker)"
-Cohesion: 0.20
-Nodes (4): AiLimiter, BotRun, Status, BotWorker
-
-### Community 153 - "HtmlHost + CanvasHost (HtmlHost)"
+### Community 150 - "HtmlHost + CanvasHost (HtmlHost)"
 Cohesion: 0.18
 Nodes (3): HtmlHost, Presentation, PageError
 
-### Community 154 - "RelayTextTest + Relay (.detect)"
+### Community 151 - "RelayTextTest + Relay (.detect)"
 Cohesion: 0.15
 Nodes (5): InsertAnswer, Anim, Scheme, RelayText, RelayTextTest
 
-### Community 155 - "HtmlRetell + HtmlActivity (.retell)"
-Cohesion: 0.19
-Nodes (5): HtmlRetell, Frame, Langs, Promo, Style
-
-### Community 156 - "TextScan + TextScanTest (TextScanTest)"
-Cohesion: 0.14
-Nodes (4): TextBox, TextBoxes, TextScan, TextScanTest
-
-### Community 157 - "Ui + ProjectActivity (Ic)"
+### Community 153 - "Ui + ProjectActivity (Ic)"
 Cohesion: 0.08
 Nodes (24): NavGroup, Ic, ADD, BACK, BUG, CHART, CLIP, COPY (+16 more)
 
-### Community 158 - "AudioDsp + AudioEdit (AMixer)"
+### Community 154 - "AlgoPredict (.checkOne)"
+Cohesion: 0.16
+Nodes (4): AlgoRadar, Check, Item, AlgoWatch
+
+### Community 155 - "AudioDsp + AudioEdit (AMixer)"
 Cohesion: 0.19
 Nodes (5): AMixer, FxRun, Run, SpectralGate, AFx
 
-### Community 162 - "Insta + InstaTest (InstaLink)"
+### Community 156 - "BiteShare + Bite (BiteShare.kt)"
+Cohesion: 0.13
+Nodes (3): BiteRangeBar, BiteShareActivity, TextWatcher
+
+### Community 159 - "Insta + InstaTest (InstaLink)"
 Cohesion: 0.19
 Nodes (4): InstaLink, InstaPost, post(), InstaTest
 
-### Community 163 - "Algo (.report)"
-Cohesion: 0.23
-Nodes (4): AlgoData, Ids, AlgoMethod, AlgoNiche
+### Community 160 - "SchemeTemplates + StudioTplPicker (.templateSheet)"
+Cohesion: 0.21
+Nodes (4): SchemeTemplates, Area, SchemeTpl, TplPreview
 
-### Community 164 - "AlgoTab + AlgoParse (.p)"
-Cohesion: 0.31
-Nodes (18): aiMarkdown(), AlertDialogs, algoLeakCard(), algoResult(), algoSections(), copy(), dynamicsSection(), f1() (+10 more)
+### Community 161 - "StudioService + StudioBonesRig (StudioService)"
+Cohesion: 0.16
+Nodes (3): end(), StudioJob, StudioService
 
-### Community 165 - "AlgoPredict (.checkOne)"
-Cohesion: 0.17
-Nodes (4): AlgoRadar, Check, Item, AlgoWatch
-
-### Community 168 - "Predict + PredictTest (JSONObject)"
+### Community 163 - "Predict + PredictTest (JSONObject)"
 Cohesion: 0.14
 Nodes (3): Draft, Idea, Review
 
-### Community 169 - "TaskHub + Services (.rows)"
+### Community 164 - "TaskHub + Services (.rows)"
 Cohesion: 0.22
 Nodes (5): CollectState, TaskHub, Row, Seen, TaskStopReceiver
 
-### Community 170 - "AiStats + AiStatsTest (AiStats)"
+### Community 165 - "AiStats + AiStatsTest (AiStats)"
 Cohesion: 0.20
 Nodes (4): AiStats, Rec, Row, AiStatsTest
 
-### Community 171 - "AlgoCore + AlgoCoreTest (TextSim)"
+### Community 166 - "AlgoCore + AlgoCoreTest (TextSim)"
 Cohesion: 0.19
 Nodes (6): AlgoQuality, Prf, TextSim, TopicScorer, Cuts, AlgoQualityTest
 
-### Community 172 - "Analysis + Text (.analyticsTab)"
-Cohesion: 0.22
-Nodes (5): Analytics, Bucket, ChannelStat, Stats, Words
-
-### Community 173 - "AudioEdit + AudioEditPropertyTest (ASource)"
+### Community 167 - "AudioEdit + AudioEditPropertyTest (ASource)"
 Cohesion: 0.20
 Nodes (3): ASource, AudioEditPropertyTest, Run
 
-### Community 175 - "NavTest + Nav (.plan)"
+### Community 169 - "LlmCore + LlmCoreTest (GeminiKeys)"
+Cohesion: 0.18
+Nodes (6): GeminiKeys, Spent, Why, DAILY, KEY, RATE
+
+### Community 170 - "NavTest + Nav (.plan)"
 Cohesion: 0.25
 Nodes (7): NavPlan, Fresh, Front, Push, Reorder, NavScreen, NavTest
 
-### Community 178 - "VoiceSync + ClipsKit (VoiceSync)"
-Cohesion: 0.21
-Nodes (4): VoiceSync, Found, Sound, Synced
+### Community 172 - "Algo (.report)"
+Cohesion: 0.26
+Nodes (3): AlgoData, Ids, AlgoMethod
 
-### Community 181 - "Tasks + TaskHealthTest (TaskHealth)"
+### Community 174 - "Browser (.startRec)"
+Cohesion: 0.14
+Nodes (3): RecKeepAlive, TabRecJs, TabWriter
+
+### Community 177 - "WebLayer + WebLayerActivity (WebLayer)"
+Cohesion: 0.15
+Nodes (5): openLayer(), WebLayer, Frame, Empty, Png
+
+### Community 178 - "Tasks + TaskHealthTest (TaskHealth)"
 Cohesion: 0.15
 Nodes (7): TaskHealth, Entry, State, OK, SLOW, STUCK, TaskHealthTest
 
-### Community 182 - "AzureSpeech + AzureSpeechTest (AzureSpeech)"
+### Community 180 - "AzureSpeech + AzureSpeechTest (AzureSpeech)"
 Cohesion: 0.20
 Nodes (4): AzureSpeech, Voice, tryAzure(), AzureSpeechTest
 
-### Community 184 - "InfoStyles + InfoUi (InfoStyles)"
-Cohesion: 0.21
-Nodes (3): InfoStyle, InfoStyles, Area
+### Community 181 - "VoiceSync + ClipsKit (VoiceSync)"
+Cohesion: 0.23
+Nodes (4): VoiceSync, Found, Sound, Synced
 
-### Community 185 - "PredictTab (.runJob)"
+### Community 183 - "HtmlRetell + HtmlShowTest (HtmlRetell)"
+Cohesion: 0.25
+Nodes (5): HtmlRetell, Frame, Langs, Promo, Style
+
+### Community 184 - "PredictTab (.runJob)"
 Cohesion: 0.22
 Nodes (3): PredictData, PredictJob, PredictStore
 
-### Community 186 - "SearchTranscriptsActivity (.render)"
-Cohesion: 0.16
-Nodes (3): SearchTranscriptsActivity, TextWatcher, TextWatcher
-
-### Community 187 - "ShortsSearch + ShortsSearchTest (.search)"
+### Community 185 - "ShortsSearch + ShortsSearchTest (.search)"
 Cohesion: 0.19
 Nodes (5): ShortsCards, Card, ShortsSearch, Way, ShortsSearchTest
 
-### Community 190 - "BiteLoad + BotCore (.error)"
+### Community 189 - "StudioEditRender (StudioEditRender.kt)"
 Cohesion: 0.22
-Nodes (4): BiteLoad, Result, Src, Tr
-
-### Community 192 - "StudioEditRender (AudioCopy)"
-Cohesion: 0.19
 Nodes (4): AudioCopy, AudioOut, NoAudio, VideoSink
+
+### Community 191 - "AlgoParse + Algo (AlgoParse)"
+Cohesion: 0.24
+Nodes (7): AlgoParse, Grades, NicheName, Opp, Pitch, Result, Topic
 
 ### Community 193 - "VoiceTone + VoiceToneTest (.of)"
 Cohesion: 0.22
 Nodes (3): VoiceTone, Tone, VoiceToneTest
 
-### Community 197 - "AlgoParse (AlgoParse)"
-Cohesion: 0.26
-Nodes (7): AlgoParse, Grades, NicheName, Opp, Pitch, Result, Topic
+### Community 196 - "StudioMixActivity (BoardAdapter)"
+Cohesion: 0.14
+Nodes (3): SimpleCallback, BoardAdapter, Tile
 
 ### Community 199 - "MyVoices + GeminiVoice (MyVoices)"
 Cohesion: 0.24
 Nodes (3): Voice, MyVoice, MyVoices
 
-### Community 202 - "Updates + LiveYouTubeTest (LiveYouTubeTest.kt)"
+### Community 204 - "Updates + LiveYouTubeTest (LiveYouTubeTest.kt)"
 Cohesion: 0.21
 Nodes (4): ProbeResult, YtProbe, LiveYouTubeTest, JvmDownloader
 
-### Community 203 - "AlgoCore + AlgoPredict (DoubleArray)"
+### Community 206 - "AlgoCore + AlgoPredict (DoubleArray)"
 Cohesion: 0.37
 Nodes (3): Logit, Bin, Model
 
-### Community 204 - "SettingsActivity + AlgoPrompts (.render)"
-Cohesion: 0.26
-Nodes (3): algoPromptLabels(), SettingsActivity, openUrl()
+### Community 207 - "EditLook + EditEntranceTest (EditCaptions)"
+Cohesion: 0.22
+Nodes (4): EditCaptions, Cue, WordFx, EditEntranceTest
 
-### Community 205 - "Predict (Analysis)"
+### Community 210 - "Predict (Analysis)"
 Cohesion: 0.25
 Nodes (4): Analysis, Community, Door, Openness
 
-### Community 206 - "AlgoPredict + AlgoCore (Check)"
+### Community 211 - "AlgoPredict + AlgoCore (Check)"
 Cohesion: 0.28
 Nodes (5): TitleFeatures, AlgoPredict, Check, Row, TitleFeaturesTest
 
-### Community 209 - "BrowserUiTest + Browser (BrowserUiTest)"
+### Community 215 - "BrowserUiTest + Browser (BrowserUiTest)"
 Cohesion: 0.23
 Nodes (4): BrowserText, glyphIcon(), glyphLabel(), BrowserUiTest
 
-### Community 210 - "EditLook + EditEntranceTest (EditCaptions)"
-Cohesion: 0.23
-Nodes (4): EditCaptions, Cue, WordFx, EditEntranceTest
-
-### Community 211 - "Help + HelpMapTest (Help.kt)"
+### Community 216 - "Help + HelpMapTest (Help.kt)"
 Cohesion: 0.20
 Nodes (4): Help, HelpMap, HelpTopic, HelpMapTest
 
-### Community 213 - "RemakeJob (remove)"
-Cohesion: 0.17
-Nodes (6): create(), get(), put(), RemakePrefs, remove(), write()
-
-### Community 214 - "RemakeTemplates + RemakeSyncTest (RemakeTemplates)"
+### Community 219 - "RemakeTemplates + RemakeSyncTest (RemakeTemplates)"
 Cohesion: 0.28
 Nodes (3): RemakeTemplates, Group, RTemplate
 
-### Community 217 - "TasksTest + StudioAssist (TasksTest)"
+### Community 220 - "StudioRender + StudioAuto (.liveEmojiCodes)"
+Cohesion: 0.22
+Nodes (3): StudioLiveEmoji, StudioLottie, StudioPhotos
+
+### Community 222 - "CaptionPaint + HtmlFilm (CaptionPaint)"
+Cohesion: 0.32
+Nodes (3): CaptionPaint, CapInk, HtmlSubsPaint
+
+### Community 224 - "TasksTest + StudioAssist (TasksTest)"
 Cohesion: 0.25
 Nodes (3): StudioAuto, TaskText, TasksTest
 
-### Community 218 - "StudioBonesRig (P)"
+### Community 225 - "StudioBonesRig (P)"
 Cohesion: 0.14
 Nodes (14): P, BACK_X, BACK_Y, CROUCH, DANCE, FRONT_X, FRONT_Y, FX (+6 more)
 
-### Community 219 - "StudioEditRender (GlTrack)"
-Cohesion: 0.20
-Nodes (3): StudioEditGl, Frames, GlTrack
+### Community 226 - "StudioTplPicker (TextWatcher)"
+Cohesion: 0.16
+Nodes (3): TextWatcher, TextWatcher, TextWatcher
 
-### Community 222 - "BotJs + WebLayer (BotJs.kt)"
-Cohesion: 0.15
-Nodes (3): BotJsError, BotTimeout, Error
+### Community 227 - "YtFallback + YtFallbackTest (.message)"
+Cohesion: 0.25
+Nodes (3): OEmbed, YtBlock, YtFallbackTest
 
-### Community 224 - "Predict (Point)"
+### Community 230 - "Predict (Point)"
 Cohesion: 0.19
 Nodes (4): Centroid, Placement, Point, Rel
 
-### Community 225 - "StudioRender + StudioAuto (.code)"
-Cohesion: 0.24
-Nodes (3): StudioLiveEmoji, StudioLottie, StudioPhotos
-
-### Community 228 - "TtsRetryTest + Tts (TtsRetry)"
+### Community 234 - "TtsRetryTest + Tts (TtsRetry)"
 Cohesion: 0.24
 Nodes (3): TtsRetry, TtsRetryTest, TtsStallTest
 
-### Community 230 - "EditSound + AudioDsp (.dbToGain)"
+### Community 236 - "EditSound + AudioDsp (.dbToGain)"
 Cohesion: 0.26
 Nodes (3): AMeter, Comp, Gain
 
-### Community 235 - "Updates (ExtractorHealth)"
+### Community 240 - "Updates (ExtractorHealth)"
 Cohesion: 0.21
 Nodes (7): ExtractorHealth, Kind, BOT, BROKEN, CONTENT, NETWORK, OTHER
 
-### Community 238 - "EditSound (Noise)"
+### Community 244 - "EditSound (Noise)"
 Cohesion: 0.27
 Nodes (5): Dropouts, Fading, Noise, Rnd, Stutter
 
-### Community 240 - "StudioAssist + StudioAssistTest (StudioAssist.kt)"
+### Community 246 - "StudioAssist + StudioAssistTest (StudioAssist.kt)"
 Cohesion: 0.27
 Nodes (4): AssistPreset, AssistResult, StudioAssist, StudioAssistTest
 
-### Community 249 - "ProgressTextTest + Ui (.fraction)"
+### Community 257 - "ProgressTextTest + Ui (.fraction)"
 Cohesion: 0.36
 Nodes (3): ProgressText, showProgress(), ProgressTextTest
 
-### Community 252 - "Relay (Relay)"
+### Community 260 - "Relay (Relay)"
 Cohesion: 0.42
 Nodes (3): Relay, Pending, Request
 
-### Community 257 - "Artifacts (Format)"
+### Community 265 - "AskAi (AskAi.kt)"
+Cohesion: 0.36
+Nodes (3): askAiBar(), listen(), voiceIntent()
+
+### Community 266 - "Artifacts (Format)"
 Cohesion: 0.25
 Nodes (7): Format, HTML, JSON, MD, PDF, PNG, TXT
 
-### Community 259 - "PredictTab (.check)"
+### Community 267 - "BotCore (Cmd)"
+Cohesion: 0.32
+Nodes (7): BotOwner, Cmd, Claim, Help, Logs, Stats, Stop
+
+### Community 269 - "PredictTab (.check)"
 Cohesion: 0.46
 Nodes (3): PredictTrack, Fetched, Result
 
-### Community 267 - "AiStats (Group)"
+### Community 277 - "AiStats (Group)"
 Cohesion: 0.33
 Nodes (6): Group, DAY, MODEL, PROJECT, PROVIDER, TASK
 
-### Community 273 - "StudioDirect (StudioTask)"
+### Community 278 - "AudienceTab (insightCard)"
+Cohesion: 0.53
+Nodes (3): confidenceLabel(), insightCard(), vocLabel()
+
+### Community 284 - "StudioDirect (StudioTask)"
 Cohesion: 0.33
 Nodes (6): StudioTask, CARTOON, CUTS, SHORTS, VIDEO, VOICE
 
-### Community 275 - "Updates (Updates.kt)"
+### Community 285 - "Updates (Updates.kt)"
 Cohesion: 0.60
 Nodes (3): UpdateChange, UpdateInfo, WhatsNew
 
-### Community 279 - "StudioEditorActivity (ActKind)"
+### Community 287 - "RemakeTopics (RMark)"
+Cohesion: 0.40
+Nodes (5): RMark, FAILED, NEW, USED, WORK
+
+### Community 289 - "StudioEditorActivity (ActKind)"
 Cohesion: 0.40
 Nodes (5): ActKind, BACK, DANGER, NORMAL, PRIMARY
 
-### Community 280 - "StudioMix + StudioMixActivity (MixFill)"
-Cohesion: 0.40
-Nodes (4): MixFill, PIECES, STRETCH, Prefs
-
-### Community 282 - "Ui (BtnStyle)"
+### Community 291 - "Ui (BtnStyle)"
 Cohesion: 0.40
 Nodes (5): BtnStyle, FILLED, OUTLINED, TEXT, TONAL
 
-### Community 285 - "Artifacts (Artifacts.kt)"
+### Community 294 - "Artifacts (Artifacts.kt)"
 Cohesion: 0.83
 Nodes (3): artifactsAllForAi(), artifactsDialog(), artifactsOptions()
 
+### Community 297 - "StudioMix (MixFill)"
+Cohesion: 0.50
+Nodes (3): MixFill, PIECES, STRETCH
+
 ## Knowledge Gaps
-- **181 isolated node(s):** `Frame`, `Promo`, `Comic`, `Lang`, `Empty` (+176 more)
+- **181 isolated node(s):** `Frame`, `Promo`, `Comic`, `Lang`, `Fresh` (+176 more)
   These have ≤1 connection - possible missing edges. (Counts symbols only; 739 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **88 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **98 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `t()` connect `Community 0` to `Community 1`, `Community 2`, `Community 3`, `Community 4`, `Community 6`, `Community 8`, `Community 9`, `Community 10`, `Community 13`, `Community 14`, `Community 16`, `Community 17`, `Community 18`, `Community 19`, `Community 20`, `Community 25`, `Community 33`, `Community 36`, `Community 37`, `Community 38`, `Community 46`, `Community 50`, `Community 51`, `Community 52`, `Community 53`, `Community 54`, `Community 55`, `Community 62`, `Community 67`, `Community 70`, `Community 71`, `Community 72`, `Community 75`, `Community 76`, `Community 79`, `Community 84`, `Community 93`, `Community 95`, `Community 101`, `Community 102`, `Community 103`, `Community 105`, `Community 109`, `Community 113`, `Community 114`, `Community 115`, `Community 117`, `Community 122`, `Community 124`, `Community 130`, `Community 135`, `Community 137`, `Community 142`, `Community 145`, `Community 149`, `Community 152`, `Community 155`, `Community 161`, `Community 172`, `Community 180`, `Community 186`, `Community 191`, `Community 204`, `Community 229`, `Community 232`, `Community 236`, `Community 250`, `Community 251`, `Community 254`, `Community 258`?**
-  _High betweenness centrality (0.142) - this node is a cross-community bridge._
+- **Why does `t()` connect `Community 0` to `Community 1`, `Community 2`, `Community 3`, `Community 4`, `Community 11`, `Community 13`, `Community 14`, `Community 15`, `Community 16`, `Community 19`, `Community 20`, `Community 22`, `Community 25`, `Community 29`, `Community 33`, `Community 39`, `Community 43`, `Community 45`, `Community 48`, `Community 50`, `Community 52`, `Community 56`, `Community 64`, `Community 66`, `Community 70`, `Community 72`, `Community 76`, `Community 77`, `Community 85`, `Community 88`, `Community 89`, `Community 90`, `Community 92`, `Community 93`, `Community 97`, `Community 99`, `Community 100`, `Community 101`, `Community 111`, `Community 115`, `Community 118`, `Community 124`, `Community 129`, `Community 130`, `Community 132`, `Community 138`, `Community 143`, `Community 144`, `Community 149`, `Community 156`, `Community 160`, `Community 161`, `Community 174`, `Community 176`, `Community 177`, `Community 192`, `Community 201`, `Community 202`, `Community 232`, `Community 241`, `Community 258`, `Community 259`, `Community 263`?**
+  _High betweenness centrality (0.147) - this node is a cross-community bridge._
 - **Are the 604 inferred relationships involving `t()` (e.g. with `AiJournalActivity` and `.render()`) actually correct?**
   _`t()` has 604 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Frame`, `Promo`, `Comic` to the rest of the system?**
   _181 weakly-connected nodes found - possible missing edges._
 - **Should `Community 0` be split into smaller, more focused modules?**
-  _Cohesion score 0.03691853310361801 - nodes in this community are weakly interconnected._
-- **Why does `toast()` connect `Community 6` to `Community 0`, `Community 1`, `Community 2`, `Community 3`, `Community 4`, `Community 9`, `Community 13`, `Community 14`, `Community 16`, `Community 17`, `Community 18`, `Community 19`, `Community 20`, `Community 25`, `Community 27`, `Community 33`, `Community 36`, `Community 37`, `Community 38`, `Community 46`, `Community 57`, `Community 62`, `Community 67`, `Community 71`, `Community 72`, `Community 76`, `Community 79`, `Community 84`, `Community 101`, `Community 102`, `Community 103`, `Community 104`, `Community 105`, `Community 112`, `Community 113`, `Community 115`, `Community 122`, `Community 124`, `Community 135`, `Community 145`, `Community 164`, `Community 182`, `Community 186`, `Community 204`, `Community 236`, `Community 250`, `Community 251`, `Community 254`?**
-  _High betweenness centrality (0.047) - this node is a cross-community bridge._
+  _Cohesion score 0.04597989949748744 - nodes in this community are weakly interconnected._
+- **Why does `SWord` connect `Community 8` to `Community 0`, `Community 1`, `Community 2`, `Community 5`, `Community 12`, `Community 15`, `Community 18`, `Community 21`, `Community 22`, `Community 23`, `Community 35`, `Community 36`, `Community 41`, `Community 42`, `Community 45`, `Community 51`, `Community 55`, `Community 56`, `Community 64`, `Community 70`, `Community 76`, `Community 79`, `Community 93`, `Community 95`, `Community 103`, `Community 105`, `Community 106`, `Community 109`, `Community 129`, `Community 135`, `Community 141`, `Community 146`, `Community 181`, `Community 186`, `Community 187`, `Community 209`, `Community 221`?**
+  _High betweenness centrality (0.046) - this node is a cross-community bridge._
 - **Are the 301 inferred relationships involving `toast()` (e.g. with `.render()` and `.ai()`) actually correct?**
   _`toast()` has 301 INFERRED edges - model-reasoned connections that need verification._
 - **Should `Community 1` be split into smaller, more focused modules?**
-  _Cohesion score 0.03372262089020215 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05820674821884662 - nodes in this community are weakly interconnected._

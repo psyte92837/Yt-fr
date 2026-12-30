@@ -65,7 +65,7 @@ class GeminiVoiceTest {
         assertEquals("AUDIO", o.getJSONObject("generationConfig").getJSONArray("responseModalities").getString(0))
         assertEquals("Puck", o.getJSONObject("generationConfig").getJSONObject("speechConfig").getJSONObject("voiceConfig")
             .getJSONObject("prebuiltVoiceConfig").getString("voiceName"))
-        assertEquals("# DIRECTOR'S NOTES (never spoken)\nПрочитай бодро\n\n# TRANSCRIPT (speak only this)\nПривет", o.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text"))
+        assertEquals(GeminiVoice.script("Привет", "Прочитай бодро:"), o.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text"))
     }
 
     @Test
@@ -76,6 +76,11 @@ class GeminiVoiceTest {
         assertFalse(GeminiVoice.leaked("Ишенәсезме? Джефф Безос яңа машина чыгарган. Слейд дип атала.", style, text))
         assertFalse(GeminiVoice.leaked("", style, text))
         assertEquals("Привет", GeminiVoice.script("Привет", ""))
+        val sent = GeminiVoice.script("Привет", style)
+        assertTrue(sent.endsWith("\n\n<speak>\nПривет\n</speak>"))
+        assertTrue(style.trim().trimEnd(':') in sent.substringBefore("\n\n<speak>"))
+        // the order itself read aloud is heard too
+        assertTrue(GeminiVoice.leaked("Voice only the text between speak and speak, word for word. Ишанегыз", style, text))
     }
 
     @Test

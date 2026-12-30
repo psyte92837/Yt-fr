@@ -196,7 +196,7 @@ class HtmlActivity : LumenBase() {
                 )
             }
         }
-        page(t("🧩 HTML5-ролики", "🧩 HTML5 videos"), c.root, keepScroll = true)
+        page(t("🧩 HTML5-ролики", "🧩 HTML5 videos"), c.root, actions = listOf("🐞" to { HtmlLog.sheet(this, "", "") }), keepScroll = true)
     }
 
     /** The built videos of all the projects, the newest first: to find and watch them quickly. */
@@ -277,7 +277,7 @@ class HtmlActivity : LumenBase() {
             episode(c, p, e, idle)
             next(c, p, idle)
         }
-        page(p.name, c.root, actions = if (e == null) emptyList() else listOf("🐞" to { saveInputs(); HtmlLog.sheet(this, p.id, e.id) }), keepScroll = true)
+        page(p.name, c.root, actions = listOf("🐞" to { saveInputs(); HtmlLog.sheet(this, p.id, e?.id.orEmpty()) }), keepScroll = true)
     }
 
     /** An empty project: the template to load and how to get it. */
@@ -781,7 +781,8 @@ class HtmlActivity : LumenBase() {
         note = ""
         val app = applicationContext
         val lines = java.util.Collections.synchronizedList(ArrayList<String>())
-        val log = { s: String -> lines += s; L.i("html", "retell: ${s.take(300)}") }
+        // into the journal of the project at once: a retelling that fails leaves no video to keep it
+        val log = { s: String -> lines += s; HtmlLog.i(p.id, "", "retell: $s") }
         val side = side
         var made: HtmlEpisode? = null
         BgTasks.run(this, TASK + p.id, t("Пересказ видео", "Retelling a video"), intent(this, p.id, ""), { task ->
@@ -842,6 +843,7 @@ class HtmlActivity : LumenBase() {
             e
         }, { x ->
             val e = made
+            if (x !is CancellationException) HtmlLog.w(p.id, e?.id.orEmpty(), "✗ retell: ${x.javaClass.simpleName}: ${x.message}", x)
             if (whole && x !is CancellationException) HtmlJob.note(app, p.id, e?.id.orEmpty(), "✗ " + (if (e == null) t("Пересказ не получился", "The retelling failed") else t("Ролик не собрался: ", "The video was not built: ") + e.name),
                 x.message ?: x.javaClass.simpleName, null)
             if (!isDestroyed) {
@@ -879,10 +881,15 @@ class HtmlActivity : LumenBase() {
         for (m in models) try {
             return work(m)
         } catch (e: LlmException) {
-            log("$m: ${e.message}")
-            if (e.code != 429 && e.code != 404 && e.code !in 500..599) throw IllegalStateException(t("Gemini не открыл видео: ", "Gemini could not open the video: ") + e.message + t(". Видео должно быть открытым, не приватным и не слишком длинным.", ". The video must be public, not private and not too long."))
+            log("$m: HTTP ${e.code}: ${e.message}")
+            if (e.code != 429 && e.code != 404 && e.code !in 500..599) throw IllegalStateException(t("Gemini не открыл видео: ", "Gemini could not open the video: ") + e.message + t(". Видео должно быть открытым, не приватным и не слишком длинным.", ". The video must be public, not private and not too long."), e)
             last = e
             say(t("Модель занята, пробую следующую…", "The model is busy, trying the next one…"))
+        } catch (e: IllegalStateException) {
+            // no page, a cut page, a page that does not run: another model may do better
+            log("$m: ${e.message}")
+            last = e
+            say(t("Ответ не подошёл, пробую другую модель…", "The answer did not fit, trying another model…"))
         }
         throw last ?: IllegalStateException("no model")
     }

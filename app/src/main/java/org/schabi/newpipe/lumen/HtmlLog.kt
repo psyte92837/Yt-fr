@@ -82,17 +82,40 @@ internal object HtmlLog {
                 append("- video: ").append(if (v.exists()) "${v.length()} B" else "—").append('\n')
                 append("\n### Сценарий\n\n").append(e.text.ifBlank { "(пусто)" }).append('\n')
             }
-            append("\n### Журнал ролика\n\n```\n").append(runCatching { st.logFile(pid, eid).readText() }.getOrDefault("").ifBlank { "(пусто)\n" }).append("```\n")
+            if (eid.isNotEmpty()) append("\n### Журнал ролика\n\n```\n").append(runCatching { st.logFile(pid, eid).readText() }.getOrDefault("").ifBlank { "(пусто)\n" }).append("```\n")
+            // the work of the project before any video: a retelling, a template, its failures
+            runCatching { st.logFile(pid, "").readText() }.getOrDefault("").takeIf { it.isNotBlank() }?.let { append("\n### Журнал проекта\n\n```\n").append(tail(it, 60_000)).append("```\n") }
             append("\n### Ошибки приложения\n\n```\n").append(L.tail(400, errorsOnly = true).takeLast(60).joinToString("\n")).append("\n```\n")
         })
     }
 
-    fun sheet(a: LumenBase, pid: String, eid: String) = Lumen.async({ report(a, pid, eid) }, { a.toast(it.message ?: "?") }) { text ->
+    /** All the journals of the section, the latest first: for a failure that left no video behind. */
+    fun all(ctx: Context): String {
+        val st = HtmlJob.store(ctx)
+        val logs = st.list().flatMap { p -> (listOf("") + p.episodes.map { it.id }).map { Triple(p, it, st.logFile(p.id, it)) } }.filter { it.third.length() > 0 }
+            .sortedByDescending { it.third.lastModified() }
+        val head = report(ctx, "", "").substringBefore("\n### ")
+        return L.redact(buildString {
+            append(head).append("- projects: ${st.list().size}\n")
+            var left = 250_000
+            for ((p, eid, f) in logs) {
+                if (left <= 0) break
+                val e = p.episodes.firstOrNull { it.id == eid }
+                val text = tail(runCatching { f.readText() }.getOrDefault(""), minOf(left, 60_000))
+                left -= text.length
+                append("\n### ").append(p.name).append(" · ").append(e?.name ?: "проект").append(" · ").append(p.id).append('/').append(eid.ifEmpty { "—" }).append("\n\n```\n").append(text).append("```\n")
+            }
+            append("\n### Ошибки приложения\n\n```\n").append(L.tail(400, errorsOnly = true).takeLast(80).joinToString("\n")).append("\n```\n")
+        })
+    }
+
+    /** The journal of a video ([eid]), of a project ([eid] "") or of the whole section ([pid] ""). */
+    fun sheet(a: LumenBase, pid: String, eid: String) = Lumen.async({ if (pid.isEmpty()) all(a) else report(a, pid, eid) }, { a.toast(it.message ?: "?") }) { text ->
         if (a.isDestroyed) return@async
-        a.bottomSheet(t("🐞 Журнал ролика", "🐞 Log of the video")) { dismiss ->
+        a.bottomSheet(if (pid.isEmpty()) t("🐞 Журнал раздела", "🐞 Log of the section") else if (eid.isEmpty()) t("🐞 Журнал проекта", "🐞 Log of the project") else t("🐞 Журнал ролика", "🐞 Log of the video")) { dismiss ->
             button(t("📤 Отправить журнал", "📤 Send the log"), primary = true) {
                 dismiss()
-                val f = File(File(a.externalCacheDir ?: a.cacheDir, "reports").apply { mkdirs() }, "lumen-html5-$eid.txt").apply { writeText(text) }
+                val f = File(File(a.externalCacheDir ?: a.cacheDir, "reports").apply { mkdirs() }, "lumen-html5-${eid.ifEmpty { pid.ifEmpty { "all" } }}.txt").apply { writeText(text) }
                 ReportKit.share(a, f, false, "Lumen: HTML5", "text/plain")
             }
             button(t("⧉ Скопировать", "⧉ Copy"), style = BtnStyle.TONAL) {

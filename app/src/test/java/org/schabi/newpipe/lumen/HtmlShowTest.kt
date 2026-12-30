@@ -63,6 +63,26 @@ class HtmlShowTest {
     }
 
     @Test
+    fun pageIsAsWideAsThePicture() {
+        val tag = Regex("<meta[^>]*viewport[^>]*>")
+        val own = "<html><head>\n<META content='width=1080'\n name='viewport'>\n<title>T</title></head><body></body></html>"
+        for (h in listOf(own, "<html><head><title>T</title></head></html>", "<svg></svg>")) {
+            val p = HtmlShow.page(h, null)
+            assertTrue(tag.findAll(p).single().value.contains("width=device-width"))
+            assertFalse(p.contains("width=1080"))
+            assertEquals(h.lines().size, p.lines().size)
+        }
+    }
+
+    @Test
+    fun lateModelIsLikeABusyOne() {
+        val e = runCatching { HtmlEdit.timely<String> { throw java.net.SocketTimeoutException("timeout") } }.exceptionOrNull() as LlmException
+        assertEquals(504, e.code)
+        assertNull(e.fatal)
+        assertEquals("ok", HtmlEdit.timely { "ok" })
+    }
+
+    @Test
     fun clockGoesInFirstAndLinesStay() {
         val h = doc()
         val p = HtmlShow.page(h, org.json.JSONObject().put("say", "</script>"))

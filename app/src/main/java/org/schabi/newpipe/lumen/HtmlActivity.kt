@@ -710,8 +710,8 @@ class HtmlActivity : LumenBase() {
 
     private fun ask(task: BgTasks.Task, prov: Provider, model: String, user: String, video: String? = null): String {
         // the video goes with the first question only: the rest of a long answer needs the answer, not the video again
-        fun call(u: String, v: String? = null) = Llm.complete(prov, model, HtmlShow.SYSTEM, u, maxTokens = if (prov.kind == ApiKind.GEMINI) 60_000 else 32_000,
-            task = "studio_html", pid = "studio", fileUri = v, lowMedia = v != null, media = MediaOpts(thinkingLevel = "low"), neighbours = false)
+        fun call(u: String, v: String? = null) = HtmlEdit.timely { Llm.complete(prov, model, HtmlShow.SYSTEM, u, maxTokens = if (prov.kind == ApiKind.GEMINI) 60_000 else 32_000,
+            task = "studio_html", pid = "studio", fileUri = v, lowMedia = v != null, media = MediaOpts(thinkingLevel = "low"), neighbours = false) }
         var r = call(user, video)
         var got = r.text
         var k = 0
@@ -1016,8 +1016,8 @@ class HtmlActivity : LumenBase() {
                 val old = store.html(p.id, tpl.id)
                 val story = busy(HtmlShow.pageModels(prov.smartModel), say, log, video != null) { m ->
                     say(if (isNews) t("Gemini пишет сценарий по новости…", "Gemini writes a script of the news…") else t("Gemini смотрит видео и пишет сценарий…", "Gemini watches the video and writes the script…"))
-                    Llm.complete(prov, m, "You are a scriptwriter of short animated videos.", HtmlRetell.storyBrief(HtmlShow.info(old).heroes, style, wish, secs, langs, promos, frameId, channel, news),
-                        fileUri = video, lowMedia = video != null, maxTokens = 8_000, task = "studio_html_retell", pid = "studio", media = MediaOpts(thinkingLevel = "low"), neighbours = false).text.trim()
+                    HtmlEdit.timely { Llm.complete(prov, m, "You are a scriptwriter of short animated videos.", HtmlRetell.storyBrief(HtmlShow.info(old).heroes, style, wish, secs, langs, promos, frameId, channel, news),
+                        fileUri = video, lowMedia = video != null, maxTokens = 8_000, task = "studio_html_retell", pid = "studio", media = MediaOpts(thinkingLevel = "low"), neighbours = false) }.text.trim()
                 }
                 log("story: " + story.replace("\n", " | ").take(1500))
                 val title = HtmlRetell.title(story)

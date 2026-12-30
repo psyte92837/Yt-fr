@@ -142,6 +142,8 @@ class SearchActivity : LumenBase() {
             SearchIndex.Item("screen", t("📝 Расшифровки по списку ссылок", "📝 Transcripts by a list of links"), t("файл или буфер со ссылками → один файл расшифровок", "a file or clipboard with links → one transcripts file"), "vlist", "расшифровка стенограмма субтитры список ссылок файл буфер transcript subtitles links list file clipboard"),
             SearchIndex.Item("screen", t("🎬 Ролики на основе видео", "🎬 Clips from a video"), t("озвучка и субтитры по смыслу, 100 промптов, концовка", "voice and subtitles by meaning, 100 prompts, outro"), "remake", "ролик создать озвучить субтитры перевод реклама сторис концовка блюр remake gemini"),
             SearchIndex.Item("screen", t("🗞 Пересказ новости", "🗞 Retelling of a news"), t("ссылка на статью → короткий ролик с её картинками", "a link to an article → a short video with its pictures"), "retell", "новость пересказ статья ссылка шортс картинки озвучить плашка заголовок шаблоны факты суть интонация news retell article shorts templates"),
+            SearchIndex.Item("screen", t("🗞 Пересказ новости в анимации", "🗞 Retell a news in an animation"), t("ссылка на статью → мультфильм с героями и озвучкой", "a link to an article → a cartoon with characters and a voice"), "retell_html", "новость пересказ статья ссылка анимация мультфильм html5 персонажи news retell article animation"),
+            SearchIndex.Item("screen", t("🗞 Пересказ новости через клипы", "🗞 Retell a news through the Clips"), t("ссылка на статью → видеоряд по смыслу и озвучка", "a link to an article → footage by the meaning and a voice"), "retell_cuts", "новость пересказ статья ссылка клипы нарезка видеоряд кадры news retell article clips footage"),
             SearchIndex.Item("screen", t("✂ Откусить видео или аудио", "✂ Bite a video or audio"), t("кусок видео или звук с YouTube на телефон", "a piece of a YouTube video or its sound to the phone"), "bite", "откусить вырезать скачать кусок аудио звук mp3 m4a bite cut download"),
             SearchIndex.Item("screen", t("🔊 Озвучка текста", "🔊 Read aloud"), t("голоса, MP3", "voices, MP3"), "tts", "tts голос озвучка mp3 voice"),
             SearchIndex.Item("screen", t("🌐 Браузер", "🌐 Browser"), "", "browser", "browser браузер web"),
@@ -168,6 +170,8 @@ class SearchActivity : LumenBase() {
                 "mix" -> StudioMixActivity.open(ctx)
                 "remake" -> RemakeActivity.open(ctx)
                 "retell" -> ctx.startActivity(RemakeActivity.retellIntent(ctx))
+                "retell_html" -> ctx.startActivity(HtmlActivity.retellIntent(ctx, "", true))
+                "retell_cuts" -> ctx.startActivity(StudioActivity.retellIntent(ctx, "", true))
                 "bite" -> BiteActivity.open(ctx)
                 "vlist" -> VideoListActivity.open(ctx)
                 "stx" -> SearchTranscriptsActivity.open(ctx)

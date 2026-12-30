@@ -72,3 +72,11 @@ object ClipsKit {
     fun ending(ctx: android.content.Context): ((File, (String) -> Unit) -> Pair<Long, Long>)? = null
     fun settings(a: LumenBase, pick: () -> Unit, back: () -> Unit) {}
 }
+
+/** Lumen Studio reads a news only through Gemini: the readers of pages are in the full app. */
+internal object NewsPage {
+    fun follow(link: String): String = link
+    fun post(url: String): String? = null
+    fun text(url: String, say: (String) -> Unit): String =
+        error(t("Сайт не отдал текст новости. Скопируйте текст статьи и вставьте его вместо ссылки.", "The site did not give the text of the news. Copy the text of the article and paste it instead of the link."))
+}

@@ -239,7 +239,7 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-        <!-- Share a YouTube video → Gemini retells it in an HTML5 animation -->
+        <!-- Share a YouTube video or a news → Gemini retells it in an HTML5 animation -->
         <activity
             android:name=".lumen.HtmlRetellShareActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
@@ -253,7 +253,7 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-        <!-- Share a YouTube video → the Clips retell it over footage found by its meaning -->
+        <!-- Share a YouTube video or a news → the Clips retell it over footage found by its meaning -->
         <activity
             android:name=".lumen.CutsRetellShareActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"

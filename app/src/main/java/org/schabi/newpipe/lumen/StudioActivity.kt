@@ -346,9 +346,9 @@ class StudioActivity : LumenBase() {
                 .addFlags(if (ctx is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
-        /** "Retell through the Clips": the Clips open with the link of a shared video; the old work goes to the drafts. */
-        fun retellIntent(ctx: Context, text: String): Intent = Intent(ctx, StudioActivity::class.java).putExtra("task", StudioTask.CUTS.id).putExtra("script", "")
-            .putExtra("topic", "").putExtra("retell", text).addFlags(if (ctx is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK)
+        /** "Retell through the Clips": the Clips open with the link of a shared video or a [news]; the old work goes to the drafts. */
+        fun retellIntent(ctx: Context, text: String, news: Boolean = HtmlRetell.link(text) == null && NewsRetell.source(text) != null): Intent = Intent(ctx, StudioActivity::class.java).putExtra("task", StudioTask.CUTS.id).putExtra("script", "")
+            .putExtra("topic", "").putExtra("retell", text).putExtra("retell_news", news).addFlags(if (ctx is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /** Opens [task] with a ready script (e.g. from the language game); the task's old work goes to the drafts. */
         fun openWith(ctx: Context, task: String, script: String, topic: String) {
@@ -480,7 +480,7 @@ class StudioActivity : LumenBase() {
         restoreAnalysis()
         val retell = if (savedInstanceState == null) intent.getStringExtra("retell") else null
         intent.removeExtra("retell")
-        if (retell != null && given != null && task == StudioTask.CUTS) retellSheet(retell)
+        if (retell != null && given != null && task == StudioTask.CUTS) retellSheet(retell, intent.getBooleanExtra("retell_news", false))
         Lumen.async({ EdgeTts.voices() }, {}) {
             voices = it
             if (busy.isEmpty() && recorder == null) render()
@@ -924,6 +924,10 @@ class StudioActivity : LumenBase() {
         }, 8)
         if (byPrompt) {
             muted(t("Напишите, о чём рассказать: ИИ напишет текст, а видео подберётся под него.", "Write what to tell about: the AI writes the text and the footage is found for it."))
+            if (busy.isEmpty() && !StudioJob.running && !foreign) row(
+                btn(ctx, t("🗞 Пересказать новость", "🗞 Retell a news"), style = BtnStyle.TONAL) { retellHere(true) },
+                btn(ctx, t("🎬 Пересказать видео", "🎬 Retell a video"), style = BtnStyle.TONAL) { retellHere(false) }
+            )
             topicEdit.hint = t("Например: 7 фактов об Alfa Romeo 33 Stradale", "For example: 7 facts about the Alfa Romeo 33 Stradale")
             add(detach(topicEdit), 8)
             button(t("📚 Добавить подачу из 100 промптов", "📚 Add a manner from 100 prompts"), style = BtnStyle.TONAL) {
@@ -967,6 +971,13 @@ class StudioActivity : LumenBase() {
             )
         }
         progress("ai_edit", t("ИИ правит текст…", "AI is editing the text…"))
+    }
+
+    /** The retelling opened from the section itself: like the shared one, on a clean screen with the old work in the drafts. */
+    private fun retellHere(news: Boolean) {
+        if (!canLeave()) return
+        startActivity(retellIntent(this, "", news))
+        finish()
     }
 
     private fun typed(f: (String) -> Unit) = object : android.text.TextWatcher {
@@ -1100,13 +1111,17 @@ class StudioActivity : LumenBase() {
 
     /**
      * "Retell through the Clips": Gemini watches the shared video and writes its point, the Clips make a text of it, find the
-     * footage by its meaning, voice it and build the video, as their "🎬 Make the video".
+     * footage by its meaning, voice it and build the video, as their "🎬 Make the video". A [news] is read instead of watched.
      */
-    private fun retellSheet(text: String) = bottomSheet(t("🎬 Пересказать через клипы", "🎬 Retell through the Clips")) { dismiss ->
-        muted(t("Gemini посмотрит видео и выпишет суть, «Клипы» напишут по ней текст, подберут видеоряд по смыслу, озвучат и соберут ролик. Автор видео и его канал в ролике не называются.",
+    private fun retellSheet(text: String, news: Boolean) = bottomSheet(if (news) t("🗞 Пересказать новость через клипы", "🗞 Retell a news through the Clips") else t("🎬 Пересказать через клипы", "🎬 Retell through the Clips")) { dismiss ->
+        val key = if (news) "cuts_news_wish" else "cuts_retell_wish"
+        muted(if (news) t("Gemini откроет ссылку, прочитает новость и выпишет суть, «Клипы» напишут по ней текст, подберут видеоряд по смыслу, озвучат и соберут ролик. Картинки сайта не нужны.",
+            "Gemini opens the link, reads the news and writes its point; the Clips make a text of it, find the footage by its meaning, voice it and build the video. The pictures of the site are not needed.")
+        else t("Gemini посмотрит видео и выпишет суть, «Клипы» напишут по ней текст, подберут видеоряд по смыслу, озвучат и соберут ролик. Автор видео и его канал в ролике не называются.",
             "Gemini watches the video and writes its point; the Clips make a text of it, find the footage by its meaning, voice it and build the video. The author and the channel are not named."))
-        val box = edit(t("Ссылка на видео YouTube", "Link to a YouTube video"), HtmlRetell.link(text).orEmpty())
-        val manner = edit(t("Подача и пожелания к тексту (по желанию)", "Manner and wishes for the text (optional)"), Lumen.prefs.getString("cuts_retell_wish", "").orEmpty(), multiline = true)
+        val box = if (news) edit(t("Ссылка на новость или её текст целиком", "A link to the news or its whole text"), NewsRetell.source(text).orEmpty(), multiline = true).apply { maxLines = 6 }
+            else edit(t("Ссылка на видео YouTube", "Link to a YouTube video"), HtmlRetell.link(text).orEmpty())
+        val manner = edit(t("Подача и пожелания к тексту (по желанию)", "Manner and wishes for the text (optional)"), Lumen.prefs.getString(key, "").orEmpty(), multiline = true)
         if (ClipsKit.FULL) button(t("📚 Подача из 100 промптов", "📚 A manner from 100 prompts"), style = BtnStyle.TEXT) {
             ClipsKit.templates(this@StudioActivity, { manner.text.toString() }) { manner.setText(it) }
         }
@@ -1155,17 +1170,19 @@ class StudioActivity : LumenBase() {
         check(t("🚀 Сразу подобрать кадры, озвучить и собрать", "🚀 Find the shots, voice and build at once"), whole) { whole = it; Lumen.prefs.edit().putBoolean("cuts_retell_whole", it).apply() }
         muted(t("Все настройки общие с «Клипами»: их можно поменять и в карточках раздела.", "All the settings are shared with the Clips: they can be changed in its cards too."))
         button(t("✨ Пересказать", "✨ Retell"), primary = true) {
-            val link = HtmlRetell.link(box.text.toString()) ?: return@button toast(t("Вставьте ссылку на видео YouTube", "Paste a link to a YouTube video"))
-            if (Llm.geminiKey() == null) return@button toast(t("Нужен ключ Gemini: только он смотрит видео по ссылке (Настройки → ИИ)", "A Gemini key is needed: only it watches videos by a link (Settings → AI)"))
-            Lumen.prefs.edit().putString("cuts_retell_wish", manner.text.toString().trim()).apply()
+            val link = (if (news) NewsRetell.source(box.text.toString()) else HtmlRetell.link(box.text.toString()))
+                ?: return@button toast(if (news) t("Вставьте ссылку на новость или её текст целиком", "Paste a link to the news or its whole text") else t("Вставьте ссылку на видео YouTube", "Paste a link to a YouTube video"))
+            if (Llm.geminiKey() == null) return@button toast(if (news) t("Нужен ключ Gemini: Настройки → ИИ → Google Gemini", "A Gemini key is needed: Settings → AI → Google Gemini") else t("Нужен ключ Gemini: только он смотрит видео по ссылке (Настройки → ИИ)", "A Gemini key is needed: only it watches videos by a link (Settings → AI)"))
+            Lumen.prefs.edit().putString(key, manner.text.toString().trim()).apply()
             CutsPrefs.wish = foot.text.toString().trim()
             CutsPrefs.byPrompt = true
             dismiss()
-            retell(link, manner.text.toString().trim(), whole)
+            retell(link, manner.text.toString().trim(), whole, news)
         }
     }
 
-    private fun retell(link: String, manner: String, whole: Boolean) {
+    /** [link] — the video, or the link or the text of the news when [isNews]. */
+    private fun retell(link: String, manner: String, whole: Boolean, isNews: Boolean) {
         if (busy.isNotEmpty() || StudioJob.running) return toast(t("Дождитесь окончания текущей задачи", "Wait for the current task to end"))
         busy = "ai_script"
         cancel = false
@@ -1173,11 +1190,17 @@ class StudioActivity : LumenBase() {
         autoAll = whole
         render()
         job("ai_script", {
+            val models = ClipsKit.textModels().ifEmpty { HtmlShow.pageModels(Provider.GEMINI.smartModel) }
+            if (isNews) {
+                L.i("studio", "retell the news ${NewsRetell.name(link)}")
+                return@job NewsRetell.read(link, Studio.langName(StudioPrefs.voiceLang.ifEmpty { Settings.lang }), true, models, "studio_cuts_retell",
+                    { if (cancel) throw java.util.concurrent.CancellationException() }, { report("ai_script", it) }, { L.i("studio", it) })
+            }
             report("ai_script", t("Gemini смотрит видео и выписывает суть…", "Gemini watches the video and writes its point…"))
             val channel = runCatching { YouTube.single(link).channel.trim() }.getOrDefault("")
             L.i("studio", "retell $link · channel «$channel»")
             var last: Exception? = null
-            for (m in ClipsKit.textModels().ifEmpty { HtmlShow.pageModels(Provider.GEMINI.smartModel) }) {
+            for (m in models) {
                 if (cancel) throw java.util.concurrent.CancellationException()
                 try {
                     val gist = Llm.complete(Provider.GEMINI, m, "You retell videos precisely.", HtmlRetell.gist(channel, Studio.langName(StudioPrefs.voiceLang.ifEmpty { Settings.lang })), fileUri = link, lowMedia = true, maxTokens = 6000,
@@ -1191,7 +1214,7 @@ class StudioActivity : LumenBase() {
             throw last ?: IllegalStateException(t("Gemini не пересказал видео", "Gemini did not retell the video"))
         }, { e -> busy = ""; render(); err(e) }) { gist ->
             busy = ""
-            topicEdit.setText(HtmlRetell.cutsTopic(gist, manner))
+            topicEdit.setText(if (isNews) HtmlRetell.newsTopic(gist, manner) else HtmlRetell.cutsTopic(gist, manner))
             scriptEdit.setText("")
             StudioPrefs.topic = topicEdit.text.toString()
             StudioPrefs.script = ""

@@ -43,6 +43,7 @@ HtmlStore.kt
 HtmlSubs.kt
 HtmlVoice.kt
 MyVoices.kt
+NewsRetell.kt
 VoiceCast.kt
 VoiceLangs.kt
 VoiceCastUi.kt

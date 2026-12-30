@@ -90,7 +90,7 @@ object RemakeRetell {
 
     /** The page loaded by the phone: its pictures, and its text for when Gemini cannot open the link. */
     private fun fromPage(i: RItem, link: String): RtArticle {
-        val (html, at) = page(i, link) {}
+        val (html, at) = page(i.id, link) {}
         val (title, text, _) = News.article(html, at)
         RemakeLog.i(i.id, "article $at: ${text.length} chars · $title")
         return RtArticle(title, text, Retell.source(at), at, pictures(i.id, Retell.images(html, at), at, RemakeJob.dir(i.id)))
@@ -107,23 +107,31 @@ object RemakeRetell {
     private class NotRead : RuntimeException("Gemini did not open the link")
 
     /** The page of the article behind every "Share" link and redirect: its HTML and address. */
-    private fun page(i: RItem, link: String, say: (String) -> Unit): Pair<String, String> {
+    private fun page(id: String, link: String, say: (String) -> Unit): Pair<String, String> {
         var url = link
         val seen = HashSet<String>()
         while (true) {
             val (html, at) = try {
-                RetellPage.load(i.id, RemakeNews.open(url), say) { h, u -> Retell.hop(h, u) != null || News.article(h, u).second.length >= News.MIN_TEXT }
+                RetellPage.load(id, RemakeNews.open(url), say) { h, u -> Retell.hop(h, u) != null || News.article(h, u).second.length >= News.MIN_TEXT }
             } catch (e: Exception) {
                 if (e is CancellationException || e is InterruptedException) throw e
-                RemakeLog.w(i.id, "page ${url.take(150)}: ${e.message}")
+                RemakeLog.w(id, "page ${url.take(150)}: ${e.message}")
                 throw IllegalStateException(noText(url) + " (${(e.message ?: e.javaClass.simpleName).take(80)})", e)
             }
             seen += url
             val next = Retell.hop(html, at)?.let { Retell.clean(it) }
             if (next == null || next in seen || seen.size > 5) return html to at
-            RemakeLog.i(i.id, "leads to $next")
+            RemakeLog.i(id, "leads to $next")
             url = next
         }
+    }
+
+    /** The title and the text of the article at [link], for the retellings that need no pictures of it. */
+    internal fun text(link: String, say: (String) -> Unit): String {
+        val (html, at) = page("", link, say)
+        val (title, text, _) = News.article(html, at)
+        if (text.length < News.MIN_TEXT) error(noText(at))
+        return title + "\n\n" + text
     }
 
     /** A post of X with its photos, from the service that shows posts inside other sites; null — not given. */
@@ -460,6 +468,31 @@ object RemakeRetell {
         }
         return p.copy(blocks = rest + list)
     }
+}
+
+/** The page of a news for [NewsRetell]: where its link leads and what the phone itself can read. */
+internal object NewsPage {
+    fun follow(link: String): String = RetellPage.follow("", link).let { u ->
+        try { RemakeNews.open(u) } catch (e: Exception) {
+            if (e is CancellationException || e is InterruptedException) throw e
+            RemakeLog.w("", "Google News: ${e.message}")
+            u
+        }
+    }
+
+    /** The text of a post of X; null — not a post or not given. */
+    fun post(url: String): String? {
+        val n = Retell.postId(url) ?: return null
+        return try {
+            Retell.post(String(RetellPage.get(Retell.postUrl(n)).first, Charsets.UTF_8), url)?.let { "${it.source}\n\n${it.text}" }
+        } catch (e: Exception) {
+            if (e is CancellationException || e is InterruptedException) throw e
+            RemakeLog.w("", "post $url: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        }
+    }
+
+    fun text(url: String, say: (String) -> Unit): String = RemakeRetell.text(url, say)
 }
 
 /** Share target "Retell a news": straight to the section with the shared link or text. */

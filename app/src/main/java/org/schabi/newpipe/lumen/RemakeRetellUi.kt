@@ -19,6 +19,13 @@ internal class RemakeRetellUi(private val a: RemakeActivity) {
                 "The easiest way: \"Share\" → \"Пересказать новость\" in a browser or Google. If the site does not open, paste the text itself."))
         }
         c.card {
+            h2(t("Из чего видеоряд", "What the picture is made of"))
+            muted(t("Здесь ниже — ролик из картинок самой статьи. Ту же новость можно рассказать и без них: персонажами в анимации или видеоклипами, подобранными по смыслу. У этих способов свои настройки, они откроются с вашей ссылкой.",
+                "Below is a video of the pictures of the article itself. The same news can be told without them: by characters in an animation or with video clips found by the meaning. These ways have their own settings and open with your link."))
+            button(t("🧩 Пересказать в анимации", "🧩 Retell in an animation"), style = BtnStyle.TONAL) { other { HtmlActivity.retellIntent(a, it, true) } }
+            button(t("🎞 Пересказать через клипы", "🎞 Retell through the Clips"), style = BtnStyle.TONAL) { other { StudioActivity.retellIntent(a, it, true) } }
+        }
+        c.card {
             h2(t("2. Длительность", "2. Length"))
             val own = edit(t("Секунд (от ${Retell.MIN_SEC} до ${Retell.MAX_SEC})", "Seconds (${Retell.MIN_SEC} to ${Retell.MAX_SEC})"), RetellPrefs.sec.toString(), number = true)
             own.addTextChangedListener(a.changed { s -> s.trim().toIntOrNull()?.let { RetellPrefs.sec = it } })
@@ -40,6 +47,12 @@ internal class RemakeRetellUi(private val a: RemakeActivity) {
             with(a) { options(RetellPrefs.opt, full = true, section = false) { o -> RetellPrefs.opt.let { now -> RetellPrefs.opt = o.copy(tail = now.tail, head = now.head, headStyle = now.headStyle, headSrc = now.headSrc) } } }
         }
         c.button(t("🗞 Пересказать новость", "🗞 Retell the news"), primary = true) { start() }
+    }
+
+    /** The same news in another section; an empty field is filled in there. */
+    private fun other(to: (String) -> android.content.Intent) {
+        if (NewsRetell.source(input) == null && YtLink.extractUrl(input) != null) return a.toast(t("Это видео. Для него есть вкладка «＋ Ролик».", "This is a video. Use the \"＋ Video\" tab for it."))
+        a.startActivity(to(input))
     }
 
     private fun start() {

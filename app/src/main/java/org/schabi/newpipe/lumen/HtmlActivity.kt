@@ -41,9 +41,11 @@ class HtmlActivity : LumenBase() {
         private const val TASK = HtmlJob.KEY
         private const val EXTRA_EID = "eid"
         private const val EXTRA_RETELL = "retell"
+        private const val EXTRA_NEWS = "news"
 
-        /** The section with the retelling sheet open for a shared [text]. */
-        fun retellIntent(ctx: Context, text: String): Intent = Intent(ctx, HtmlActivity::class.java).putExtra(EXTRA_RETELL, text)
+        /** The section with the retelling sheet open for a shared [text]: a video, or a [news] when it is not one. */
+        fun retellIntent(ctx: Context, text: String, news: Boolean = HtmlRetell.link(text) == null && NewsRetell.source(text) != null): Intent =
+            Intent(ctx, HtmlActivity::class.java).putExtra(EXTRA_RETELL, text).putExtra(EXTRA_NEWS, news)
 
         fun open(ctx: Context, pid: String? = null) = ctx.startActivity(Intent(ctx, HtmlActivity::class.java).putExtra(EXTRA_PID, pid))
 
@@ -95,7 +97,7 @@ class HtmlActivity : LumenBase() {
         eid = savedInstanceState?.getString("html_eid") ?: intent.getStringExtra(EXTRA_EID).orEmpty()
         BgTasks.watchers += watcher
         render()
-        if (savedInstanceState == null) intent.getStringExtra(EXTRA_RETELL)?.let { retellSheet(it, null) }
+        if (savedInstanceState == null) intent.getStringExtra(EXTRA_RETELL)?.let { retellSheet(it, null, intent.getBooleanExtra(EXTRA_NEWS, false)) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -170,6 +172,7 @@ class HtmlActivity : LumenBase() {
             "Videos of HTML5 animations with a voice-over. A project is a series with the same heroes: load a template from Gemini or another AI once, and Gemini makes the next videos by it."))
         c.button(t("➕ Новый проект", "➕ New project"), primary = true) { newProject() }
         c.button(t("🎬 Пересказ видео в анимации", "🎬 Retell a video in an animation"), style = BtnStyle.TONAL) { retellSheet(clip(), null) }
+        c.button(t("🗞 Пересказ новости в анимации", "🗞 Retell a news in an animation"), style = BtnStyle.TONAL) { retellSheet(NewsRetell.link(clip()), null, news = true) }
         val all = store.list()
         finished(c, all)
         if (all.isEmpty()) c.empty(t("Проектов пока нет", "No projects yet"), t("Создайте первый — внутри будет короткая инструкция, как получить шаблон.", "Create the first one — it explains how to get a template."))
@@ -464,6 +467,7 @@ class HtmlActivity : LumenBase() {
                 button(t("✨ Продолжить шаблон в Gemini", "✨ Continue the template with Gemini"), primary = true) { continueTemplate(p) }
                 button(t("⧉ Сделать в чате (Gemini, ChatGPT, Claude)", "⧉ Do it in a chat (Gemini, ChatGPT, Claude)"), style = BtnStyle.TEXT) { chatSheet(p, tpl) }
                 button(t("🎬 Пересказ видео YouTube с этими героями", "🎬 Retell a YouTube video with these heroes"), style = BtnStyle.TONAL) { retellSheet(clip(), p.id) }
+                button(t("🗞 Пересказ новости с этими героями", "🗞 Retell a news with these heroes"), style = BtnStyle.TONAL) { retellSheet(NewsRetell.link(clip()), p.id, news = true) }
                 row(
                     btn(ctx, t("📂 Загрузить файл", "📂 Load a file"), style = BtnStyle.TEXT) { pick(REQ_HTML, "*/*") },
                     btn(ctx, t("📥 Вставить код", "📥 Paste the code"), style = BtnStyle.TEXT) { paste(null) }
@@ -714,30 +718,35 @@ class HtmlActivity : LumenBase() {
         return html
     }
 
-    // ---------- a retelling of a YouTube video ----------
+    // ---------- a retelling of a YouTube video or a news ----------
 
     private val prefs get() = Lumen.prefs
 
-    /** The retelling of a video: a new template, or a new video of a series [target] with a template. */
-    private fun retellSheet(text: String?, target: String?) {
+    /** The retelling of a video or a [news]: a new template, or a new video of a series [target] with a template. */
+    private fun retellSheet(text: String?, target: String?, news: Boolean = false) {
+        // a news has its own style and wishes
+        val key = if (news) "html_news" else "html_retell"
         saveInputs()
         val series = store.list().filter { it.template != null }
         var into = target?.takeIf { id -> series.any { it.id == id } }.orEmpty()
-        var style = prefs.getString("html_retell_style", "motion") ?: "motion"
+        var style = prefs.getString(key + "_style", null) ?: if (news) "news" else "motion"
         var lang = prefs.getString("html_retell_lang", "en") ?: "en"
         var shown = prefs.getString("html_retell_vlang", lang) ?: lang
         var secs = prefs.getInt("html_retell_sec", 45)
         var aspect = StudioAspect.PORTRAIT
-        bottomSheet(t("🎬 Пересказ видео в анимации", "🎬 Retelling a video in an animation")) { dismiss ->
-            muted(t("Gemini посмотрит видео YouTube и перескажет его суть в HTML5-анимации: персонажи, сцены, движения. Дальше — озвучка и сборка как обычно. Новая анимация станет шаблоном серии: следующие пересказы можно делать с теми же героями.",
+        bottomSheet(if (news) t("🗞 Пересказ новости в анимации", "🗞 Retelling a news in an animation") else t("🎬 Пересказ видео в анимации", "🎬 Retelling a video in an animation")) { dismiss ->
+            muted(if (news) t("Gemini откроет ссылку, прочитает новость и перескажет её в HTML5-анимации: персонажи, сцены, движения. Картинки сайта не нужны. Дальше — озвучка и сборка как обычно. Новая анимация станет шаблоном серии: следующие новости можно рассказывать с теми же героями.",
+                "Gemini opens the link, reads the news and retells it in an HTML5 animation: characters, scenes, moves. The pictures of the site are not needed. Then the voice-over and the build as usual. A new animation becomes the template of a series: the next news may keep its heroes.")
+            else t("Gemini посмотрит видео YouTube и перескажет его суть в HTML5-анимации: персонажи, сцены, движения. Дальше — озвучка и сборка как обычно. Новая анимация станет шаблоном серии: следующие пересказы можно делать с теми же героями.",
                 "Gemini watches a YouTube video and retells its point in an HTML5 animation: characters, scenes, moves. Then the voice-over and the build as usual. A new animation becomes the template of a series: the next retellings may keep its heroes."))
-            val box = edit(t("Ссылка на видео YouTube", "Link to a YouTube video"), HtmlRetell.link(text).orEmpty())
+            val box = if (news) edit(t("Ссылка на новость или её текст целиком", "A link to the news or its whole text"), NewsRetell.source(text).orEmpty(), multiline = true).apply { maxLines = 6 }
+                else edit(t("Ссылка на видео YouTube", "Link to a YouTube video"), HtmlRetell.link(text).orEmpty())
             add(text(ctx, t("Куда", "Where to"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
             add(choiceChips(ctx, listOf("" to t("✨ Новый шаблон", "✨ A new template")) + series.map { it.id to "🧩 " + it.name.take(28) }, into) { into = it }, 4)
             add(text(ctx, t("Стиль", "Style"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
             add(choiceChips(ctx, HtmlRetell.STYLES.map { it.id to it.name }, style) { style = it }, 4)
             promoChips(this)
-            val wishBox = edit(t("Пожелания: персонажи, тон, что выделить (по желанию)", "Wishes: characters, tone, what to stress (optional)"), prefs.getString("html_retell_wish", "").orEmpty(), multiline = true)
+            val wishBox = edit(t("Пожелания: персонажи, тон, что выделить (по желанию)", "Wishes: characters, tone, what to stress (optional)"), prefs.getString(key + "_wish", "").orEmpty(), multiline = true)
             if (ClipsKit.FULL) button(t("📚 Готовые промпты и мои", "📚 Ready prompts and mine"), style = BtnStyle.TEXT) {
                 ClipsKit.templates(this@HtmlActivity, { wishBox.text.toString() }) { wishBox.setText(it) }
             }
@@ -763,18 +772,19 @@ class HtmlActivity : LumenBase() {
             var whole = prefs.getBoolean("html_retell_whole", true)
             check(t("🚀 Сразу озвучить в Gemini и собрать видео в галерею", "🚀 Voice with Gemini and build the video into the gallery at once"), whole) { whole = it; prefs.edit().putBoolean("html_retell_whole", it).apply() }
             fun ready(): String? {
-                val link = HtmlRetell.link(box.text.toString()) ?: return null.also { toast(t("Вставьте ссылку на видео YouTube", "Paste a link to a YouTube video")) }
-                prefs.edit().putString("html_retell_style", style).putString("html_retell_lang", lang).putString("html_retell_vlang", shown).putInt("html_retell_sec", secs)
-                    .putString("html_retell_wish", wishBox.text.toString().trim()).apply()
+                val link = (if (news) NewsRetell.source(box.text.toString()) else HtmlRetell.link(box.text.toString()))
+                    ?: return null.also { toast(if (news) t("Вставьте ссылку на новость или её текст целиком", "Paste a link to the news or its whole text") else t("Вставьте ссылку на видео YouTube", "Paste a link to a YouTube video")) }
+                prefs.edit().putString(key + "_style", style).putString("html_retell_lang", lang).putString("html_retell_vlang", shown).putInt("html_retell_sec", secs)
+                    .putString(key + "_wish", wishBox.text.toString().trim()).apply()
                 return link
             }
             button(t("✨ Пересказать в Gemini", "✨ Retell with Gemini"), primary = true) {
                 val link = ready() ?: return@button
-                if (!Provider.GEMINI.isConfigured) return@button err(IllegalStateException(t("Видео YouTube смотрит только Gemini: добавьте ключ в Настройки → ИИ → Google Gemini.", "Only Gemini watches YouTube videos: add its key in Settings → AI → Google Gemini.")))
+                if (!Provider.GEMINI.isConfigured) return@button err(IllegalStateException(if (news) t("Новость читает и рисует Gemini: добавьте ключ в Настройки → ИИ → Google Gemini.", "Gemini reads and draws the news: add its key in Settings → AI → Google Gemini.") else t("Видео YouTube смотрит только Gemini: добавьте ключ в Настройки → ИИ → Google Gemini.", "Only Gemini watches YouTube videos: add its key in Settings → AI → Google Gemini.")))
                 dismiss()
                 val p = store.get(into) ?: store.create(t("🎬 Пересказ", "🎬 Retelling"), aspect, now())
                 enter(p.id)
-                retell(p.id, link, HtmlRetell.style(style), wishBox.text.toString(), lang, shown, secs, whole, several, subs)
+                retell(p.id, link, HtmlRetell.style(style), wishBox.text.toString(), lang, shown, secs, whole, several, subs, news)
             }
             button(t("⧉ Запрос для чата Gemini (новый шаблон)", "⧉ Request for the Gemini chat (a new template)"), style = BtnStyle.TEXT) {
                 val link = ready() ?: return@button
@@ -782,9 +792,9 @@ class HtmlActivity : LumenBase() {
                 val p = store.create(t("🎬 Пересказ", "🎬 Retelling"), aspect, now())
                 enter(p.id)
                 store.edit(p.id, now()) { it.copy(lang = lang) }
-                copyRequest(link + "\n\n" + HtmlRetell.newBrief(HtmlRetell.style(style), wishBox.text.toString(), secs, retellLangs(shown, lang), aspect, promos, frameId))
-                note = t("Запрос со ссылкой скопирован. Вставьте его в Gemini (лучше модель Pro), скачайте файл .html или скопируйте код и вернитесь сюда — Lumen увидит его.",
-                    "The request with the link is copied. Paste it into Gemini (the Pro model is better), download the .html file or copy the code and come back here — Lumen sees it.")
+                copyRequest((if (news) "" else link + "\n\n") + HtmlRetell.newBrief(HtmlRetell.style(style), wishBox.text.toString(), secs, retellLangs(shown, lang), aspect, promos, frameId, news = if (news) link else ""))
+                note = t("Запрос скопирован. Вставьте его в Gemini (лучше модель Pro), скачайте файл .html или скопируйте код и вернитесь сюда — Lumen увидит его.",
+                    "The request is copied. Paste it into Gemini (the Pro model is better), download the .html file or copy the code and come back here — Lumen sees it.")
                 render()
             }
         }
@@ -874,7 +884,8 @@ class HtmlActivity : LumenBase() {
     private fun retellLangs(shown: String, lang: String) = HtmlRetell.Langs(Studio.langName(shown), Studio.langName(lang),
         VoiceTone.of(StudioPrefs.tone).takeIf { it.id != VoiceTone.DEFAULT }?.let { "${it.ru} (${it.sayRu})" }.orEmpty())
 
-    private fun retell(pid: String, link: String, style: HtmlRetell.Style, wish: String, lang: String, shown: String, secs: Int, whole: Boolean, several: Boolean, subs: Boolean) {
+    /** [link] — the video, or the link or the text of the news when [isNews]. */
+    private fun retell(pid: String, link: String, style: HtmlRetell.Style, wish: String, lang: String, shown: String, secs: Int, whole: Boolean, several: Boolean, subs: Boolean, isNews: Boolean) {
         val prov = Provider.GEMINI
         val p = store.edit(pid, now()) { it.copy(lang = lang) } ?: return
         lastError = ""
@@ -885,23 +896,28 @@ class HtmlActivity : LumenBase() {
         val log = { s: String -> lines += s; HtmlLog.i(p.id, "", "retell: $s") }
         val side = side
         var made: HtmlEpisode? = null
-        BgTasks.run(this, TASK + p.id, t("Пересказ видео", "Retelling a video"), intent(this, p.id, ""), { task ->
+        BgTasks.run(this, TASK + p.id, if (isNews) t("Пересказ новости", "Retelling a news") else t("Пересказ видео", "Retelling a video"), intent(this, p.id, ""), { task ->
           val (html, title) = run {
             val say = { s: String -> BgTasks.progress(task.key, s) }
             val language = Studio.langName(lang)
             val langs = retellLangs(shown, lang)
             val tpl = p.template
             // the channel of the video is not named in the retelling: its name is asked for and looked for afterwards
-            val channel = runCatching { YouTube.single(link).channel.trim() }.getOrDefault("")
-            log("retell $link · ${style.id} · picture $shown · voice $lang · tone ${StudioPrefs.tone} · $secs s · channel «$channel» · " + (if (tpl == null) "new template" else "series ${p.name}"))
+            val channel = if (isNews) "" else runCatching { YouTube.single(link).channel.trim() }.getOrDefault("")
+            log("retell ${NewsRetell.name(link)} · ${style.id} · picture $shown · voice $lang · tone ${StudioPrefs.tone} · $secs s · channel «$channel» · " + (if (tpl == null) "new template" else "series ${p.name}"))
+            // Gemini reads the news once; the models that draw get its facts and open nothing
+            val news = if (isNews) NewsRetell.read(link, language, false, HtmlShow.pageModels(prov.smartModel), "studio_html_retell", { BgTasks.checkpoint() }, say, log) else ""
+            if (isNews) log("news: " + news.replace("\n", " | ").take(1500))
+            // null for a news: there is no video to watch
+            val video = link.takeIf { !isNews }
             if (tpl == null) {
-                val user = HtmlRetell.newBrief(style, wish, secs, langs, p.aspect, promos, frameId, channel)
+                val user = HtmlRetell.newBrief(style, wish, secs, langs, p.aspect, promos, frameId, channel, news)
                 // a light model draws a bare page: the next one is asked, the bare page is kept for the worst case
                 var plain: Pair<String, String>? = null
                 try {
-                    busy(HtmlShow.pageModels(prov.smartModel), say, log) { m ->
-                        say(t("Gemini смотрит видео и рисует анимацию… обычно 2–5 минут", "Gemini watches the video and draws the animation… usually 2–5 minutes"))
-                        val html = ask(task, prov, m, user, link)
+                    busy(HtmlShow.pageModels(prov.smartModel), say, log, video != null) { m ->
+                        say(if (isNews) t("Gemini рисует анимацию по новости… обычно 2–5 минут", "Gemini draws an animation of the news… usually 2–5 minutes") else t("Gemini смотрит видео и рисует анимацию… обычно 2–5 минут", "Gemini watches the video and draws the animation… usually 2–5 minutes"))
+                        val html = ask(task, prov, m, user, video)
                         log("page by $m: ${html.length} B")
                         if (HtmlRetell.bare(html)) {
                             if (plain == null) plain = html to m
@@ -916,26 +932,26 @@ class HtmlActivity : LumenBase() {
                 }
             } else {
                 val old = store.html(p.id, tpl.id)
-                val story = busy(HtmlShow.pageModels(prov.smartModel), say, log) { m ->
-                    say(t("Gemini смотрит видео и пишет сценарий…", "Gemini watches the video and writes the script…"))
-                    Llm.complete(prov, m, "You are a scriptwriter of short animated videos.", HtmlRetell.storyBrief(HtmlShow.info(old).heroes, style, wish, secs, langs, promos, frameId, channel),
-                        fileUri = link, lowMedia = true, maxTokens = 8_000, task = "studio_html_retell", pid = "studio", media = MediaOpts(thinkingLevel = "low"), neighbours = false).text.trim()
+                val story = busy(HtmlShow.pageModels(prov.smartModel), say, log, video != null) { m ->
+                    say(if (isNews) t("Gemini пишет сценарий по новости…", "Gemini writes a script of the news…") else t("Gemini смотрит видео и пишет сценарий…", "Gemini watches the video and writes the script…"))
+                    Llm.complete(prov, m, "You are a scriptwriter of short animated videos.", HtmlRetell.storyBrief(HtmlShow.info(old).heroes, style, wish, secs, langs, promos, frameId, channel, news),
+                        fileUri = video, lowMedia = video != null, maxTokens = 8_000, task = "studio_html_retell", pid = "studio", media = MediaOpts(thinkingLevel = "low"), neighbours = false).text.trim()
                 }
                 log("story: " + story.replace("\n", " | ").take(1500))
                 val title = HtmlRetell.title(story)
-                val topic = t("Пересказ видео. Сценарий:\n", "A retelling of a video. The script:\n") + story
+                val topic = (if (isNews) t("Пересказ новости. Сценарий:\n", "A retelling of a news. The script:\n") else t("Пересказ видео. Сценарий:\n", "A retelling of a video. The script:\n")) + story
                 (if (!HtmlEdit.usable(old)) ask(task, prov, HtmlShow.nextBrief(old, topic, "", secs, language, p.aspect), old, 0.5, log)
-                else HtmlMaker(app, prov, p, old, say, log).make({ seen -> HtmlShow.nextEdits(old, topic, "", secs, language, p.aspect, seen) }, title.ifBlank { link }, 0.85).let {
+                else HtmlMaker(app, prov, p, old, say, log).make({ seen -> HtmlShow.nextEdits(old, topic, "", secs, language, p.aspect, seen) }, title.ifBlank { NewsRetell.name(link) }, 0.85).let {
                     HtmlJob.templates[p.id] = it.before
                     it.html
                 }).let { h -> if (HtmlRetell.names(h, channel)) HtmlMaker(app, prov, p, h, say, log).scrub(HtmlShow.pageModels(prov.smartModel).first(), h, channel) else h } to title
             }
           }
             // the animation is kept before the voice: a failed voice or build does not lose it
-            val e = store.add(p.id, html, link, now(), title) ?: throw CancellationException()
+            val e = store.add(p.id, html, NewsRetell.name(link), now(), title) ?: throw CancellationException()
             made = e
             synchronized(lines) { lines.forEach { HtmlLog.i(p.id, e.id, it) } }
-            if (p.template == null) store.edit(p.id, now()) { it.copy(name = "🎬 " + e.name.take(50)) }
+            if (p.template == null) store.edit(p.id, now()) { it.copy(name = (if (isNews) "🗞 " else "🎬 ") + e.name.take(50)) }
             if (whole) {
                 // one voice or several, and the subtitles, as the retelling sheet chose
                 castChosen(p.id)
@@ -985,13 +1001,13 @@ class HtmlActivity : LumenBase() {
     }
 
     /** [work] with the models in turn while they are busy or out of their limit (worker thread). */
-    private fun <T> busy(models: List<String>, say: (String) -> Unit, log: (String) -> Unit, work: (String) -> T): T {
+    private fun <T> busy(models: List<String>, say: (String) -> Unit, log: (String) -> Unit, video: Boolean, work: (String) -> T): T {
         var last: Exception? = null
         for (m in models) try {
             return work(m)
         } catch (e: LlmException) {
             log("$m: HTTP ${e.code}: ${e.message}")
-            if (e.code != 429 && e.code != 404 && e.code !in 500..599) throw IllegalStateException(t("Gemini не открыл видео: ", "Gemini could not open the video: ") + e.message + t(". Видео должно быть открытым, не приватным и не слишком длинным.", ". The video must be public, not private and not too long."), e)
+            if (e.code != 429 && e.code != 404 && e.code !in 500..599) throw if (!video) e else IllegalStateException(t("Gemini не открыл видео: ", "Gemini could not open the video: ") + e.message + t(". Видео должно быть открытым, не приватным и не слишком длинным.", ". The video must be public, not private and not too long."), e)
             last = e
             say(t("Модель занята, пробую следующую…", "The model is busy, trying the next one…"))
         } catch (e: IllegalStateException) {

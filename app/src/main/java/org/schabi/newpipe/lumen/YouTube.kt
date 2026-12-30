@@ -15,6 +15,7 @@ import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
 import org.schabi.newpipe.extractor.comments.CommentsInfo
 import org.schabi.newpipe.extractor.comments.CommentsInfoItem
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.search.SearchExtractor
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -106,8 +107,15 @@ object YouTube {
             // is left alone: NewPipe parses "2 days ago" in that language, and rare ones would lose upload dates.
             val ex = yt.getSearchExtractor(handler)
             if (f.country.isNotBlank()) ex.forceContentCountry(ContentCountry(f.country))
-            ex.fetchPage()
-            val first = ex.initialPage
+            // nothing for one query (often with a short period) is not a failure of the whole search: the other queries go on
+            val first = try {
+                ex.fetchPage()
+                ex.initialPage
+            } catch (e: SearchExtractor.NothingFoundException) {
+                L.i("yt", "search: nothing for \"$q\"")
+                onProgress(result.size, q)
+                continue
+            }
             var items: List<InfoItem> = first.items
             var next: Page? = if (first.hasNextPage()) first.nextPage else null
             var taken = 0

@@ -293,8 +293,8 @@ class HtmlActivity : LumenBase() {
                 (if (i.heroes.isNotEmpty()) " · " + i.heroes.joinToString(", ") else "") + (if (p.template?.id == e.id) t(" · шаблон серии", " · template of the series") else ""))
             HtmlShow.problems(html).forEach { muted("⚠ $it") }
             if (HtmlJob.id(p.id, e.id) in HtmlJob.still) {
-                add(text(ctx, t("⚠ Анимация почти не двигается: кадры в начале, середине и конце одинаковые. Скорее всего, ИИ потерял часть кода. Верните прежнюю версию или загрузите исходный файл.",
-                    "⚠ The animation hardly moves: its frames are the same all along. Most likely the AI lost a part of the code. Bring the previous version back or load the original file."), 14f, color = Palette.BAD), 6)
+                add(text(ctx, t("⚠ Анимация почти не двигается: кадры в начале, середине и конце одинаковые. Если в браузере она идёт, страница, видимо, ждёт нажатия «Play», а Lumen не узнал кнопку: добавьте ей атрибут data-lumen-start. Иначе ИИ мог потерять часть кода: верните прежнюю версию или загрузите исходный файл.",
+                    "⚠ The animation hardly moves: its frames are the same all along. If it plays in a browser, the page probably waits for a tap on Play and Lumen did not recognise the button: give it the data-lumen-start attribute. Otherwise the AI may have lost a part of the code: bring the previous version back or load the original file."), 14f, color = Palette.BAD), 6)
                 if (idle) button(t("📂 Заменить исходным файлом", "📂 Replace with the original file"), style = BtnStyle.TONAL) { pick(REQ_SWAP, "*/*") }
             }
             if (idle && store.prevFile(p.id, e.id).exists()) button(t("↩ Вернуть прежнюю анимацию", "↩ Bring the previous animation back"), style = BtnStyle.TEXT) { replaced(p.id, e.id, store.prevFile(p.id, e.id).readText()) }

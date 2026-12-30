@@ -71,6 +71,9 @@ class EndingTest {
         assertEquals("", Endings.langOf(de, "", ""))
         assertEquals("de", Endings.langOf(de, "de", ""))
         assertEquals("de", Endings.langOf(de, "", "de"))
+        // the setting is "auto", but the text came out in Tatar
+        assertEquals("tt", Endings.langOf(tt, "ru", ""))
+        assertEquals("ky", Endings.langOf(listOf("Бүгүн жаңы унаа жөнүндө сүйлөшөбүз"), "ky", ""))
     }
 
     @Test

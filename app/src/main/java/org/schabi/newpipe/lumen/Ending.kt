@@ -30,6 +30,9 @@ object Endings {
     const val TASK = "voice_ending"
     val SCHEMA: JSONObject get() = JSONObject("""{"type":"OBJECT","properties":{"text":{"type":"STRING"}},"required":["text"]}""")
 
+    private val GUESSED = setOf("", "ru", "en")
+    private val OWN_LETTERS = setOf("tt", "ba", "kk", "uk")
+
     fun clean(s: String): String = s.replace(Regex("\\s+"), " ").trim()
 
     /**
@@ -37,7 +40,10 @@ object Endings {
      * author's setting. "" — not sure: Latin letters alone do not tell German from English.
      */
     fun langOf(says: List<String>, made: String, chosen: String): String {
-        val l = VoiceLangs.read(says.joinToString(" "), made, chosen) ?: return chosen
+        val text = says.joinToString(" ")
+        // the author asked for it in the prompt, the setting is "auto": letters of its own tell more than a guess
+        if (chosen.isBlank() && made in GUESSED) VoiceLangs.of(text)?.takeIf { it in OWN_LETTERS }?.let { return it }
+        val l = VoiceLangs.read(text, made, chosen) ?: return chosen
         return if (l == "en" && made.isBlank() && chosen.isBlank()) "" else l
     }
 

@@ -39,6 +39,43 @@ object HtmlRetell {
                 "ритмичные переходы под смысл фраз, два цвета и акцент.")
     )
 
+    /** A device of promotion: id, Russian and English names, what Gemini is asked to do. */
+    class Promo(val id: String, val ru: String, val en: String, val ask: String) {
+        val name: String get() = t(ru, en)
+    }
+
+    /** Devices that hold a viewer of Shorts: a hook in the first seconds, a reason to watch to the end, to comment, to come back. */
+    val PROMOS = listOf(
+        Promo("shock", "⚡ Шок-факт с 1-й секунды", "⚡ A shock fact in second 1",
+            "Хук: первая фраза и первый кадр — самый неожиданный факт или цифра из видео, крупно и в движении, без вступлений и приветствий."),
+        Promo("question", "❓ Вопрос зрителю", "❓ A question to the viewer",
+            "Хук: ролик начинается с короткого вопроса прямо к зрителю, на который хочется узнать ответ; ответ — ближе к концу."),
+        Promo("myth", "🚫 Разрушаем миф", "🚫 Busting a myth",
+            "Хук: «Все думают, что …, но на самом деле …» — в первые 2 секунды, с перечёркнутым неверным утверждением на экране."),
+        Promo("result", "🏁 Сначала результат", "🏁 The result first",
+            "Хук: покажи финал или итог в первые 2 секунды, потом «как к этому пришли»."),
+        Promo("list", "🔢 Список с отсчётом", "🔢 A countdown list",
+            "Структура: «N вещей / способов / фактов» с крупными номерами на экране, лучшее — последним."),
+        Promo("pov", "👀 POV / от первого лица", "👀 POV",
+            "Подача: «POV: ты …» — зритель становится героем ситуации, надпись POV в первом кадре."),
+        Promo("loop", "🔁 Открытая интрига", "🔁 An open loop",
+            "Удержание: в начале пообещай что-то («а в конце — самое странное»), раскрой это только в последней сцене."),
+        Promo("pace", "🎞 Смена плана каждые 1–2 с", "🎞 A new shot every 1–2 s",
+            "Удержание: каждые 1–2 секунды — смена плана, наезд, новая надпись или реакция героя; никаких статичных пауз."),
+        Promo("title", "🏷 Заголовок-обещание", "🏷 A promise title",
+            "Крупный заголовок-обещание пользы в первые 2 секунды (до 5 слов), читается без звука."),
+        Promo("seamless", "♾ Бесшовная петля", "♾ A seamless loop",
+            "Петля: последний кадр и последняя фраза плавно переходят в первые, чтобы ролик хотелось пересмотреть."),
+        Promo("comment", "💬 Вопрос для комментариев", "💬 A question for comments",
+            "Финал: спорный или личный вопрос к зрителю для комментариев, крупно на экране и в речи."),
+        Promo("follow", "➕ Подписка на серию", "➕ Follow the series",
+            "Финал: короткий призыв подписаться, чтобы не пропустить следующую серию, с тизером её темы.")
+    )
+
+    /** What the request says about the chosen [ids] of [PROMOS]; "" — none chosen. */
+    fun promo(ids: Collection<String>): String = PROMOS.filter { it.id in ids }.takeIf { it.isNotEmpty() }
+        ?.joinToString("\n", "Продвижение (обязательно):\n") { "• " + it.ask }.orEmpty()
+
     fun style(id: String): Style = STYLES.firstOrNull { it.id == id } ?: STYLES.first()
 
     private val LINK = Regex("https?://(?:www\\.|m\\.|music\\.)?(?:youtube\\.com|youtu\\.be)/\\S+", RegexOption.IGNORE_CASE)
@@ -54,28 +91,35 @@ object HtmlRetell {
         "имена, цифры и факты, которые там прозвучали. Пересказывай только то, что есть в видео: ничего не придумывай и не спорь с ним. " +
         "Текст диктора — пересказ своими словами, живо и коротко, с крючком в первой фразе, а не перевод речи по кусочкам."
 
-    private fun task(style: Style, wish: String, seconds: Int, lang: String, aspect: StudioAspect): String = buildString {
+    /** Languages of the picture and of the voice, and the manner of the narrator ([tone] "" — none chosen). */
+    class Langs(val picture: String, val voice: String, val tone: String = "") {
+        fun say(): String = (if (picture == voice) "Язык речи и надписей: $voice.\n" else "Язык надписей в кадре (заголовки, подписи, цифры, имена): $picture. Язык текста диктора и реплик (say в паспорте): $voice.\n") +
+            (if (tone.isBlank()) "" else "Тон диктора: $tone — пиши текст в этом тоне.\n")
+    }
+
+    private fun task(style: Style, wish: String, seconds: Int, lang: Langs, aspect: StudioAspect, promos: Collection<String>): String = buildString {
         append("Стиль: ").append(style.ask).append('\n')
         if (wish.isNotBlank()) append("Пожелания автора (главное): ").append(wish.trim()).append('\n')
+        promo(promos).takeIf { it.isNotEmpty() }?.let { append(it).append('\n') }
         append("Кадр ").append(aspect.label).append(", для просмотра на телефоне; длина около ").append(seconds).append(" секунд, текста диктора — примерно ")
             .append((seconds * HtmlShow.WORDS_PER_SEC).toInt()).append(" слов.\n")
-        append("Язык речи и надписей: ").append(lang).append(".\n")
+        append(lang.say())
     }
 
     /** A new animation of the video: it becomes the template of a series. */
-    fun newBrief(style: Style, wish: String, seconds: Int, lang: String, aspect: StudioAspect): String = HtmlShow.protocolFor(aspect) +
+    fun newBrief(style: Style, wish: String, seconds: Int, lang: Langs, aspect: StudioAspect, promos: Collection<String> = emptyList()): String = HtmlShow.protocolFor(aspect) +
         "\n\nЗАДАНИЕ. Перескажи суть видео по ссылке в анимации. " + WATCH + "\n" +
         "Разработай: персонажей (разный силуэт, цвет и характер, у каждого свой предмет или жест; по ним узнают серию, они будут и в следующих роликах), " +
         "место и стиль, раскадровку по сценам и движения: персонажи действуют и реагируют, графика и надписи раскрывают факты, а не повторяют речь. " +
         "Персонажей и их части рисуй отдельными функциями и группами с понятными именами — по ним потом сделают новые выпуски.\n" +
-        task(style, wish, seconds, lang, aspect)
+        task(style, wish, seconds, lang, aspect, promos)
 
     /** What Gemini says about the video before a template of a series is edited for it. */
-    fun storyBrief(heroes: List<String>, style: Style, wish: String, seconds: Int, lang: String): String =
+    fun storyBrief(heroes: List<String>, style: Style, wish: String, seconds: Int, lang: Langs, promos: Collection<String> = emptyList()): String =
         "ЗАДАНИЕ. " + WATCH + "\nНапиши по нему сценарий ролика той же длины для анимированной серии" +
             (if (heroes.isEmpty()) "" else " с героями: " + heroes.joinToString(", ")) + ". Герои серии разыгрывают суть видео: кто что делает и говорит в каждой сцене.\n" +
-            "Длина около $seconds секунд, текста диктора — примерно ${(seconds * HtmlShow.WORDS_PER_SEC).toInt()} слов. Язык речи и надписей: $lang.\n" +
-            "Стиль: ${style.ask}\n" + (if (wish.isBlank()) "" else "Пожелания автора (главное): ${wish.trim()}\n") +
+            "Длина около $seconds секунд, текста диктора — примерно ${(seconds * HtmlShow.WORDS_PER_SEC).toInt()} слов. " + lang.say() +
+            "Стиль: ${style.ask}\n" + (if (wish.isBlank()) "" else "Пожелания автора (главное): ${wish.trim()}\n") + promo(promos).let { if (it.isEmpty()) "" else it + "\n" } +
             "Ответ — обычным текстом, без кода: первой строкой короткое название ролика, дальше 4–8 сцен: секунды, что в кадре (действия героев, предметы, графика, надписи), реплика."
 
     /** A page too small for characters and scenes (a light model drew a few boxes). */

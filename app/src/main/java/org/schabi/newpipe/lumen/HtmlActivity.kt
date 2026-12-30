@@ -457,6 +457,7 @@ class HtmlActivity : LumenBase() {
                 "Gemini gets the file of the template \"${tpl.name}\" with its frames and sends only edits: the drawing of the heroes stays yours, the story, scenes and text are new. Then Lumen checks the page and compares the frames with the template."))
             topicBox = edit(t("Тема нового ролика", "Topic of the new video"), topic, multiline = true)
             wishBox = edit(t("Пожелания: что делают герои, тон (по желанию)", "Wishes: what the heroes do, the tone (optional)"), wish, multiline = true)
+            promoChips(this)
             if (ClipsKit.FULL) button(t("📚 Готовые промпты и мои", "📚 Ready prompts and mine"), style = BtnStyle.TEXT) {
                 ClipsKit.templates(this@HtmlActivity, { wishBox?.text?.toString().orEmpty() }) { wishBox?.setText(it) }
             }
@@ -726,6 +727,7 @@ class HtmlActivity : LumenBase() {
         var into = target?.takeIf { id -> series.any { it.id == id } }.orEmpty()
         var style = prefs.getString("html_retell_style", "motion") ?: "motion"
         var lang = prefs.getString("html_retell_lang", "en") ?: "en"
+        var shown = prefs.getString("html_retell_vlang", lang) ?: lang
         var secs = prefs.getInt("html_retell_sec", 45)
         var aspect = StudioAspect.PORTRAIT
         bottomSheet(t("🎬 Пересказ видео в анимации", "🎬 Retelling a video in an animation")) { dismiss ->
@@ -736,11 +738,17 @@ class HtmlActivity : LumenBase() {
             add(choiceChips(ctx, listOf("" to t("✨ Новый шаблон", "✨ A new template")) + series.map { it.id to "🧩 " + it.name.take(28) }, into) { into = it }, 4)
             add(text(ctx, t("Стиль", "Style"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
             add(choiceChips(ctx, HtmlRetell.STYLES.map { it.id to it.name }, style) { style = it }, 4)
+            promoChips(this)
             val wishBox = edit(t("Пожелания: персонажи, тон, что выделить (по желанию)", "Wishes: characters, tone, what to stress (optional)"), prefs.getString("html_retell_wish", "").orEmpty(), multiline = true)
             if (ClipsKit.FULL) button(t("📚 Готовые промпты и мои", "📚 Ready prompts and mine"), style = BtnStyle.TEXT) {
                 ClipsKit.templates(this@HtmlActivity, { wishBox.text.toString() }) { wishBox.setText(it) }
             }
-            spinner(t("🌐 Язык", "🌐 Language"), VoiceLangs.ALL.filter { it.first.isNotEmpty() }.map { (id, r, e) -> id to if (Settings.lang == "ru") r else e }, lang) { lang = it }
+            val langs = VoiceLangs.ALL.filter { it.first.isNotEmpty() }.map { (id, r, e) -> id to if (Settings.lang == "ru") r else e }
+            spinner(t("🖼 Язык надписей в кадре", "🖼 Language of the writing on screen"), langs, shown) { shown = it }
+            spinner(t("🎙 Язык сценария и озвучки", "🎙 Language of the script and voice"), langs, lang) { lang = it }
+            add(text(ctx, t("Тон озвучки", "Tone of the voice"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+            add(choiceChips(ctx, VoiceTone.ALL.map { it.id to VoiceTone.label(it, Settings.lang == "ru") }, VoiceTone.of(StudioPrefs.tone).id) { StudioPrefs.tone = it }, 4)
+            muted(t("Тон общий с «⚙ Как озвучить»: там же темп, свои пожелания и голоса героев.", "The tone is shared with \"⚙ How to voice\": the pace, your wishes and the voices of the heroes are there."))
             spinner(t("Длина", "Length"), listOf(20, 30, 45, 60, 90).map { it to t("$it с", "$it s") }, secs) { secs = it }
             add(text(ctx, t("Кадр нового шаблона", "Frame of a new template"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
             add(choiceChips(ctx, StudioAspect.entries.map { it to it.label }, aspect) { aspect = it }, 4)
@@ -748,7 +756,7 @@ class HtmlActivity : LumenBase() {
             check(t("🚀 Сразу озвучить в Gemini и собрать видео в галерею", "🚀 Voice with Gemini and build the video into the gallery at once"), whole) { whole = it; prefs.edit().putBoolean("html_retell_whole", it).apply() }
             fun ready(): String? {
                 val link = HtmlRetell.link(box.text.toString()) ?: return null.also { toast(t("Вставьте ссылку на видео YouTube", "Paste a link to a YouTube video")) }
-                prefs.edit().putString("html_retell_style", style).putString("html_retell_lang", lang).putInt("html_retell_sec", secs)
+                prefs.edit().putString("html_retell_style", style).putString("html_retell_lang", lang).putString("html_retell_vlang", shown).putInt("html_retell_sec", secs)
                     .putString("html_retell_wish", wishBox.text.toString().trim()).apply()
                 return link
             }
@@ -758,7 +766,7 @@ class HtmlActivity : LumenBase() {
                 dismiss()
                 val p = store.get(into) ?: store.create(t("🎬 Пересказ", "🎬 Retelling"), aspect, now())
                 enter(p.id)
-                retell(p.id, link, HtmlRetell.style(style), wishBox.text.toString(), lang, secs, whole)
+                retell(p.id, link, HtmlRetell.style(style), wishBox.text.toString(), lang, shown, secs, whole)
             }
             button(t("⧉ Запрос для чата Gemini (новый шаблон)", "⧉ Request for the Gemini chat (a new template)"), style = BtnStyle.TEXT) {
                 val link = ready() ?: return@button
@@ -766,7 +774,7 @@ class HtmlActivity : LumenBase() {
                 val p = store.create(t("🎬 Пересказ", "🎬 Retelling"), aspect, now())
                 enter(p.id)
                 store.edit(p.id, now()) { it.copy(lang = lang) }
-                copyRequest(link + "\n\n" + HtmlRetell.newBrief(HtmlRetell.style(style), wishBox.text.toString(), secs, Studio.langName(lang), aspect))
+                copyRequest(link + "\n\n" + HtmlRetell.newBrief(HtmlRetell.style(style), wishBox.text.toString(), secs, retellLangs(shown, lang), aspect, promos))
                 note = t("Запрос со ссылкой скопирован. Вставьте его в Gemini (лучше модель Pro), скачайте файл .html или скопируйте код и вернитесь сюда — Lumen увидит его.",
                     "The request with the link is copied. Paste it into Gemini (the Pro model is better), download the .html file or copy the code and come back here — Lumen sees it.")
                 render()
@@ -774,7 +782,33 @@ class HtmlActivity : LumenBase() {
         }
     }
 
-    private fun retell(pid: String, link: String, style: HtmlRetell.Style, wish: String, lang: String, secs: Int, whole: Boolean) {
+    /** The chosen devices of promotion, kept between the videos. */
+    private var promos: Set<String>
+        get() = prefs.getStringSet("html_promos", setOf("shock", "comment"))?.toSet().orEmpty()
+        set(v) = prefs.edit().putStringSet("html_promos", v).apply()
+
+    /** Quick choice of hooks and calls: several at once. */
+    private fun promoChips(c: Col) {
+        c.add(text(this, t("🚀 Продвижение: хуки и призывы (можно несколько)", "🚀 Promotion: hooks and calls (several at once)"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+        val views = ArrayList<TextView>()
+        HtmlRetell.PROMOS.forEach { pr ->
+            views += chip(this, pr.name, pr.id in promos) {
+                promos = if (pr.id in promos) promos - pr.id else promos + pr.id
+                // the chip is drawn again in its new state
+                val on = pr.id in promos
+                val v = views[HtmlRetell.PROMOS.indexOf(pr)]
+                v.isSelected = on
+                v.setTextColor(if (on) Palette.ON_SOFT else Palette.MUTED)
+                v.background = ripple(this, if (on) roundBg(Palette.ACCENT_SOFT, 8f, this) else roundBg(0x00000000, 8f, this, Palette.OUTLINE), Palette.ON_SURFACE)
+            }
+        }
+        c.chips(views, collapseAfter = 6)
+    }
+
+    private fun retellLangs(shown: String, lang: String) = HtmlRetell.Langs(Studio.langName(shown), Studio.langName(lang),
+        VoiceTone.of(StudioPrefs.tone).takeIf { it.id != VoiceTone.DEFAULT }?.let { "${it.ru} (${it.sayRu})" }.orEmpty())
+
+    private fun retell(pid: String, link: String, style: HtmlRetell.Style, wish: String, lang: String, shown: String, secs: Int, whole: Boolean) {
         val prov = Provider.GEMINI
         val p = store.edit(pid, now()) { it.copy(lang = lang) } ?: return
         lastError = ""
@@ -789,10 +823,11 @@ class HtmlActivity : LumenBase() {
           val (html, title) = run {
             val say = { s: String -> BgTasks.progress(task.key, s) }
             val language = Studio.langName(lang)
+            val langs = retellLangs(shown, lang)
             val tpl = p.template
-            log("retell $link · ${style.id} · $lang · $secs s · " + (if (tpl == null) "new template" else "series ${p.name}"))
+            log("retell $link · ${style.id} · picture $shown · voice $lang · tone ${StudioPrefs.tone} · $secs s · " + (if (tpl == null) "new template" else "series ${p.name}"))
             if (tpl == null) {
-                val user = HtmlRetell.newBrief(style, wish, secs, language, p.aspect)
+                val user = HtmlRetell.newBrief(style, wish, secs, langs, p.aspect, promos)
                 // a light model draws a bare page: the next one is asked, the bare page is kept for the worst case
                 var plain: Pair<String, String>? = null
                 try {
@@ -815,7 +850,7 @@ class HtmlActivity : LumenBase() {
                 val old = store.html(p.id, tpl.id)
                 val story = busy(HtmlShow.pageModels(prov.smartModel), say, log) { m ->
                     say(t("Gemini смотрит видео и пишет сценарий…", "Gemini watches the video and writes the script…"))
-                    Llm.complete(prov, m, "You are a scriptwriter of short animated videos.", HtmlRetell.storyBrief(HtmlShow.info(old).heroes, style, wish, secs, language),
+                    Llm.complete(prov, m, "You are a scriptwriter of short animated videos.", HtmlRetell.storyBrief(HtmlShow.info(old).heroes, style, wish, secs, langs, promos),
                         fileUri = link, lowMedia = true, maxTokens = 8_000, task = "studio_html_retell", pid = "studio", media = MediaOpts(thinkingLevel = "low"), neighbours = false).text.trim()
                 }
                 log("story: " + story.replace("\n", " | ").take(1500))
@@ -925,7 +960,7 @@ class HtmlActivity : LumenBase() {
         saveInputs()
         val tpl = p.template ?: return
         if (topic.isBlank()) return toast(t("Напишите тему нового ролика", "Write the topic of the new video"))
-        val (tp, w, s, l) = listOf(topic, wish, seconds.toString(), langName(topic))
+        val (tp, w, s, l) = listOf(topic, listOf(wish.trim(), HtmlRetell.promo(promos)).filter { it.isNotEmpty() }.joinToString("\n"), seconds.toString(), langName(topic))
         aiTask(p, tpl.id, 0.5, t("Gemini продолжает шаблон", "Gemini continues the template"), { HtmlShow.nextBrief(store.html(p.id, tpl.id), tp, w, s.toInt(), l, p.aspect) }, tp,
             { old, seen -> HtmlShow.nextEdits(old, tp, w, s.toInt(), l, p.aspect, seen) }) { html ->
             if (isDestroyed || pid != p.id) store.add(p.id, html, tp.trim(), now()) else {

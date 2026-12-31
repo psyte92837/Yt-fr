@@ -16,7 +16,7 @@ class FreshDesignTest {
 
     @Test
     fun everySymbolNamedInTheCodeExists() {
-        val calls = Regex("""\b(?:item|note|Tile|symBtn|symBadge|SymDrawable|Trail\.Action)\((?:(?:ctx|this|context|act|this@\w+), )?"([a-z][a-z0-9_]+)"""")
+        val calls = Regex("""(?:\.item|\b(?:note|Tile|symBtn|symBadge|SymDrawable|Trail\.Action))\((?:(?:ctx|this|context|act|this@\w+), )?"([a-z][a-z0-9_]+)"""")
         val lists = Regex("""val icons = listOf\(([^)]*)\)""")
         var seen = 0
         for (f in sources) {

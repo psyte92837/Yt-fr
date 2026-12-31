@@ -198,11 +198,18 @@ internal object ShortsWeb {
     fun sound(id: String): JSONObject.() -> Unit = { put("browseId", "FEsfv_audio_pivot").put("params", ShortsChart.soundBytes(id).toByteString().base64()) }
     fun next(token: String): JSONObject.() -> Unit = { put("continuation", token) }
 
+    /** The page of a Short: it names the song that is heard in it. */
+    fun reel(country: String, id: String): Any? = post("reel/reel_item_watch", country, "") {
+        put("playerRequest", JSONObject().put("videoId", id)).put("disablePlayerResponse", true)
+    }
+
     /**
      * One page, always in English: the names of the charts are translated otherwise. [visitor] of the first
      * page goes with the next ones — without it YouTube answers with an empty page.
      */
-    fun browse(country: String, visitor: String, put: JSONObject.() -> Unit): Any? {
+    fun browse(country: String, visitor: String, put: JSONObject.() -> Unit): Any? = post("browse", country, visitor, put)
+
+    private fun post(what: String, country: String, visitor: String, put: JSONObject.() -> Unit): Any? {
         // the version is read from www.youtube.com: when the phone does not find that server, a known one will do
         val version = runCatching { YoutubeParsingHelper.getClientVersion() }.getOrDefault(VERSION)
         val client = JSONObject().put("clientName", "WEB").put("clientVersion", version).put("hl", "en").put("gl", country)
@@ -210,7 +217,7 @@ internal object ShortsWeb {
         val body = JSONObject().put("context", JSONObject().put("client", client)).apply(put).toString().toByteArray()
         val headers = mapOf("Content-Type" to listOf("application/json"), "Origin" to listOf("https://www.youtube.com"), "Referer" to listOf("https://www.youtube.com"),
             "X-YouTube-Client-Name" to listOf("1"), "X-YouTube-Client-Version" to listOf(version))
-        val r = retrying(note = { L.w("charts", it) }) { host -> NewPipe.getDownloader().post("https://$host/youtubei/v1/browse?prettyPrint=false", headers, body) }
+        val r = retrying(note = { L.w("charts", it) }) { host -> NewPipe.getDownloader().post("https://$host/youtubei/v1/$what?prettyPrint=false", headers, body) }
         val code = r.responseCode()
         if (code == 400 || code == 404) throw NoPage("HTTP $code")
         if (code != 200) throw IOException("YouTube: HTTP $code")
@@ -240,6 +247,12 @@ object ShortsCharts {
     private fun browse(visitor: String = "", put: JSONObject.() -> Unit): Any? {
         Par.gate()
         return ShortsWeb.browse(ServiceList.YouTube.contentCountry.countryCode, visitor, put)
+    }
+
+    /** The song YouTube names in the video [id]; null — its own sound. Worker thread. */
+    fun songOf(id: String): SourceSong? {
+        Par.gate()
+        return SourceSong.from(ShortsWeb.reel(ServiceList.YouTube.contentCountry.countryCode, id), id)
     }
 
     // ---------- the list of charts ----------

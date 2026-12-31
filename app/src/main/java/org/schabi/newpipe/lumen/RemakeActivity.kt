@@ -95,6 +95,7 @@ class RemakeActivity : LumenBase() {
     private var picked = -1
     private var edited = ROptions()
     private var atMs = 0L
+    private val songAsked = HashSet<String>()
     private var frameJob = 0
     private var status: Pair<String, TextView>? = null
     private var hadTasks = 0
@@ -915,6 +916,7 @@ class RemakeActivity : LumenBase() {
                 render()
             }
         }
+        c.songs(i, task == null)
         if (task == null && i.project.isNotEmpty()) c.card {
             h2(t("Поправить", "Adjust"))
             button(t("⬛ Быстрый редактор: музыка, звук, блюр, субтитры", "⬛ Quick editor: music, sound, blur, subtitles"), style = BtnStyle.TONAL) {
@@ -962,6 +964,40 @@ class RemakeActivity : LumenBase() {
             add(text(ctx, s, 13f).apply { setTextIsSelectable(true) }, 4)
         }
         page(t("🎬 Ролик", "🎬 Video"), c.root, keepScroll = true)
+    }
+
+    /** Names of the music to copy: the song of the source and what was put under the video. */
+    private fun Col.songs(i: RItem, idle: Boolean) {
+        val auto = i.opt.tune == RetellMusic.AUTO && i.opt.musicVol > 0
+        val old = i.musicWas.ifEmpty { SourceSong.logged(runCatching { RemakeLog.file(i.id).readText() }.getOrDefault("")) }.removePrefix("Музыка: ").removePrefix("Music: ")
+        // music picked by itself is named only in the log
+        val now = if (auto) old else RemakeJob.musicName(i)
+        val was = if (auto) "" else old
+        val source = i.song.takeIf { it != "-" }.orEmpty()
+        // videos made before: asked once while the screen is open
+        val ask = idle && i.song.isEmpty() && i.opt.mode != Remake.BY_NEWS && YtQuery.videoIdFromUrl(i.url) != null
+        if (ask && songAsked.add(i.id)) Lumen.async({ RemakeJob.withSong(i) }, {}) { x ->
+            val fresh = RemakeJob.get(i.id)
+            if (x.song.isNotEmpty() && fresh != null && RemakeJob.task(i.id) == null) {
+                RemakeJob.put(fresh.copy(song = x.song, songUrl = x.songUrl))
+                if (!isDestroyed && areas == null && shown == i.id) render()
+            }
+        }
+        if (now.isEmpty() && was.isEmpty() && source.isEmpty() && i.song != "-") return
+        card {
+            h2(t("🎵 Название трека", "🎵 Name of the song"))
+            fun one(label: String, name: String, url: String = "") {
+                if (name.isEmpty()) return
+                muted(label)
+                add(text(ctx, name, 15f, bold = true).apply { setTextIsSelectable(true) }, 2)
+                val copy = btn(ctx, t("⧉ Скопировать название", "⧉ Copy the name"), style = BtnStyle.TONAL) { copy(name) }
+                if (url.isEmpty()) row(copy) else row(copy, btn(ctx, t("↗ Открыть", "↗ Open"), style = BtnStyle.TEXT) { openUrl(url) })
+            }
+            one(t("В исходном видео:", "In the source video:"), source, i.songUrl)
+            if (source.isEmpty() && i.song == "-") muted(t("В исходном видео YouTube не указал трек.", "YouTube names no song in the source video."))
+            one(t("Сейчас в вашем ролике:", "In your video now:"), now)
+            if (was != now) one(t("Была в вашем ролике:", "Was in your video:"), was)
+        }
     }
 
     private fun copy(s: String) {
@@ -1111,6 +1147,7 @@ class RemakeActivity : LumenBase() {
         }, 0)
         c.add(below.root, 0)
         controls()
+        c.songs(i, false)
         c.card {
             h2(t("Звук, музыка и субтитры", "Sound, music and subtitles"))
             options(edited, full = false) { edited = it.copy(shiftMs = edited.shiftMs) }

@@ -269,7 +269,11 @@ data class RItem(
     /** What made it: step (text, proof, voice, check) → the model and the key that answered, in words. */
     val by: Map<String, String> = emptyMap(),
     /** The text under an Instagram video: all that Gemini learns about it. */
-    val caption: String = ""
+    val caption: String = "",
+    /** The song YouTube names in the source and its link; "-" — looked for, there is none. */
+    val song: String = "", val songUrl: String = "",
+    /** The music that was under the video before it was changed or taken away. */
+    val musicWas: String = ""
 ) {
     val done: Boolean get() = state == "done"
     val name: String get() = plan?.title?.ifBlank { null } ?: srcTitle.ifBlank { url }
@@ -1117,7 +1121,7 @@ object Remake {
         .put("clipTrans", i.opt.clipTrans).put("clipTransMs", i.opt.clipTransMs).put("tone", i.opt.tone).put("wish", i.opt.wish).put("cast", i.opt.cast.json()).put("head", i.opt.head).put("lively", i.opt.lively).put("music", i.opt.music).put("musicVol", i.opt.musicVol).put("headStyle", i.opt.headStyle).put("headSrc", i.opt.headSrc).put("voiceUsed", i.voiceUsed).put("wishOff", i.wishOff).put("by", JSONObject(i.by))
         .put("state", i.state).put("error", i.error).put("srcTitle", i.srcTitle).put("channel", i.channel).put("dur", i.durMs)
         .put("sent", i.sent).put("usedModel", i.usedModel).put("inTok", i.inTok).put("outTok", i.outTok)
-        .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs).put("batch", i.batch).put("caption", i.caption)
+        .put("project", i.project).put("file", i.file).put("saved", i.saved).put("w", i.w).put("h", i.h).put("bytes", i.bytes).put("took", i.tookMs).put("batch", i.batch).put("caption", i.caption).put("song", i.song).put("songUrl", i.songUrl).put("musicWas", i.musicWas)
         .put("areas", JSONArray().apply {
             i.areas.forEach { a -> put(JSONObject().put("box", JSONArray(listOf(a.l, a.t, a.r, a.b).map { it.toDouble() })).put("from", a.fromMs).put("to", a.toMs).put("k", a.k.toDouble())) }
         })
@@ -1142,7 +1146,7 @@ object Remake {
                 fun f(k: Int) = b.optDouble(k, 0.0).toFloat()
                 RArea(f(0), f(1), f(2), f(3), a.optLong("from"), a.optLong("to"), a.optDouble("k", 0.7).toFloat())
             }, o.optString("batch"), o.optString("voiceUsed"), o.optBoolean("wishOff"),
-            o.optJSONObject("by")?.let { b -> b.keys().asSequence().associateWith { b.optString(it) } }.orEmpty(), o.optString("caption"))
+            o.optJSONObject("by")?.let { b -> b.keys().asSequence().associateWith { b.optString(it) } }.orEmpty(), o.optString("caption"), o.optString("song"), o.optString("songUrl"), o.optString("musicWas"))
     }
 
     fun toJson(list: List<RItem>): String = JSONObject().put("protocol", PROTOCOL).put("items", JSONArray().apply { list.forEach { put(itemJson(it)) } }).toString()
@@ -1186,6 +1190,8 @@ object Remake {
         fun line(k: String, v: String) { if (v.isNotBlank()) append(k).append(": ").append(v).append('\n') }
         line(t("Название", "Title"), i.name)
         line(t("Исходник", "Source"), listOf(i.srcTitle, i.channel, i.url).filter { it.isNotBlank() }.joinToString(" · "))
+        if (i.song != "-") line(t("Трек исходника", "Song of the source"), listOf(i.song, i.songUrl).filter { it.isNotBlank() }.joinToString(" · "))
+        line(t("Музыка была", "Music before"), i.musicWas)
         line(t("Вариант", "Variant"), modeName(i.opt.mode))
         line(t("Длина", "Length"), StudioEdit.clock(i.durMs))
         line(t("Язык", "Language"), i.plan?.lang.orEmpty())

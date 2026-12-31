@@ -210,6 +210,10 @@ class ShortsSoundActivity : LumenBase() {
             row(
                 btn(ctx, t("▶ Слушать", "▶ Listen"), style = BtnStyle.FILLED) { mini.open(track.url, "🎵 " + track.title, picture = false) },
                 btn(ctx, t("🎵 Взять в ролики", "🎵 Take for videos"), style = BtnStyle.TONAL) { take() },
+                btn(ctx, t("⧉ Название", "⧉ Name"), style = BtnStyle.TEXT) {
+                    getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("music", listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" — ")))
+                    toast(t("Название скопировано", "The name is copied"))
+                },
                 btn(ctx, t("↗ Трек на YouTube", "↗ The song on YouTube"), style = BtnStyle.TEXT) { openVideo(track.url) }
             )
             if (list.isNotEmpty()) row(

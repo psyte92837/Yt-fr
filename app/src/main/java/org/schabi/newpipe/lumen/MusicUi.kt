@@ -88,6 +88,8 @@ internal fun LumenBase.musicOptions(c: Col, id0: String, vol0: Int, auto: String
     val box = c.add(Col(this, 0).root.also { it.tag = "music" }, 0)
     var id = if (id0 == RetellMusic.AUTO && auto.isEmpty()) "" else id0
     var vol = vol0.coerceIn(0, 100)
+    /** The name of what has just been taken away: it can still be copied. */
+    var gone = ""
     fun draw() {
         box.removeAllViews()
         val b = Col(this, 0)
@@ -95,7 +97,11 @@ internal fun LumenBase.musicOptions(c: Col, id0: String, vol0: Int, auto: String
         val name = if (id == RetellMusic.AUTO) auto else if (custom != null && id == custom.first) "🎵 " + custom.second else MusicLib.name(id)
         fun pick() = musicPicker(id, auto) { id = it; if (vol == 0 && it.isNotEmpty()) vol = MusicMix.VOLUME; onChange(id, vol); draw() }
         b.button(if (id.isEmpty()) t("🎵 Добавить музыку", "🎵 Add music") else t("🎵 Музыка: ", "🎵 Music: ") + name.removePrefix("🎵 "), style = BtnStyle.OUTLINED) { pick() }
-        if (id.isEmpty()) return
+        if (id.isEmpty()) {
+            if (gone.isNotEmpty()) b.button(t("⧉ Скопировать название: ", "⧉ Copy the name: ") + gone, style = BtnStyle.TEXT) { copyMusicText(gone) }
+            return
+        }
+        val plain = if (id == RetellMusic.AUTO) "" else name.removePrefix("🎵 ")
         val lvl = b.add(text(this, "", 14f, bold = true), 8)
         fun show() { lvl.text = t("Громкость музыки: ", "Loudness of the music: ") + if (vol == 0) t("выключена", "off") else "$vol%" }
         show()
@@ -116,7 +122,8 @@ internal fun LumenBase.musicOptions(c: Col, id0: String, vol0: Int, auto: String
             s.onChange = { play.text = if (s.key == id) t("■ Стоп", "■ Stop") else t("▶ Послушать", "▶ Listen") }
             if (custom != null && id == custom.first) s.toggle(id, ::err) { custom.third.path to 0L } else s.toggle(id, ::err)
         }
-        b.row(play, btn(this, t("🗑 Убрать", "🗑 Remove"), style = BtnStyle.TEXT) { musicTry?.stop(); id = ""; onChange(id, vol); draw() })
+        b.row(play, btn(this, t("🗑 Убрать", "🗑 Remove"), style = BtnStyle.TEXT) { musicTry?.stop(); gone = plain; id = ""; onChange(id, vol); draw() })
+        if (plain.isNotEmpty()) b.button(t("⧉ Скопировать название", "⧉ Copy the name"), style = BtnStyle.TEXT) { copyMusicText(plain) }
         val x = MusicLib.track(id)
         if (x != null && x.credit.isNotBlank()) {
             b.muted(t("Лицензия требует подпись в описании ролика:", "The licence asks for a credit in the video description:"))
@@ -130,6 +137,11 @@ internal fun LumenBase.musicOptions(c: Col, id0: String, vol0: Int, auto: String
 
 private fun rights() = t("⚠ Чужая песня: YouTube может заглушить ролик или отдать доход правообладателю. Без риска — мелодии Lumen и бесплатные каталоги.",
     "⚠ Somebody's song: YouTube may mute the video or give its income to the owner. Lumen tunes and the free catalogs have no such risk.")
+
+private fun Context.copyMusicText(s: String) {
+    getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("music", s))
+    toast(t("Название скопировано", "The name is copied"))
+}
 
 private fun Context.copyMusicCredit(s: String) {
     getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("credit", s))
@@ -241,6 +253,7 @@ internal fun LumenBase.musicPicker(selected: String, auto: String = "", onPick: 
                 }
             }
             muted(t("Например, сразу с припева. Действует во всех разделах; готовые ролики меняются после новой сборки.", "E.g. from the chorus. Works in all sections; ready videos change after they are built again."))
+            button(t("⧉ Скопировать название", "⧉ Copy the name"), style = BtnStyle.TEXT) { copyMusicText(x.name) }
             button(t("✎ Название", "✎ Name"), style = BtnStyle.TEXT) {
                 close()
                 prompt(t("Название", "Name"), "", x.name) { n -> if (n.isNotBlank()) MusicLib.edit(x.id) { it.copy(name = n.trim().take(80)) }; if (open) fill() }

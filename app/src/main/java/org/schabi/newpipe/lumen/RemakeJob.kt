@@ -258,6 +258,26 @@ object RemakeJob {
         task.ownReport = true
     }
 
+    /** The name of the music under [i] now, without marks; "" — none or picked by itself. */
+    fun musicName(i: RItem): String = i.opt.tune.let { id ->
+        if (id.isEmpty() || id == RetellMusic.AUTO || i.opt.musicVol <= 0) "" else MusicLib.track(id)?.name ?: if (RetellMusic.of(id) != null) MusicLib.name(id) else ""
+    }
+
+    /** Finds out the song of the source; [i] with it, or as it was when YouTube did not answer. Worker thread. */
+    fun withSong(i: RItem): RItem {
+        val v = YtQuery.videoIdFromUrl(i.url) ?: return i
+        if (i.song.isNotEmpty()) return i
+        return try {
+            val s = ShortsCharts.songOf(v)
+            RemakeLog.i(i.id, "song of the source: ${s?.name ?: "none"}")
+            i.copy(song = s?.name ?: "-", songUrl = s?.url.orEmpty())
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            RemakeLog.w(i.id, "song of the source: ${e.message}")
+            i
+        }
+    }
+
     /** New look, sound level, blurred areas or place of the author's clip for a video already voiced: no request to the AI. */
     fun rebuild(ctx: Context, id: String, opt: ROptions, areas: List<RArea>, onEnd: (RItem?, Throwable?) -> Unit = { _, _ -> }) {
         val i = get(id) ?: return
@@ -265,7 +285,8 @@ object RemakeJob {
         // another reading speed: the voice is laid out again from the kept pieces, no request to Gemini
         val again = pl != null && opt.voice && opt.maxTempo != i.opt.maxTempo && i.project.isNotEmpty() &&
             File(StudioEditStore.dir(ctx, i.project), VOICE_SRC).exists()
-        put(i.copy(opt = opt, areas = areas, state = "video", error = "", plan = if (again) Remake.unvoiced(pl) else pl))
+        put(i.copy(opt = opt, areas = areas, state = "video", error = "", plan = if (again) Remake.unvoiced(pl) else pl,
+            musicWas = if (opt.tune != i.opt.tune) musicName(i).ifEmpty { i.musicWas } else i.musicWas))
         // another motion: the pictures are put anew
         if (i.opt.mode == Remake.BY_NEWS && opt.lively != i.opt.lively && i.project.isNotEmpty())
             StudioEditStore.load(StudioEditStore.dir(ctx, i.project))?.let { p -> StudioEditStore.save(ctx, p.copy(blocks = p.blocks.filter { it.ask != Retell.MARK })) }
@@ -360,6 +381,7 @@ object RemakeJob {
             if (ms > Remake.MAX_MS) error(tooLong())
             i = save { it.copy(srcTitle = info.name.orEmpty(), channel = info.uploaderName.orEmpty(), durMs = ms) }
         }
+        if (!news && i.song.isEmpty()) withSong(i).let { x -> i = save { it.copy(song = x.song, songUrl = x.songUrl) } }
         BgTasks.checkpoint()
         // the download runs while Gemini is watching
         val src = source(id)

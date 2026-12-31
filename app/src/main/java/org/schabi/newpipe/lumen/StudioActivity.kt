@@ -2468,7 +2468,6 @@ class StudioActivity : LumenBase() {
             }
         }
         c.check(t("Приглушать музыку, когда звучит голос", "Lower the music under the voice"), StudioPrefs.musicDuck) { StudioPrefs.musicDuck = it }
-        c.muted(t("Музыка зациклится на длину ролика, плавно начнётся и затихнет в конце.", "Music loops to the video length, fades in and out."))
     }
 
     /** The chosen music becomes the file the video is mixed with; "" takes it away. */

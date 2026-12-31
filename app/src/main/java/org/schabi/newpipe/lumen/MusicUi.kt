@@ -116,6 +116,8 @@ internal fun LumenBase.musicOptions(c: Col, id0: String, vol0: Int, auto: String
                 override fun onStopTrackingTouch(s: SeekBar) { vol = s.progress; show(); onChange(id, vol) }
             })
         }, 0)
+        b.muted(t("Под длину ролика подгоняется сама: длинная обрежется и плавно затихнет в конце, короткая повторится.",
+            "Fitted to the length of the video by itself: a long one is cut and dies away at the end, a short one goes round."))
         lateinit var play: Button
         play = btn(this, t("▶ Послушать", "▶ Listen"), style = BtnStyle.TEXT) {
             val s = sound()
@@ -158,6 +160,7 @@ internal fun LumenBase.musicPicker(selected: String, auto: String = "", onPick: 
     var open = true
     var hits: List<MusicHit> = emptyList()
     var songs: List<MusicWeb.Song> = emptyList()
+    var asked = ""
     var loading = false
     var tab = when {
         RetellMusic.of(selected) != null -> "tunes"
@@ -343,6 +346,7 @@ internal fun LumenBase.musicPicker(selected: String, auto: String = "", onPick: 
         fun Col.web() {
             muted(rights())
             val q = edit(t("Ссылка на YouTube или название песни", "YouTube link or the name of a song"))
+            q.setText(asked)
             val status = text(ctx, "", 13f, color = Palette.MUTED)
             val list = Col(ctx, 0)
             fun show() {
@@ -363,7 +367,7 @@ internal fun LumenBase.musicPicker(selected: String, auto: String = "", onPick: 
                 }
             }
             row(
-                btn(ctx, t("🔎 Найти", "🔎 Find"), style = BtnStyle.FILLED) { q.text.toString().trim().let { s -> if (s.isNotEmpty()) load { "" to MusicWeb.find(s) } } },
+                btn(ctx, t("🔎 Найти", "🔎 Find"), style = BtnStyle.FILLED) { q.text.toString().trim().let { s -> asked = s; if (s.isNotEmpty()) load { "" to MusicWeb.find(s) } } },
                 btn(ctx, t("🎵 Чарт Shorts", "🎵 Shorts chart"), style = BtnStyle.TONAL) { load { MusicWeb.chart() } }
             )
             muted(t("Нажмите на песню — она скачается в «Мою музыку» и встанет в ролик. Чарт — той страны и того срока, что выбраны на экране «Чарт Shorts».",

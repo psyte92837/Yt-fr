@@ -175,12 +175,14 @@ object MusicMix {
         f.outputStream().use { it.write(Studio.wavHeader(pcm.size * 2, rate)); it.write(b.array()) }
     }
 
-    /** Blocks of the music [file] of [ms] over [total]: a short one goes round, always from [from]; the last one dies away. */
-    fun blocks(rest: List<EBlock>, total: Long, ms: Long, from: Long, vol: Int, name: String, file: String, mark: String): List<EBlock> {
+    /** Blocks of the music [file] of [ms] from [begin] to [total]: a long one is cut there, a short one goes round, always from [from]; the last one dies away. */
+    fun blocks(rest: List<EBlock>, total: Long, ms: Long, from: Long, vol: Int, name: String, file: String, mark: String, begin: Long = 0): List<EBlock> {
         val list = ArrayList<EBlock>()
-        var at = 0L
+        var at = begin
         while (at < total && total - at >= StudioEdit.MIN_MS) {
-            val len = min(ms - from, total - at)
+            var len = min(ms - from, total - at)
+            // a rest too short for a block of its own would be silent: this block gives it a part of its time
+            if (total - at - len in 1 until StudioEdit.MIN_MS) len = total - at - StudioEdit.MIN_MS
             if (len < StudioEdit.MIN_MS) break
             list += EBlock(StudioEdit.nextId(rest + list), EditMusic.KIND, at, len, volume = vol / 100f, animIn = "none",
                 animOut = if (at + len >= total) "fade" else "none", text = name, file = file, srcMs = from, ask = mark)

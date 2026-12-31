@@ -4147,13 +4147,17 @@ class StudioEditorActivity : LumenBase() {
             } else {
                 val x = MusicLib.track(id) ?: error(t("Этого трека больше нет", "This track is gone"))
                 MusicLib.file(x).copyTo(f, overwrite = true)
-                Triple("img/" + f.name, x.ms - x.start, x.start) to x.name
+                Triple("img/" + f.name, x.ms, x.start) to x.name
             }
         }, { e -> if (!isDestroyed) err(e) }) { (made, name) ->
             if (project?.id != p.id) return@async
-            val (file, dur, from) = made
-            addNew(EditMusic.KIND, at, min(dur, left).coerceAtLeast(StudioEdit.MIN_MS), 1f) {
-                it.copy(file = file, srcMs = from, text = name.take(60), x = 0.5f, y = 0.5f, w = 1f, animIn = "none", animOut = "fade")
+            val (file, ms, from) = made
+            deliver(p.id) { pr, list ->
+                val total = outLen(pr)
+                val begin = StudioEdit.placeAt(at, total, total).first
+                val add = MusicMix.blocks(list, total, ms, from, 100, name.take(60), file, "", begin)
+                // the last one of the list gets selected: it should be the beginning of the music
+                list + add.drop(1) + add.take(1)
             }
             musicFile = ""
             syncMusic()

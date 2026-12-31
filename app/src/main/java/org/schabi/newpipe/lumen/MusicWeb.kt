@@ -7,6 +7,7 @@ package org.schabi.newpipe.lumen
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import java.io.File
+import java.util.concurrent.CancellationException
 
 /** Songs of YouTube for [musicPicker]: by a link, by name or from the Shorts chart. Lumen Studio has a stub with the same names. */
 object MusicWeb {
@@ -41,12 +42,25 @@ object MusicWeb {
     }
 
     /** The sound of a song (its first 10 minutes at most) into the library; worker thread of a task. */
-    fun load(s: Song, say: (String) -> Unit): MusicLib.Track {
+    fun load(s: Song, say: (String) -> Unit): MusicLib.Track = try {
+        StudioCutsLoad.patient(s.url, ::stopped, say) { n -> once(s, n, say) }
+    } catch (e: Exception) {
+        if (e is CancellationException || !Remake.loadAgain(e.message)) throw e
+        throw IllegalStateException(t("YouTube не отдал эту песню (${e.message}). Попробуйте позже или возьмите другую запись этой песни из поиска.",
+            "YouTube did not give this song (${e.message}). Try later or take another upload of it from the search."), e)
+    }
+
+    private fun stopped(): Boolean {
+        BgTasks.checkpoint()
+        return false
+    }
+
+    private fun once(s: Song, attempt: Int, say: (String) -> Unit): MusicLib.Track {
         val ms = StudioCutsLoad.durationMs(s.url)
         if (ms <= 0) error(t("У этого видео нет длины: прямой эфир не подходит", "This video has no length: a live stream does not fit"))
         val dir = File(Lumen.app.cacheDir, "music_web").apply { deleteRecursively(); mkdirs() }
         try {
-            val r = BiteLoad.bite(s.url, 0, minOf(ms, MAX_MS), true, 0, Bite.AUDIO_BEST, dir, { BgTasks.checkpoint(); false }, say)
+            val r = BiteLoad.bite(s.url, 0, minOf(ms, MAX_MS), true, 0, Bite.AUDIO_BEST, dir, ::stopped, spare = attempt > 0, progress = say)
             return MusicLib.add(r.file, s.title.ifBlank { r.title } + if (s.artist.isNotBlank() && !s.title.contains(s.artist, true)) " — " + s.artist else "", web = true)
         } finally {
             dir.deleteRecursively()

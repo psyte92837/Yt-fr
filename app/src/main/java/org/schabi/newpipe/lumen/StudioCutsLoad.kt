@@ -16,6 +16,7 @@ import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.VideoStream
 import java.io.File
+import java.io.IOException
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -118,7 +119,10 @@ object StudioCutsLoad {
     }
 
     /** Downloads and cuts [c] into [dir]; returns it with the file, the lead and the length. */
-    fun fetch(c: SClip, dir: File, maxHeight: Int, cancelled: () -> Boolean, progress: (String) -> Unit): SClip {
+    fun fetch(c: SClip, dir: File, maxHeight: Int, cancelled: () -> Boolean, progress: (String) -> Unit): SClip =
+        patient(c.url, cancelled, { progress("${c.id}: $it") }) { fetchOnce(c, dir, maxHeight, cancelled, progress) }
+
+    private fun fetchOnce(c: SClip, dir: File, maxHeight: Int, cancelled: () -> Boolean, progress: (String) -> Unit): SClip {
         progress(t("${c.id}: ссылка на поток…", "${c.id}: getting the stream…"))
         val info = info(c.url)
         if (cancelled()) throw CancellationException()
@@ -167,7 +171,10 @@ object StudioCutsLoad {
     }
 
     /** Sound of the piece [c] from its first moment (kept next to the clips in [dir]); null — the video has none. Worker thread. */
-    fun sound(c: SClip, dir: File, cancelled: () -> Boolean): Pair<ShortArray, Int>? {
+    fun sound(c: SClip, dir: File, cancelled: () -> Boolean): Pair<ShortArray, Int>? =
+        patient(c.url, cancelled, { }) { soundOnce(c, dir, cancelled) }
+
+    private fun soundOnce(c: SClip, dir: File, cancelled: () -> Boolean): Pair<ShortArray, Int>? {
         dir.mkdirs()
         val wav = File(dir, "snd_" + sha1("${c.url}|${c.fromMs}|${c.toMs}").take(16) + ".wav")
         if (wav.length() > 44) return Studio.readWav(wav.readBytes())
@@ -235,29 +242,99 @@ object StudioCutsLoad {
         }
     }
 
+    /**
+     * Bytes [from]..[to] of [url] into [o] ([to] < [from] — to the end). Asked for in parts, like the players of YouTube do:
+     * a dropped connection goes on from where it stopped instead of losing everything.
+     */
     internal fun copy(url: String, from: Long, to: Long, o: OutputStream, cancelled: () -> Boolean, progress: (Int) -> Unit) {
-        val c = open(url, from, to)
-        try {
-            val total = if (to >= from) to - from + 1 else c.contentLengthLong
-            c.inputStream.use { inp ->
-                val buf = ByteArray(1 shl 15)
+        var last = -1
+        fun show(done: Long, total: Long) {
+            if (total <= 0) return
+            val p = (done * 100 / total).toInt().coerceAtMost(100)
+            if (p != last) progress(p)
+            last = p
+        }
+        if (to < from) {
+            val c = open(url, from, to)
+            try {
+                val total = c.contentLengthLong
                 var done = 0L
-                var last = -1
-                while (true) {
-                    if (cancelled()) throw CancellationException()
-                    val n = inp.read(buf)
-                    if (n < 0) break
-                    o.write(buf, 0, n)
-                    done += n
-                    if (total > 0) {
-                        val p = (done * 100 / total).toInt().coerceAtMost(100)
-                        if (p != last) progress(p)
-                        last = p
+                val buf = ByteArray(1 shl 15)
+                c.inputStream.use { inp ->
+                    while (true) {
+                        if (cancelled()) throw CancellationException()
+                        val n = inp.read(buf)
+                        if (n < 0) break
+                        o.write(buf, 0, n)
+                        done += n
+                        show(done, total)
                     }
                 }
+            } finally {
+                c.disconnect()
             }
+            return
+        }
+        val total = to - from + 1
+        var done = 0L
+        var drops = 0
+        while (done < total) {
+            val part = StudioCuts.nextPart(from + done, to)
+            val was = done
+            val broken = piece(url, part.first, part.last, o, cancelled) { n -> done += n; show(done, total) }
+            if (broken == null) continue
+            drops = if (done > was) 1 else drops + 1
+            if (drops > 3) throw broken
+            L.w("studio", "download dropped at $done of $total: ${broken.message}")
+            if (cancelled()) throw CancellationException()
+            Thread.sleep(1_000)
+        }
+    }
+
+    /** One part of [copy]; returns what broke the connection before its end, null — all of it came. */
+    private fun piece(url: String, from: Long, to: Long, o: OutputStream, cancelled: () -> Boolean, got: (Int) -> Unit): IOException? {
+        val c = try { open(url, from, to) } catch (e: IOException) { return e }
+        var left = to - from + 1
+        try {
+            val inp = try { c.inputStream } catch (e: IOException) { return e }
+            val buf = ByteArray(1 shl 15)
+            while (left > 0) {
+                if (cancelled()) throw CancellationException()
+                val n = try { inp.read(buf, 0, minOf(left, buf.size.toLong()).toInt()) } catch (e: IOException) { return e }
+                if (n < 0) return IOException(t("YouTube оборвал загрузку (unexpected end)", "YouTube cut the download (unexpected end)"))
+                o.write(buf, 0, n)
+                left -= n
+                got(n)
+            }
+            return null
         } finally {
-            c.disconnect()
+            // a part read to its end leaves the connection for the next one
+            if (left > 0) c.disconnect() else runCatching { c.inputStream.close() }
+        }
+    }
+
+    /**
+     * Runs [work] again when YouTube refuses it: now and then a fresh stream link answers 403, and a new link a few seconds later
+     * usually works. [work] gets the number of the attempt (0 — the first) and must ask for the stream of [url] itself.
+     */
+    fun <T> patient(url: String, cancelled: () -> Boolean, say: (String) -> Unit, work: (Int) -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return work(attempt)
+            } catch (e: Exception) {
+                if (e is CancellationException || e is InterruptedException || cancelled()) throw e
+                if (attempt >= Remake.LOAD_WAITS.size || !Remake.loadAgain(e.message)) throw e
+                infos.remove(url)
+                val wait = Remake.LOAD_WAITS[attempt++]
+                L.w("studio", "try ${attempt + 1} in $wait ms: ${e.message}")
+                say(t("YouTube отказал, пробую ещё раз через ${wait / 1000} с…", "YouTube refused, trying again in ${wait / 1000} s…"))
+                val end = System.currentTimeMillis() + wait
+                while (System.currentTimeMillis() < end) {
+                    if (cancelled()) throw CancellationException()
+                    Thread.sleep(200)
+                }
+            }
         }
     }
 

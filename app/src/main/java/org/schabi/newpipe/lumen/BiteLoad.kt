@@ -131,9 +131,13 @@ object BiteLoad {
 
     /**
      * Cuts [fromMs]..[toMs] of [url]: [audio] — the sound only (M4A), otherwise the video up to [maxHeight] with its
-     * sound (MP4). Network; worker thread.
+     * sound (MP4). [spare] — for the sound only: when its own stream is refused, it is taken out of a small video.
+     * Network; worker thread.
      */
-    fun bite(url: String, fromMs: Long, toMs: Long, audio: Boolean, maxHeight: Int, audioQ: String, dir: File, cancelled: () -> Boolean, progress: (String) -> Unit): Result {
+    fun bite(
+        url: String, fromMs: Long, toMs: Long, audio: Boolean, maxHeight: Int, audioQ: String, dir: File, cancelled: () -> Boolean,
+        spare: Boolean = false, progress: (String) -> Unit
+    ): Result {
         progress(t("Ссылка на поток…", "Getting the stream…"))
         val info = StreamInfo.getInfo(ServiceList.YouTube, url)
         if (cancelled()) throw CancellationException()
@@ -144,7 +148,8 @@ object BiteLoad {
         val a = pickAudio(info.audioStreams, audioQ == Bite.AUDIO_SMALL)
         val v = if (audio) null else StudioCutsLoad.pickStream(info.videoOnlyStreams, maxHeight)
             ?: error(t("Нет видеопотока MP4/H.264 для «$title»", "No MP4/H.264 video stream for \"$title\""))
-        if (audio && a == null) error(t("Нет звуковой дорожки AAC для «$title»", "No AAC sound track for \"$title\""))
+        val both = if (audio && (a == null || spare)) pickMuxed(info.videoStreams) else null
+        if (audio && a == null && both == null) error(t("Нет звуковой дорожки AAC для «$title»", "No AAC sound track for \"$title\""))
         val stamp = System.currentTimeMillis()
         val vPart = File(dir, "v_$stamp.part")
         val aPart = File(dir, "a_$stamp.part")
@@ -154,15 +159,20 @@ object BiteLoad {
             val parts = ArrayList<Triple<File, Long, String>>()
             if (v != null) {
                 val s = Src(v.content, v.initStart.toLong(), v.initEnd.toLong(), v.indexStart.toLong(), v.indexEnd.toLong(), v.itagItem?.contentLength ?: -1L)
-                val both = a != null
-                val seg = download(s, fromUs, toUs, vPart, cancelled) { p -> progress(t("Видео ${v.height}p", "Video ${v.height}p") + " · ${Bite.overall(p, false, both)}/100") }
+                val withSound = a != null
+                val seg = download(s, fromUs, toUs, vPart, cancelled) { p -> progress(t("Видео ${v.height}p", "Video ${v.height}p") + " · ${Bite.overall(p, false, withSound)}/100") }
                 parts += Triple(vPart, seg, "video/")
             }
+            val say = { p: Int -> progress(t("Звук", "Sound") + " · ${Bite.overall(p, true, v != null)}/100") }
             if (a != null) {
                 val s = Src(a.content, a.initStart.toLong(), a.initEnd.toLong(), a.indexStart.toLong(), a.indexEnd.toLong(), a.itagItem?.contentLength ?: -1L)
-                val seg = runCatching { download(s, fromUs, toUs, aPart, cancelled) { p -> progress(t("Звук", "Sound") + " · ${Bite.overall(p, true, v != null)}/100") } }
-                    .onFailure { if (it is CancellationException || audio) throw it else L.w("bite", "sound: ${it.message}") }.getOrNull()
+                val seg = runCatching { download(s, fromUs, toUs, aPart, cancelled, say) }
+                    .onFailure { if (it is CancellationException || audio && both == null) throw it else L.w("bite", "sound: ${it.message}") }.getOrNull()
                 if (seg != null) parts += Triple(aPart, seg, "audio/")
+            }
+            if (both != null && parts.isEmpty()) {
+                val seg = download(Src(both.content, -1, -1, -1, -1, both.itagItem?.contentLength ?: -1L), fromUs, toUs, aPart, cancelled, say)
+                parts += Triple(aPart, seg, "audio/")
             }
             if (cancelled()) throw CancellationException()
             progress(t("Склейка без пережатия…", "Muxing without re-encoding…"))
@@ -330,7 +340,10 @@ object BiteJob {
         val label = (if (audio) "🎵 " else "🎬 ") + t("Откусить: ", "Bite: ") + title.ifBlank { url }.take(40) +
             " (" + StudioCuts.stamp(fromMs) + "–" + StudioCuts.stamp(toMs) + ")"
         val task = BgTasks.run(app, key, label, Intent(app, BiteActivity::class.java), { task ->
-            val res = BiteLoad.bite(url, fromMs, toMs, audio, quality, audioQ, dir, { task.cancelled }) { BgTasks.progress(key, it) }
+            val say = { s: String -> BgTasks.progress(key, s) }
+            val res = StudioCutsLoad.patient(url, { task.cancelled }, say) { n ->
+                BiteLoad.bite(url, fromMs, toMs, audio, quality, audioQ, dir, { task.cancelled }, spare = n > 0, progress = say)
+            }
             BgTasks.progress(key, t("Сохранение…", "Saving…"))
             val saved = runCatching { BiteLoad.save(app, res.file, audio) }.getOrElse { L.w("bite", "save: ${it.message}"); "" }
             val d = Bite.Done(res.file.name, res.title.ifBlank { title }, url, fromMs, toMs, audio, saved, System.currentTimeMillis())

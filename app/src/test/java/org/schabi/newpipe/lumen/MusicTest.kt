@@ -35,6 +35,21 @@ class MusicTest {
     }
 
     @Test
+    fun musicIsFittedToTheLengthOfTheVideo() {
+        // a long song is cut at the end of the video and dies away
+        val long = MusicMix.blocks(emptyList(), 30_000, 240_000, 60_000, 25, "T", "f", "").single()
+        assertEquals(Triple(30_000L, 60_000L, "fade"), Triple(long.endMs, long.srcMs, long.animOut))
+        // a rest shorter than a block is not left silent
+        val b = MusicMix.blocks(emptyList(), 50_100, 50_000, 0, 25, "T", "f", "")
+        assertEquals(listOf(0L to 49_800L, 49_800L to 50_100L), b.map { it.startMs to it.endMs })
+        assertEquals("fade", b.last().animOut)
+        // from the middle of the video
+        val c = MusicMix.blocks(emptyList(), 25_000, 10_000, 0, 100, "T", "f", "", 8_000)
+        assertEquals(listOf(8_000L, 18_000L), c.map { it.startMs })
+        assertEquals(25_000L, c.last().endMs)
+    }
+
+    @Test
     fun musicIsQuieterUnderTheVoice() {
         val r = MusicMix.RATE
         val music = ShortArray(r) { (8000 * sin(it * 0.05)).toInt().toShort() }

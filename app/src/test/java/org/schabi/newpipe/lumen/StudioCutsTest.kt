@@ -13,6 +13,15 @@ import java.io.ByteArrayOutputStream
 
 class StudioCutsTest {
 
+    @Test
+    fun partsOfADownloadFollowOneAnother() {
+        val to = StudioCuts.PART_BYTES * 2 + 10
+        val got = generateSequence(StudioCuts.nextPart(5, to)) { p -> if (p.last >= to) null else StudioCuts.nextPart(p.last + 1, to) }.toList()
+        assertEquals(to - 5 + 1, got.sumOf { it.last - it.first + 1 })
+        assertEquals(3, got.size)
+        assertEquals(7L..7L, StudioCuts.nextPart(7, 7))
+    }
+
     // ---------- time ----------
 
     @Test

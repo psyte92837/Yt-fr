@@ -60,6 +60,10 @@ object StudioCuts {
     const val MAX_CLIPS = 40
     /** Without a stream index the whole stream is downloaded, but only up to this size. */
     const val MAX_FULL_BYTES = 80L * 1024 * 1024
+    const val PART_BYTES = 2L * 1024 * 1024
+
+    /** The next bytes to ask for when everything before [at] is there and the last one needed is [to]. */
+    fun nextPart(at: Long, to: Long): LongRange = at..minOf(to, at + PART_BYTES - 1)
 
     // ---------- download quality ----------
 

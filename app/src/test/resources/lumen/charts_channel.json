@@ -1,0 +1,661 @@
+{
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "endpoint": {
+       "browseEndpoint": {
+        "browseId": "UCrKZcyOJVWnJ60zM1XWllNw",
+        "canonicalBaseUrl": "/channel/UCrKZcyOJVWnJ60zM1XWllNw"
+       }
+      },
+      "title": "Playlists",
+      "selected": true,
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "itemSectionRenderer": {
+           "contents": [
+            {
+             "gridRenderer": {
+              "items": [
+               {
+                "lockupViewModel": {
+                 "contentImage": {
+                  "collectionThumbnailViewModel": {
+                   "primaryThumbnail": {
+                    "thumbnailViewModel": {
+                     "overlays": [
+                      {
+                       "thumbnailOverlayBadgeViewModel": {
+                        "thumbnailBadges": [
+                         {
+                          "thumbnailBadgeViewModel": {
+                           "icon": {
+                            "sources": [
+                             {
+                              "clientResource": {
+                               "imageName": "PLAYLISTS"
+                              }
+                             }
+                            ]
+                           },
+                           "text": "100 videos",
+                           "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                           "backgroundColor": {
+                            "lightTheme": 2630429,
+                            "darkTheme": 2630429
+                           }
+                          }
+                         }
+                        ],
+                        "position": "THUMBNAIL_OVERLAY_BADGE_POSITION_BOTTOM_END"
+                       }
+                      },
+                      {
+                       "thumbnailHoverOverlayViewModel": {
+                        "icon": {
+                         "sources": [
+                          {
+                           "clientResource": {
+                            "imageName": "PLAY_ALL"
+                           }
+                          }
+                         ]
+                        },
+                        "text": {
+                         "content": "Play all"
+                        },
+                        "style": "THUMBNAIL_HOVER_OVERLAY_STYLE_COVER"
+                       }
+                      }
+                     ],
+                     "backgroundColor": {
+                      "lightTheme": 4142893,
+                      "darkTheme": 4142893
+                     }
+                    }
+                   },
+                   "stackColor": {
+                    "lightTheme": 12559752,
+                    "darkTheme": 9668214
+                   }
+                  }
+                 },
+                 "metadata": {
+                  "lockupMetadataViewModel": {
+                   "title": {
+                    "content": "Top 100 Music Videos Singapore"
+                   },
+                   "metadata": {
+                    "contentMetadataViewModel": {
+                     "metadataRows": [
+                      {
+                       "metadataParts": [
+                        {
+                         "text": {
+                          "content": "Playlist"
+                         }
+                        }
+                       ]
+                      },
+                      {
+                       "metadataParts": [
+                        {
+                         "text": {
+                          "content": "View full playlist"
+                         }
+                        }
+                       ]
+                      }
+                     ],
+                     "delimiter": " • "
+                    }
+                   }
+                  }
+                 },
+                 "contentId": "PL4fGSI1pDJn6NXctD9ORkRNLT7DwyhIOw",
+                 "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                 "itemPlayback": {
+                  "inlinePlayerData": {
+                   "onSelect": {
+                    "innertubeCommand": {
+                     "watchEndpoint": {
+                      "videoId": "2MjdT0jOFjs",
+                      "playlistId": "PL4fGSI1pDJn6NXctD9ORkRNLT7DwyhIOw"
+                     }
+                    }
+                   },
+                   "onVisible": {
+                    "innertubeCommand": {
+                     "watchEndpoint": {
+                      "videoId": "2MjdT0jOFjs",
+                      "playlistId": "PL4fGSI1pDJn6NXctD9ORkRNLT7DwyhIOw"
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               },
+               {
+                "lockupViewModel": {
+                 "contentImage": {
+                  "collectionThumbnailViewModel": {
+                   "primaryThumbnail": {
+                    "thumbnailViewModel": {
+                     "overlays": [
+                      {
+                       "thumbnailOverlayBadgeViewModel": {
+                        "thumbnailBadges": [
+                         {
+                          "thumbnailBadgeViewModel": {
+                           "icon": {
+                            "sources": [
+                             {
+                              "clientResource": {
+                               "imageName": "PLAYLISTS"
+                              }
+                             }
+                            ]
+                           },
+                           "text": "50 videos",
+                           "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                           "backgroundColor": {
+                            "lightTheme": 3344392,
+                            "darkTheme": 3344392
+                           }
+                          }
+                         }
+                        ],
+                        "position": "THUMBNAIL_OVERLAY_BADGE_POSITION_BOTTOM_END"
+                       }
+                      },
+                      {
+                       "thumbnailHoverOverlayViewModel": {
+                        "icon": {
+                         "sources": [
+                          {
+                           "clientResource": {
+                            "imageName": "PLAY_ALL"
+                           }
+                          }
+                         ]
+                        },
+                        "text": {
+                         "content": "Play all"
+                        },
+                        "style": "THUMBNAIL_HOVER_OVERLAY_STYLE_COVER"
+                       }
+                      }
+                     ],
+                     "backgroundColor": {
+                      "lightTheme": 5836302,
+                      "darkTheme": 5836302
+                     }
+                    }
+                   },
+                   "stackColor": {
+                    "lightTheme": 10054507,
+                    "darkTheme": 9664118
+                   }
+                  }
+                 },
+                 "metadata": {
+                  "lockupMetadataViewModel": {
+                   "title": {
+                    "content": "Weekly Top Songs on Shorts - Nigeria"
+                   },
+                   "metadata": {
+                    "contentMetadataViewModel": {
+                     "metadataRows": [
+                      {
+                       "metadataParts": [
+                        {
+                         "text": {
+                          "content": "Playlist"
+                         }
+                        }
+                       ]
+                      },
+                      {
+                       "metadataParts": [
+                        {
+                         "text": {
+                          "content": "View full playlist"
+                         }
+                        }
+                       ]
+                      }
+                     ],
+                     "delimiter": " • "
+                    }
+                   }
+                  }
+                 },
+                 "contentId": "PL4fGSI1pDJn4dzGXaQGR0UgSHIB7JPuYF",
+                 "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                 "itemPlayback": {
+                  "inlinePlayerData": {
+                   "onSelect": {
+                    "innertubeCommand": {
+                     "watchEndpoint": {
+                      "videoId": "j_QPdALj_NA",
+                      "playlistId": "PL4fGSI1pDJn4dzGXaQGR0UgSHIB7JPuYF"
+                     }
+                    }
+                   },
+                   "onVisible": {
+                    "innertubeCommand": {
+                     "watchEndpoint": {
+                      "videoId": "j_QPdALj_NA",
+                      "playlistId": "PL4fGSI1pDJn4dzGXaQGR0UgSHIB7JPuYF"
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               },
+               {
+                "continuationItemRenderer": {
+                 "trigger": "CONTINUATION_TRIGGER_ON_ITEM_SHOWN",
+                 "continuationEndpoint": {
+                  "continuationCommand": {
+                   "token": "TOKEN1",
+                   "request": "CONTINUATION_REQUEST_TYPE_BROWSE"
+                  }
+                 }
+                }
+               }
+              ],
+              "targetId": "browse-feedUCrKZcyOJVWnJ60zM1XWllNwplaylists104"
+             }
+            }
+           ]
+          }
+         }
+        ],
+        "subMenu": {
+         "channelSubMenuRenderer": {
+          "sortSetting": {
+           "sortFilterSubMenuRenderer": {
+            "subMenuItems": [
+             {
+              "title": "Date added (newest)",
+              "selected": true,
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "UCrKZcyOJVWnJ60zM1XWllNw",
+                "canonicalBaseUrl": "/channel/UCrKZcyOJVWnJ60zM1XWllNw"
+               }
+              }
+             },
+             {
+              "title": "Last video added",
+              "selected": false,
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "UCrKZcyOJVWnJ60zM1XWllNw",
+                "canonicalBaseUrl": "/channel/UCrKZcyOJVWnJ60zM1XWllNw"
+               }
+              }
+             }
+            ],
+            "title": "Sort by",
+            "icon": {
+             "iconType": "SORT"
+            },
+            "accessibility": {
+             "accessibilityData": {
+              "label": "Sort by"
+             }
+            }
+           }
+          }
+         }
+        },
+        "targetId": "browse-feedUCrKZcyOJVWnJ60zM1XWllNwplaylists",
+        "disablePullToRefresh": true
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "header": {
+  "pageHeaderRenderer": {
+   "pageTitle": "YouTube Music Global Charts",
+   "content": {
+    "pageHeaderViewModel": {
+     "title": {
+      "dynamicTextViewModel": {
+       "text": {
+        "content": "YouTube Music Global Charts"
+       },
+       "maxLines": 2
+      }
+     },
+     "metadata": {
+      "contentMetadataViewModel": {
+       "metadataRows": [
+        {
+         "metadataParts": [
+          {
+           "text": {
+            "content": "132K subscribers"
+           },
+           "accessibilityLabel": "132 thousand subscribers"
+          }
+         ]
+        }
+       ],
+       "delimiter": "•"
+      }
+     },
+     "description": {
+      "descriptionPreviewViewModel": {
+       "description": {
+        "content": "More about this channel "
+       },
+       "maxLines": 2,
+       "truncationText": {
+        "content": "...more"
+       },
+       "alwaysShowTruncationText": true
+      }
+     },
+     "banner": {
+      "imageBannerViewModel": {
+       "style": "IMAGE_BANNER_STYLE_INSET"
+      }
+     }
+    }
+   }
+  }
+ },
+ "metadata": {
+  "channelMetadataRenderer": {
+   "title": "YouTube Music Global Charts",
+   "description": "",
+   "rssUrl": "https://www.youtube.com/feeds/videos.xml?channel_id=UCrKZcyOJVWnJ60zM1XWllNw",
+   "externalId": "UCrKZcyOJVWnJ60zM1XWllNw",
+   "keywords": "",
+   "ownerUrls": [
+    "http://www.youtube.com/channel/UCrKZcyOJVWnJ60zM1XWllNw"
+   ],
+   "avatar": {
+    "thumbnails": [
+     {
+      "url": "https://yt3.googleusercontent.com/5iPdTXalfmmE2Tn5hFiB1IGwXOo5Gi-igbDFZybbGlPKwn9pHTp23oxFMRLY4uzdTtc2gDWa=s900-c-k-c0x00ffffff-no-rj",
+      "width": 900,
+      "height": 900
+     }
+    ]
+   },
+   "channelUrl": "https://www.youtube.com/channel/UCrKZcyOJVWnJ60zM1XWllNw",
+   "isFamilySafe": true,
+   "availableCountryCodes": [
+    "JO",
+    "RU",
+    "TK",
+    "SB",
+    "BB",
+    "PH",
+    "AL",
+    "CR",
+    "KZ",
+    "KR",
+    "GU",
+    "IT",
+    "HM",
+    "LU",
+    "CH",
+    "JE",
+    "VI",
+    "BG",
+    "CC",
+    "CY",
+    "PW",
+    "BI",
+    "GA",
+    "NP",
+    "SG",
+    "GS",
+    "SN",
+    "KH",
+    "RE",
+    "YE",
+    "CW",
+    "PR",
+    "GE",
+    "RS",
+    "ID",
+    "DJ",
+    "CF",
+    "DE",
+    "EG",
+    "LB",
+    "GQ",
+    "AG",
+    "OM",
+    "UM",
+    "MY",
+    "WF",
+    "PF",
+    "LS",
+    "HR",
+    "PY",
+    "MV",
+    "FM",
+    "TL",
+    "SL",
+    "TG",
+    "MT",
+    "IR",
+    "BN",
+    "KE",
+    "DK",
+    "HU",
+    "NO",
+    "MN",
+    "NC",
+    "AI",
+    "MD",
+    "MP",
+    "BV",
+    "CO",
+    "MC",
+    "TN",
+    "SM",
+    "NZ",
+    "NF",
+    "SI",
+    "CZ",
+    "MO",
+    "ST",
+    "VC",
+    "PA",
+    "ZM",
+    "CK",
+    "SD",
+    "GL",
+    "GB",
+    "UY",
+    "CA",
+    "ET",
+    "FR",
+    "MF",
+    "BD",
+    "SV",
+    "BT",
+    "CU",
+    "AD",
+    "AT",
+    "NR",
+    "TV",
+    "MM",
+    "PE",
+    "GG",
+    "BY",
+    "MW",
+    "PK",
+    "MZ",
+    "LI",
+    "MR",
+    "PS",
+    "WS",
+    "BF",
+    "LT",
+    "NU",
+    "EH",
+    "JM",
+    "BM",
+    "TT",
+    "FO",
+    "GI",
+    "GN",
+    "SX",
+    "TD",
+    "EC",
+    "IO",
+    "SR",
+    "HK",
+    "NE",
+    "KI",
+    "IE",
+    "AM",
+    "TM",
+    "LV",
+    "MX",
+    "SH",
+    "MH",
+    "UZ",
+    "ER",
+    "BW",
+    "AW",
+    "BZ",
+    "VU",
+    "CN",
+    "AX",
+    "FJ",
+    "VE",
+    "BR",
+    "SY",
+    "BO",
+    "AF",
+    "BH",
+    "MU",
+    "SC",
+    "YT",
+    "KG",
+    "IQ",
+    "MS",
+    "NL",
+    "LR",
+    "PG",
+    "TH",
+    "GM",
+    "AO",
+    "TR",
+    "IS",
+    "QA",
+    "FK",
+    "US",
+    "GT",
+    "ME",
+    "CG",
+    "VA",
+    "GD",
+    "AR",
+    "TC",
+    "PN",
+    "TF",
+    "UA",
+    "TW",
+    "PL",
+    "BJ",
+    "KN",
+    "SZ",
+    "ZW",
+    "JP",
+    "AZ",
+    "CL",
+    "ML",
+    "NA",
+    "GP",
+    "DM",
+    "BS",
+    "TZ",
+    "CI",
+    "CM",
+    "EE",
+    "LY",
+    "MQ",
+    "GF",
+    "GY",
+    "SO",
+    "MA",
+    "TO",
+    "BE",
+    "IN",
+    "LC",
+    "BA",
+    "AE",
+    "CV",
+    "ES",
+    "AS",
+    "SK",
+    "RW",
+    "AU",
+    "GW",
+    "NI",
+    "PM",
+    "GH",
+    "SA",
+    "KY",
+    "SE",
+    "GR",
+    "KP",
+    "HN",
+    "MK",
+    "SS",
+    "NG",
+    "VG",
+    "ZA",
+    "DO",
+    "UG",
+    "TJ",
+    "HT",
+    "CD",
+    "RO",
+    "PT",
+    "BQ",
+    "SJ",
+    "FI",
+    "KW",
+    "MG",
+    "LA",
+    "BL",
+    "IL",
+    "DZ",
+    "VN",
+    "IM",
+    "LK",
+    "KM",
+    "CX",
+    "AQ"
+   ],
+   "androidDeepLink": "android-app://com.google.android.youtube/http/www.youtube.com/channel/UCrKZcyOJVWnJ60zM1XWllNw",
+   "androidAppindexingLink": "android-app://com.google.android.youtube/http/www.youtube.com/channel/UCrKZcyOJVWnJ60zM1XWllNw",
+   "iosAppindexingLink": "ios-app://544007664/vnd.youtube/www.youtube.com/channel/UCrKZcyOJVWnJ60zM1XWllNw",
+   "vanityChannelUrl": "http://www.youtube.com/channel/UCrKZcyOJVWnJ60zM1XWllNw"
+  }
+ },
+ "responseContext": {
+  "visitorData": "VISITOR"
+ }
+}

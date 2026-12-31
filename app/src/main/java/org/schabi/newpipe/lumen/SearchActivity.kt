@@ -139,6 +139,7 @@ class SearchActivity : LumenBase() {
             SearchIndex.Item("screen", t("🔀 Микс", "🔀 Mix"), t("нарезка чужих роликов под озвучку", "cuts of videos under a voice-over"), "mix", "mix микс нарезка"),
             SearchIndex.Item("screen", t("▶ Плеер YouTube", "▶ YouTube player"), t("поиск с фильтрами, ИИ-отбор, фон, прошлые поиски", "search with filters, AI picks, background, past searches"), "player", "плеер player смотреть слушать фон поиск youtube видео музыка background"),
             SearchIndex.Item("screen", t("🔎 Поиск → расшифровки в файл", "🔎 Search → transcripts to a file"), t("слово и фильтры → расшифровки всех найденных видео", "a word and filters → transcripts of all found videos"), "stx", "поиск слово фильтры расшифровка стенограмма субтитры файл search filters transcript subtitles file"),
+            SearchIndex.Item("screen", t("🎵 Чарт Shorts", "🎵 Shorts chart"), t("топ треков по странам → шортсы с треком", "top songs by country → Shorts with a song"), "charts", "чарт топ треки музыка песни звук шортс страна неделя день тренды chart top songs music sound shorts country weekly daily trends"),
             SearchIndex.Item("screen", t("📝 Расшифровки по списку ссылок", "📝 Transcripts by a list of links"), t("файл или буфер со ссылками → один файл расшифровок", "a file or clipboard with links → one transcripts file"), "vlist", "расшифровка стенограмма субтитры список ссылок файл буфер transcript subtitles links list file clipboard"),
             SearchIndex.Item("screen", t("🎬 Ролики на основе видео", "🎬 Clips from a video"), t("озвучка и субтитры по смыслу, 100 промптов, концовка", "voice and subtitles by meaning, 100 prompts, outro"), "remake", "ролик создать озвучить субтитры перевод реклама сторис концовка блюр remake gemini"),
             SearchIndex.Item("screen", t("🗞 Пересказ новости", "🗞 Retelling of a news"), t("ссылка на статью → короткий ролик с её картинками", "a link to an article → a short video with its pictures"), "retell", "новость пересказ статья ссылка шортс картинки озвучить плашка заголовок шаблоны факты суть интонация news retell article shorts templates"),
@@ -175,6 +176,7 @@ class SearchActivity : LumenBase() {
                 "bite" -> BiteActivity.open(ctx)
                 "vlist" -> VideoListActivity.open(ctx)
                 "stx" -> SearchTranscriptsActivity.open(ctx)
+                "charts" -> ShortsChartActivity.open(ctx)
                 "player" -> PlayerActivity.open(ctx)
                 "tts" -> TtsActivity.open(ctx)
                 "browser" -> BrowserActivity.open(ctx)

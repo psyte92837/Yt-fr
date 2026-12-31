@@ -32,12 +32,20 @@ object ShortsCards {
         else -> ""
     }
 
+    /** Title out of the text for screen readers: "Title, 6.8 million views - play Short". */
+    private fun spoken(s: String) = s.replace(Regex(""",\s*(\d[\d.,]*(\s+\p{L}+)?|No)\s+views?\s+-\s+play Short$""", RegexOption.IGNORE_CASE), "").trim()
+
     fun cards(answer: Any?): List<Card> = all(answer, setOf("shortsLockupViewModel", "reelItemRenderer", "videoRenderer")).mapNotNull { (k, o) ->
         when (k) {
             "shortsLockupViewModel" -> {
                 val id = at(o, "onTap", "innertubeCommand", "reelWatchEndpoint", "videoId") ?: at(o, "inlinePlayerData", "onVisible", "innertubeCommand", "watchEndpoint", "videoId")
                     ?: o["entityId"]?.toString()?.takeIf { it.startsWith("shorts-shelf-item-") }?.removePrefix("shorts-shelf-item-")
-                Card(id?.toString() ?: return@mapNotNull null, words(at(o, "overlayMetadata", "primaryText")).ifBlank { o["accessibilityText"]?.toString().orEmpty() }, views(words(at(o, "overlayMetadata", "secondaryText"))))
+                val seen = words(at(o, "overlayMetadata", "secondaryText")).ifBlank {
+                    // cards of a sound's page
+                    val parts = at(o, "overlayMetadata", "secondRow", "metadataParts") as? List<*>
+                    parts.orEmpty().joinToString(" ") { words(at(it, "text")) }
+                }
+                Card(id?.toString() ?: return@mapNotNull null, words(at(o, "overlayMetadata", "primaryText")).ifBlank { spoken(o["accessibilityText"]?.toString().orEmpty()) }, views(seen))
             }
             "reelItemRenderer" -> Card(o["videoId"]?.toString() ?: return@mapNotNull null, words(o["headline"]), views(words(o["viewCountText"])))
             // an ordinary card counts only when it opens the Shorts player

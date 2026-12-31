@@ -193,6 +193,7 @@ class LumenActivity : LumenBase() {
         if (!showArchived) botsCard(c)
         if (!showArchived) c.button(t("📝 Расшифровки видео по списку ссылок", "📝 Video transcripts by a list of links"), style = BtnStyle.TONAL) { VideoListActivity.open(this) }
         if (!showArchived) c.button(t("🔎 Поиск по слову → расшифровки в файл", "🔎 Search by word → transcripts to a file"), style = BtnStyle.TONAL) { SearchTranscriptsActivity.open(this) }
+        if (!showArchived) c.button(t("🎵 Чарт Shorts: топ треков по странам", "🎵 Shorts chart: top songs by country"), style = BtnStyle.TONAL) { ShortsChartActivity.open(this) }
         val all = Store.projects()
         val pins = ProjectOrder.parsePins(Lumen.prefs.getString("home_pins", null))
         val byId = all.associateBy { it.id }

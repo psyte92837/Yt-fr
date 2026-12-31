@@ -22,7 +22,7 @@ import java.net.URL
  * first line ok / blocked / broken, then the per-check report.
  */
 class LiveYouTubeTest {
-    private class JvmDownloader : Downloader() {
+    internal class JvmDownloader : Downloader() {
         override fun execute(request: Request): Response {
             val c = URL(request.url()).openConnection() as HttpURLConnection
             c.requestMethod = request.httpMethod()

@@ -32,6 +32,8 @@ object HelpMap {
         "VideoTranscriptActivity" to "quick",
         "VideoListActivity" to "quick",
         "SearchTranscriptsActivity" to "quick",
+        "ShortsChartActivity" to "home",
+        "ShortsSoundActivity" to "home",
         "GraphActivity" to "graph",
         "AuditActivity" to "audit",
         "TopicActivity" to "seo",
@@ -106,6 +108,8 @@ object Help {
             listOf(
                 t("«＋ Новый проект» — создать тему.", "\"＋ New project\" creates a topic."),
                 t("Нажмите на проект, чтобы открыть его; ⋮ на карточке — переименовать, дублировать, архив, закрепить, удалить.", "Tap a project to open it; ⋮ on the card renames, duplicates, archives, pins or deletes."),
+                t("«🎵 Чарт Shorts» — топ треков в Shorts за день или неделю: весь мир и отдельные страны. Нажмите на трек, чтобы увидеть шортсы с ним; нажмите на шортс — смотреть, разобрать или сделать ролик на его основе. ⋮ в шапке: обновить, скопировать или отправить чарт, обновить список стран.",
+                    "\"🎵 Shorts chart\" is the top songs on Shorts for a day or a week: the whole world and single countries. Tap a song to see Shorts with it; tap a Short to watch it, analyse it or make a video from it. ⋮ in the top bar: refresh, copy or share the chart, update the list of countries."),
                 t("Долгое нажатие на проект включает выбор нескольких: архив, закрепить, в корзину сразу для всех. «Назад» — выйти из выбора.",
                     "A long press starts selecting several: archive, pin or trash them at once. Back leaves the selection."),
                 t("⋮ в шапке: домен для наблюдения, архив, восстановление из копии, журнал ошибок.", "⋮ in the top bar: a domain to watch, archive, restore from a backup, error log.")

@@ -1,0 +1,235 @@
+{
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "selected": true,
+      "content": {
+       "richGridRenderer": {
+        "contents": [
+         {
+          "richItemRenderer": {
+           "content": {
+            "shortsLockupViewModel": {
+             "entityId": "shorts-shelf-item-OBTe6KWVwBs",
+             "accessibilityText": "Gothamchess 🔥🔥, 6.8 million views - play Short",
+             "onTap": {
+              "innertubeCommand": {
+               "reelWatchEndpoint": {
+                "videoId": "OBTe6KWVwBs",
+                "thumbnail": {
+                 "thumbnails": [
+                  {
+                   "url": "https://i.ytimg.com/vi/OBTe6KWVwBs/frame0.jpg",
+                   "width": 1080,
+                   "height": 1920
+                  }
+                 ],
+                 "isOriginalAspectRatio": true
+                },
+                "sequenceProvider": "REEL_WATCH_SEQUENCE_PROVIDER_RPC"
+               }
+              }
+             },
+             "style": "SHORTS_LOCKUP_STYLE_SLIM",
+             "indexInCollection": 0,
+             "overlayMetadata": {
+              "secondRow": {
+               "metadataParts": [
+                {
+                 "text": {
+                  "content": "6.8M views"
+                 }
+                }
+               ]
+              }
+             },
+             "thumbnailViewModel": {
+              "thumbnailViewModel": {}
+             },
+             "stackedFrameData": {},
+             "titleTruncationStyle": "SHORTS_LOCKUP_TITLE_TRUNCATION_STYLE_UNKNOWN"
+            }
+           }
+          }
+         },
+         {
+          "richItemRenderer": {
+           "content": {
+            "shortsLockupViewModel": {
+             "entityId": "shorts-shelf-item-hz1Fxc0jQd4",
+             "accessibilityText": "Gotham Chess, King of Chess on Minecraft Maps😱 #gothamchess #minecraft #chess #greenscreen, 5 million views - play Short",
+             "onTap": {
+              "innertubeCommand": {
+               "reelWatchEndpoint": {
+                "videoId": "hz1Fxc0jQd4",
+                "thumbnail": {
+                 "thumbnails": [
+                  {
+                   "url": "https://i.ytimg.com/vi/hz1Fxc0jQd4/frame0.jpg",
+                   "width": 1080,
+                   "height": 1920
+                  }
+                 ],
+                 "isOriginalAspectRatio": true
+                },
+                "sequenceProvider": "REEL_WATCH_SEQUENCE_PROVIDER_RPC"
+               }
+              }
+             },
+             "style": "SHORTS_LOCKUP_STYLE_SLIM",
+             "indexInCollection": 1,
+             "overlayMetadata": {
+              "secondRow": {
+               "metadataParts": [
+                {
+                 "text": {
+                  "content": "5M views"
+                 }
+                }
+               ]
+              }
+             },
+             "thumbnailViewModel": {
+              "thumbnailViewModel": {}
+             },
+             "stackedFrameData": {},
+             "titleTruncationStyle": "SHORTS_LOCKUP_TITLE_TRUNCATION_STYLE_UNKNOWN"
+            }
+           }
+          }
+         },
+         {
+          "continuationItemRenderer": {
+           "trigger": "CONTINUATION_TRIGGER_ON_ITEM_SHOWN",
+           "continuationEndpoint": {
+            "continuationCommand": {
+             "token": "TOKEN1",
+             "request": "CONTINUATION_REQUEST_TYPE_BROWSE"
+            }
+           },
+           "ghostCards": {
+            "ghostGridRenderer": {
+             "rows": 2
+            }
+           }
+          }
+         }
+        ],
+        "targetId": "browse-feedFEsfv_audio_pivot",
+        "reflowOptions": {
+         "minimumRowsOfVideosAtStart": 0,
+         "minimumRowsOfVideosBetweenSections": 0,
+         "allowSectionBelowIncompleteLastRow": true
+        },
+        "style": "RICH_GRID_STYLE_SHORTS_GRID"
+       }
+      },
+      "tabIdentifier": "FEsfv_audio_pivot",
+      "accessibility": {
+       "accessibilityData": {
+        "label": "sfv_audio_pivot"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "header": {
+  "pageHeaderRenderer": {
+   "pageTitle": "My Ordinary Life (Sped Up)",
+   "content": {
+    "pageHeaderViewModel": {
+     "title": {
+      "dynamicTextViewModel": {
+       "text": {
+        "content": "My Ordinary Life (Sped Up)"
+       },
+       "maxLines": 2
+      }
+     },
+     "metadata": {
+      "contentMetadataViewModel": {
+       "metadataRows": [
+        {
+         "metadataParts": [
+          {
+           "avatarStack": {
+            "avatarStackViewModel": {
+             "avatars": [
+              {
+               "avatarViewModel": {
+                "accessibilityText": "Go to channel",
+                "avatarImageSize": "AVATAR_SIZE_XS"
+               }
+              }
+             ],
+             "text": {
+              "content": "10X"
+             },
+             "textSuffix": {}
+            }
+           }
+          }
+         ]
+        },
+        {
+         "metadataParts": [
+          {
+           "text": {
+            "content": "569K Shorts"
+           }
+          }
+         ]
+        }
+       ],
+       "delimiter": "•"
+      }
+     }
+    }
+   }
+  }
+ },
+ "toolbarMenu": {
+  "menuRenderer": {
+   "items": [
+    {
+     "menuNavigationItemRenderer": {
+      "text": {
+       "runs": [
+        {
+         "text": "Send feedback"
+        }
+       ]
+      },
+      "icon": {
+       "iconType": "FEEDBACK"
+      },
+      "navigationEndpoint": {
+       "userFeedbackEndpoint": {
+        "additionalDatas": [
+         {
+          "userFeedbackEndpointProductSpecificValueData": {
+           "key": "lockup",
+           "value": "audio_pivot"
+          }
+         }
+        ]
+       }
+      },
+      "accessibility": {
+       "accessibilityData": {
+        "label": "Send feedback"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "responseContext": {
+  "visitorData": "VISITOR"
+ }
+}

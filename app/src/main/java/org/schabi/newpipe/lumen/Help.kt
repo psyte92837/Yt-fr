@@ -18,6 +18,7 @@ object HelpMap {
 
     private val screens = mapOf(
         "LumenActivity" to "home",
+        "CreateActivity" to "studio",
         "IdeasActivity" to "home",
         "LangGameActivity" to "project",
         "WizardActivity" to "wizard",
@@ -79,7 +80,22 @@ object HelpMap {
 }
 
 /** One section of the help: what the screen is for, how to use it, tips. */
-class HelpTopic(val id: String, val title: String, val what: String, val steps: List<String>, val tips: List<String> = emptyList())
+class HelpTopic(val id: String, val title: String, val what: String, steps: List<String>, tips: List<String> = emptyList()) {
+    val steps = steps.map(::place)
+    val tips = tips.map(::place)
+
+    private companion object {
+        /** Where the entries moved in the new design; the texts below name the places of the classic one. */
+        val MOVED = listOf(
+            "меню ⋮ на главной → «▶ Плеер»" to "раздел «Смотреть» внизу", "the ⋮ menu on Home → \"▶ Player\"" to "Watch in the bottom bar",
+            "меню ⋮ на главной → «✂ Откусить видео или аудио»" to "«Ещё» → «Вырезать отрезок»", "the ⋮ menu on Home → \"✂ Bite a video or audio\"" to "More → Cut a piece",
+            "раздел «Ролики» в нижней панели главной" to "«Создать» → «Ролик из ролика»", "\"Clips\" in the bottom bar of Home" to "Create → Video from a video",
+            "панель Студии → " to "«Создать» → ", "the Studio panel → " to "Create → ",
+        )
+
+        fun place(s: String): String = if (!Fresh.on) s else MOVED.fold(s) { a, (old, new) -> a.replace(old, new) }
+    }
+}
 
 object Help {
     fun topics(): List<HelpTopic> = listOf(
@@ -103,9 +119,14 @@ object Help {
                 t("Каждый ответ AI сохраняется в журнале «Ответы AI».", "Every AI answer is kept in the \"AI answers\" journal.")
             )),
         HelpTopic("home", t("Главный экран", "Home"),
-            t("Список проектов-тем и переход к основным разделам через нижнюю панель: Проекты, Браузер, Озвучка, Студия, Ролики, Настройки.",
+            if (Fresh.on) t("Внизу четыре раздела: «Проекты» — ваши темы и инструменты анализа; «Создать» — ролики, редактор, звук и задачи; «Смотреть» — YouTube; «Ещё» — боты, браузер, озвучка текста, вырезка отрезка и настройки.",
+                "Four sections at the bottom: Projects — your topics and analysis tools; Create — videos, the editor, sound and tasks; Watch — YouTube; More — bots, the browser, reading aloud, cutting a piece and settings.")
+            else t("Список проектов-тем и переход к основным разделам через нижнюю панель: Проекты, Браузер, Озвучка, Студия, Ролики, Настройки.",
                 "The list of topic projects and the main sections in the bottom bar: Projects, Browser, Read aloud, Studio, Clips, Settings."),
             listOf(
+                if (Fresh.on) t("Старый вид и старое меню: «Ещё» → «Общие» → «Дизайн приложения» → «Прежний». Новый возвращается там же, в настройках.",
+                    "The old look and the old menu: More → General → App design → Previous. The new one comes back in the same place of the settings.")
+                else t("Новый вид приложения: Настройки → Общие → «Дизайн приложения» → «Новый».", "The new look of the app: Settings → General → App design → New."),
                 t("«＋ Новый проект» — создать тему.", "\"＋ New project\" creates a topic."),
                 t("Нажмите на проект, чтобы открыть его; ⋮ на карточке — переименовать, дублировать, архив, закрепить, удалить.", "Tap a project to open it; ⋮ on the card renames, duplicates, archives, pins or deletes."),
                 t("«🎵 Чарт Shorts» — топ треков в Shorts за день или неделю: весь мир и отдельные страны. Нажмите на трек, чтобы увидеть шортсы с ним; нажмите на шортс — смотреть, разобрать или сделать ролик на его основе. ⋮ в шапке: обновить, скопировать или отправить чарт, обновить список стран.",
@@ -125,7 +146,9 @@ object Help {
                 t("Смахните карточку проекта в сторону — в архив; строку видео в проекте — удалить из проекта. Есть «Отменить».",
                     "Swipe a project card sideways to archive it; a video row in a project to remove it. \"Undo\" is offered."))),
         HelpTopic("wizard", t("Первый запуск", "First run"),
-            t("Мастер начальной настройки: язык, градиентная тема, режим, AI. Любой шаг можно пропустить и поменять позже в Настройках.",
+            if (Fresh.on) t("Три шага: язык, вид приложения и ИИ. Любой можно пропустить и поменять позже: «Ещё» → «Общие».",
+                "Three steps: language, look and AI. Each can be skipped and changed later: More → General.")
+            else t("Мастер начальной настройки: язык, градиентная тема, режим, AI. Любой шаг можно пропустить и поменять позже в Настройках.",
                 "First-run wizard: language, gradient theme, mode, AI. Every step can be skipped and changed later in Settings."),
             listOf(t("Пройдите шаги кнопкой «Далее».", "Go through the steps with \"Next\"."), t("Ключ AI можно ввести сразу или потом.", "Enter an AI key now or later."))),
         HelpTopic("new_project", t("Новый проект", "New project"),

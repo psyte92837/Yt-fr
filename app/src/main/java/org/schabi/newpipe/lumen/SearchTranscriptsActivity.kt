@@ -57,7 +57,7 @@ class SearchTranscriptsActivity : LumenBase() {
         val c = Col(this)
         val f = filter
         c.card {
-            add(text(ctx, t("🔎 Поиск → расшифровки в файл", "🔎 Search → transcripts to a file"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("🔎 Поиск → расшифровки в файл", "🔎 Search → transcripts to a file"), Type.TITLE_M, bold = true), 0)
             muted(t("Слово или фраза, фильтры — и Lumen в фоне найдёт видео на YouTube и соберёт расшифровки всех найденных в один файл " +
                 "(название, ссылка, канал, длина, дата, просмотры, лайки, расшифровка, описание) в «Загрузки/Lumen».",
                 "A word or phrase and filters — Lumen searches YouTube in the background and puts the transcripts of every found video into one file " +
@@ -85,11 +85,11 @@ class SearchTranscriptsActivity : LumenBase() {
             if (PlayerCore.active(f) > 0) button(t("↺ Сбросить фильтры", "↺ Reset the filters"), style = BtnStyle.TEXT) { filter = PFilter(); render() }
         }
         c.card {
-            add(text(ctx, t("🧠 ИИ-фильтр", "🧠 AI filter"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("🧠 ИИ-фильтр", "🧠 AI filter"), Type.TITLE_M, bold = true), 0)
             muted(t("ИИ уберёт из найденного видео не по теме и не по критериям, а Lumen доберёт поиском до нужного числа. Отброшенное с причинами — в конце файла.",
                 "The AI removes found videos off the topic or criteria, and Lumen searches on to the asked number. The dropped ones with reasons go to the end of the file."))
             if (PlayerCore.aiOn(f) && !PlayerAi.ready()) {
-                add(text(ctx, t("⚠ Нужен ИИ: подключите провайдера в Настройках → AI (подойдут и бесплатные).",
+                add(label(ctx, t("⚠ Нужен ИИ: подключите провайдера в Настройках → AI (подойдут и бесплатные).",
                     "⚠ Needs an AI: connect a provider in Settings → AI (free ones work too)."), 13f, color = Palette.WARN), 8)
                 add(btn(ctx, t("Подключить ИИ", "Connect an AI"), style = BtnStyle.TONAL) {
                     startActivity(Intent(ctx, SettingsActivity::class.java).putExtra("ai", true))
@@ -137,14 +137,14 @@ class SearchTranscriptsActivity : LumenBase() {
             add(choiceChips(ctx, listOf(false to "TXT", true to "Markdown"), md) { Lumen.prefs.edit().putBoolean("pl_md", it).apply() }, 4)
         }
         if (TranscriptsJob.running) c.card {
-            add(text(ctx, t("⏳ Идёт в фоне", "⏳ Running in the background"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("⏳ Идёт в фоне", "⏳ Running in the background"), Type.TITLE_M, bold = true), 0)
             muted(TranscriptsJob.status.ifBlank { t("Начинаю…", "Starting…") })
             muted(t("Экран можно закрыть: по готовности придёт уведомление.", "You may close the screen: a notification comes when it is ready."))
             button(t("■ Остановить", "■ Stop"), style = BtnStyle.TEXT) { TranscriptsJob.stop() }
         } else c.button(t("🔎 Найти и собрать расшифровки", "🔎 Search and collect transcripts"), style = BtnStyle.FILLED) { go() }
         TranscriptsJob.last?.takeIf { TranscriptsJob.lastFind }?.let { r ->
             c.card {
-                add(text(ctx, t("✓ Готово: ${r.count} видео, с расшифровкой ${r.withText}", "✓ Done: ${r.count} videos, with transcript ${r.withText}"), Type.TITLE_M, bold = true), 0)
+                add(label(ctx, t("✓ Готово: ${r.count} видео, с расшифровкой ${r.withText}", "✓ Done: ${r.count} videos, with transcript ${r.withText}"), Type.TITLE_M, bold = true), 0)
                 muted(if (r.savedAs.isNotBlank()) t("Сохранено: ", "Saved: ") + r.savedAs else t("Файл в Lumen (в «Загрузки» не сохранился)", "The file is in Lumen (not saved to Downloads)"))
                 row(
                     btn(ctx, t("↗ Поделиться", "↗ Share"), style = BtnStyle.FILLED) {

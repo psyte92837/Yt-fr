@@ -204,7 +204,7 @@ class KnowledgeMapActivity : LumenBase() {
         if (n.url.isNotBlank()) items += t("▶ Открыть", "▶ Open") to { openTarget(n) }
         if (n.info.isNotBlank()) items += t("📄 Подробнее", "📄 Details") to { showText(n.title.take(60), n.info) }
         if (items.isEmpty()) return
-        AlertDialog.Builder(this).setTitle(n.title.take(80)).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        Dlg(this).setTitle(n.title.take(80)).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
     /** Map-wide AI: knowledge gaps or a learning path; the answer becomes a branch of the map. */
@@ -273,7 +273,9 @@ class KnowledgeMapActivity : LumenBase() {
             minimumHeight = dp(48)
             background = ripple(this@KnowledgeMapActivity, roundBg(if (level == 0) Palette.CARD else 0x00000000, 12f, this@KnowledgeMapActivity), Palette.ON_SURFACE)
             setPadding(dp(8 + 16 * level.coerceAtMost(4)), dp(4), 0, dp(4))
-            addView(text(context, if (leaf) "•" else if (opened) "▾" else "▸", 16f, color = Palette.MUTED).apply { gravity = Gravity.CENTER },
+            if (Fresh.on && !leaf) addView(android.widget.ImageView(context).apply { setImageDrawable(SymDrawable(context, if (opened) "keyboard_arrow_down" else "chevron_right", Palette.MUTED, 22)) },
+                LinearLayout.LayoutParams(dp(24), dp(24)))
+            else addView(text(context, if (leaf) "•" else if (opened) "▾" else "▸", 16f, color = Palette.MUTED).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(dp(24), -2))
             val texts = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -301,7 +303,7 @@ class KnowledgeMapActivity : LumenBase() {
             }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
             if (!leaf) {
                 val has = summaries.containsKey(n.id)
-                addView(text(context, if (has) "✨✓" else "✨", 16f, color = if (has) Palette.ACCENT else Palette.ON_SURFACE).apply {
+                addView((if (Fresh.on) label(context, "✨", 16f, color = if (has) Palette.ACCENT else Palette.MUTED) else text(context, if (has) "✨✓" else "✨", 16f, color = if (has) Palette.ACCENT else Palette.ON_SURFACE)).apply {
                     gravity = Gravity.CENTER
                     contentDescription = t("AI-сводка: ", "AI summary: ") + n.title
                     background = ripple(context, roundBg(0x00000000, 20f, context), Palette.ON_SURFACE)
@@ -404,7 +406,7 @@ class KnowledgeMapActivity : LumenBase() {
         if (busy.isNotEmpty()) return toast(t("Подождите, идёт работа", "Please wait, work in progress"))
         val have = summaries[n.id]
         if (have != null) {
-            AlertDialog.Builder(this).setTitle(n.title).setItems(arrayOf(t("Открыть сводку", "Open the summary"), t("Обновить сводку", "Refresh the summary"))) { _, i ->
+            Dlg(this).setTitle(n.title).setItems(arrayOf(t("Открыть сводку", "Open the summary"), t("Обновить сводку", "Refresh the summary"))) { _, i ->
                 if (i == 0) showText(n.title, have.text) else runSummary(n, force = true)
             }.show()
         } else {
@@ -467,7 +469,7 @@ class KnowledgeMapActivity : LumenBase() {
             t("Открыть проект", "Open the project"),
             t("Обновить данные", "Reload data")
         )
-        AlertDialog.Builder(this).setTitle(t("Карта знаний", "Knowledge map")).setItems(items) { _, i ->
+        Dlg(this).setTitle(t("Карта знаний", "Knowledge map")).setItems(items) { _, i ->
             when (i) {
                 0 -> {
                     tree.children.forEach { open.add(it.id) }

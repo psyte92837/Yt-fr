@@ -151,7 +151,7 @@ class BiteActivity : LumenBase() {
     private fun searchCard(c: Col) = c.card {
         h2(t("1. Видео", "1. Video"))
         val q = edit(t("Ссылка на видео или что искать", "Video link or what to search"), query) { go(it) }
-        button(t("🔎 Найти", "🔎 Find"), style = BtnStyle.TONAL) { go(q.text.toString()) }
+        button(t("🔎 Найти", "🔎 Find"), style = if (Fresh.on) BtnStyle.FILLED else BtnStyle.TONAL) { go(q.text.toString()) }
         if (searching) muted(t("Поиск…", "Searching…"))
         else if (searchInfo.isNotEmpty()) muted(searchInfo)
         for (h in hits) {

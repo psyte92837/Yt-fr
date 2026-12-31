@@ -158,7 +158,7 @@ class StudioCharEditor(
 
     fun show() {
         build()
-        AlertDialog.Builder(act).setTitle(if (isNew) t("Новый персонаж", "New character") else "@" + ch.name)
+        Dlg(act).setTitle(if (isNew) t("Новый персонаж", "New character") else "@" + ch.name)
             .setView(ScrollView(act).apply { addView(col.root) })
             .setPositiveButton("OK") { _, _ ->
                 sync()
@@ -420,7 +420,7 @@ class StudioCharEditor(
         box.add(text(act, t("Ширина рта", "Mouth width"), Type.LABEL, bold = true, color = Palette.MUTED), 8)
         box.add(choiceChips(act, listOf(0.07f to t("узкий", "narrow"), 0.12f to t("средний", "medium"), 0.18f to t("широкий", "wide"), 0.26f to t("огромный", "huge")),
             nearest(im0.mouthW, listOf(0.07f, 0.12f, 0.18f, 0.26f))) { view.im = view.im.copy(mouthW = it); view.invalidate() }, 4)
-        AlertDialog.Builder(act).setTitle(t("Глаза и рот", "Eyes and mouth"))
+        Dlg(act).setTitle(t("Глаза и рот", "Eyes and mouth"))
             .setView(ScrollView(act).apply { addView(box.root) })
             .setPositiveButton("OK") { _, _ -> applyFace(view.im, bmp) }
             .setNeutralButton(t("Без глаз", "No eyes")) { _, _ -> applyFace(view.im.copy(eyeLx = -1f, eyeLy = -1f, eyeRx = -1f, eyeRy = -1f), bmp) }
@@ -559,7 +559,7 @@ class StudioCharEditor(
         box.add(descE, 8)
         if (!face) box.check(t("Я приложу картинку героя", "I will attach a picture of the character"), withImage) { withImage = it }
         else box.muted(t("Приложите в том ИИ эту же картинку: он найдёт глаза и рот.", "Attach the same picture there: it will find the eyes and the mouth."))
-        AlertDialog.Builder(act).setTitle(t("Персонаж через другой ИИ", "Character with another AI"))
+        Dlg(act).setTitle(t("Персонаж через другой ИИ", "Character with another AI"))
             .setView(ScrollView(act).apply { addView(box.root) })
             .setPositiveButton(t("⧉ Копировать запрос", "⧉ Copy request")) { _, _ ->
                 copy(StudioCharProto.externalPrompt(descE.text.toString(), withImage, face))
@@ -643,7 +643,7 @@ fun Activity.charLibrary(onPick: (SChar) -> Unit) {
         }
     }
     fill()
-    dlg = AlertDialog.Builder(this).setTitle(t("📚 Библиотека персонажей", "📚 Character library"))
+    dlg = Dlg(this).setTitle(t("📚 Библиотека персонажей", "📚 Character library"))
         .setView(ScrollView(this).apply { addView(col.root) })
         .setNegativeButton(t("Закрыть", "Close"), null).show()
 }

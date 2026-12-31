@@ -223,7 +223,7 @@ class RemakeActivity : LumenBase() {
             1 -> batch(c)
             else -> form(c)
         }
-        page(t("🎬 Ролики", "🎬 Clips"), c.root, actions = listOf("🐞" to { RemakeLog.share(this, null) }, "⚙" to { settings() }), keepScroll = true)
+        page(if (Fresh.on) t("Ролик из ролика", "Video from a video") else t("🎬 Ролики", "🎬 Clips"), c.root, actions = listOf("🐞" to { RemakeLog.share(this, null) }, "⚙" to { settings() }), keepScroll = true)
     }
 
     // ---------- for the themes tab ----------
@@ -528,7 +528,7 @@ class RemakeActivity : LumenBase() {
         // brackets of a ready text are the author's own
         val blanks = if (opt.mode == Remake.BY_TEXT) emptyList() else RemakeTemplates.blanks(text)
         if (blanks.isNotEmpty()) {
-            android.app.AlertDialog.Builder(this).setTitle(t("Заполнить поля?", "Fill in the fields?"))
+            Dlg(this).setTitle(t("Заполнить поля?", "Fill in the fields?"))
                 .setMessage(t("В промпте остались места в скобках: ", "The prompt still has places in brackets: ") + blanks.joinToString(", ") + t(". Без них Gemini напишет в общих словах.", ". Without them Gemini will stay general."))
                 .setPositiveButton(t("Заполню", "I'll fill them"), null)
                 .setNegativeButton(t("Создать так", "Create as is")) { _, _ ->
@@ -897,7 +897,7 @@ class RemakeActivity : LumenBase() {
     private fun launchBatch(text: String) {
         val list = picked()
         if (list.isEmpty()) return toast(t("Отметьте видео в списке", "Tick videos in the list"))
-        android.app.AlertDialog.Builder(this).setTitle(t("Сделать ${list.size} роликов?", "Make ${list.size} videos?"))
+        Dlg(this).setTitle(t("Сделать ${list.size} роликов?", "Make ${list.size} videos?"))
             .setMessage(t("Ролики делаются по очереди, по одному. На каждый уходит 2–3 запроса Gemini. Бесплатный ключ даёт около 20 запросов в сутки на модель: когда лимит кончится, очередь встанет на паузу, её можно продолжить позже во вкладке «Мои».",
                 "The videos are made one by one. Each takes 2–3 Gemini requests. A free key gives about 20 requests a day per model: when the limit is spent the line pauses; continue it later on the Mine tab."))
             .setPositiveButton(t("Сделать", "Make")) { _, _ ->
@@ -1076,7 +1076,7 @@ class RemakeActivity : LumenBase() {
                 render()
             },
             btn(this, t("🗑 Удалить", "🗑 Delete"), style = BtnStyle.TEXT) {
-                android.app.AlertDialog.Builder(this).setTitle(t("Удалить из истории?", "Delete from the history?"))
+                Dlg(this).setTitle(t("Удалить из истории?", "Delete from the history?"))
                     .setMessage(t("Удалятся проект и копия внутри Lumen. Файл в галерее останется.", "The project and the copy inside Lumen are deleted. The file in the gallery stays."))
                     .setPositiveButton(t("Удалить", "Delete")) { _, _ -> RemakeJob.remove(applicationContext, i.id); shown = ""; render() }
                     .setNegativeButton(t("Отмена", "Cancel"), null).show()
@@ -1145,12 +1145,12 @@ class RemakeActivity : LumenBase() {
         fun mood(x: RLine) {
             if (!emote) return onPick(x)
             val marks = VoiceCast.MARKS.map { it.first }.let { m -> if (x.say in m) m else listOf(x.say) + m }
-            android.app.AlertDialog.Builder(this).setTitle(t("Интонация", "Intonation")).setItems(marks.map { VoiceCast.markName(it, ru) }.toTypedArray()) { _, k -> onPick(x.copy(say = marks[k])) }
+            Dlg(this).setTitle(t("Интонация", "Intonation")).setItems(marks.map { VoiceCast.markName(it, ru) }.toTypedArray()) { _, k -> onPick(x.copy(say = marks[k])) }
                 .setOnCancelListener { onPick(x) }.show()
         }
         if (roles.isEmpty()) return mood(l)
         val names = roles.map { it.name } + ""
-        android.app.AlertDialog.Builder(this).setTitle(t("Кто говорит", "Who speaks"))
+        Dlg(this).setTitle(t("Кто говорит", "Who speaks"))
             .setItems(names.map { it.ifEmpty { t("Голос ролика", "Voice of the video") } }.toTypedArray()) { _, k -> mood(l.copy(who = names[k])) }.show()
     }
 

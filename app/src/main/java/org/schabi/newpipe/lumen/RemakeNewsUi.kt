@@ -82,7 +82,7 @@ internal class RemakeNewsUi(private val a: RemakeActivity) {
         if (ticked > 0) c.button(t("🎬 Сделать отмеченные во всех темах ($ticked)", "🎬 Make the ticked in all themes ($ticked)"), primary = true) { make(all) }
         val seen = RemakeNews.seenCount()
         if (seen > 0) c.button(t("Забыть показанные новости ($seen)", "Forget the news shown before ($seen)"), style = BtnStyle.TEXT) {
-            AlertDialog.Builder(a).setTitle(t("Забыть показанные?", "Forget the shown ones?")).setMessage(t("Поиск снова сможет предложить новости, которые вы уже видели.", "The search may offer the news you have seen again."))
+            Dlg(a).setTitle(t("Забыть показанные?", "Forget the shown ones?")).setMessage(t("Поиск снова сможет предложить новости, которые вы уже видели.", "The search may offer the news you have seen again."))
                 .setPositiveButton(t("Забыть", "Forget")) { _, _ -> RemakeNews.forgetSeen(); redraw() }.setNegativeButton(t("Отмена", "Cancel"), null).show()
         }
     }
@@ -165,7 +165,7 @@ internal class RemakeNewsUi(private val a: RemakeActivity) {
         if (part.isNotEmpty()) c.button(if (filter == "new") t("🗑 Удалить неотмеченные", "🗑 Delete the unticked") else t("🗑 Очистить этот список", "🗑 Clear this list"), style = BtnStyle.TEXT) {
             val picked = RemakeNews.found(x.id).picked
             val ids = part.map { it.id }.filter { filter != "new" || it !in picked }.toSet()
-            AlertDialog.Builder(a).setTitle(t("Удалить новости: ${ids.size}?", "Delete ${ids.size} news?")).setMessage(t("Поиск их больше не предложит. Сделанные ролики останутся.", "The search will not offer them again. The videos already made stay."))
+            Dlg(a).setTitle(t("Удалить новости: ${ids.size}?", "Delete ${ids.size} news?")).setMessage(t("Поиск их больше не предложит. Сделанные ролики останутся.", "The search will not offer them again. The videos already made stay."))
                 .setPositiveButton(t("Удалить", "Delete")) { _, _ -> RemakeNews.delete(x.id, ids); redraw() }.setNegativeButton(t("Отмена", "Cancel"), null).show()
         }
     }
@@ -214,7 +214,7 @@ internal class RemakeNewsUi(private val a: RemakeActivity) {
         val jobs = topics.map { x -> x to RemakeNews.found(x.id).let { s -> s.items.filter { it.id in s.picked }.map { it.id } } }.filter { it.second.isNotEmpty() }
         val n = jobs.sumOf { it.second.size }
         if (n == 0) return a.toast(t("Отметьте новости в списке", "Tick news in the list"))
-        AlertDialog.Builder(a).setTitle(t("Сделать роликов: $n?", "Make $n videos?"))
+        Dlg(a).setTitle(t("Сделать роликов: $n?", "Make $n videos?"))
             .setMessage(jobs.joinToString("\n") { (x, l) -> "${x.name}: ${l.size}" + if (x.auto) "" else t(" (видеоряд выберете сами)", " (you choose the footage)") } +
                 t("\n\nНа каждый ролик уходит 4–5 запросов Gemini: факты, выбор видео, текст и озвучка. Когда дневной лимит кончится, готовые к работе ролики подождут в очереди.", "\n\nEvery video takes 4–5 Gemini requests: the facts, the choice of footage, the text and the voice. When the daily limit is spent, the prepared videos wait in the line."))
             .setPositiveButton(t("Сделать", "Make")) { _, _ ->
@@ -279,7 +279,7 @@ internal class RemakeNewsUi(private val a: RemakeActivity) {
             with(a) { options(x.opt, full = true, section = false) { o -> x = x.copy(opt = o.copy(tail = x.opt.tail, mode = Remake.BY_TOPIC)) } }
             button(t("Готово", "Done"), primary = true) { dismiss() }
             button(t("🗑 Удалить тему", "🗑 Delete the theme"), style = BtnStyle.TEXT) {
-                AlertDialog.Builder(ctx).setTitle(t("Удалить тему?", "Delete the theme?")).setMessage(t("Сделанные ролики останутся.", "The videos already made stay."))
+                Dlg(ctx).setTitle(t("Удалить тему?", "Delete the theme?")).setMessage(t("Сделанные ролики останутся.", "The videos already made stay."))
                     .setPositiveButton(t("Удалить", "Delete")) { _, _ -> gone = true; RemakeNews.remove(x.id); if (open == x.id) open = ""; dismiss() }.setNegativeButton(t("Отмена", "Cancel"), null).show()
             }
         }

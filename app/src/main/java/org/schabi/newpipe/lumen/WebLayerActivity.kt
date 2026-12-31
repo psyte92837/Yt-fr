@@ -511,7 +511,7 @@ class WebLayerActivity : LumenBase() {
         // 3. an answer of another AI waiting in the clipboard
         found?.let { f ->
             c.card {
-                add(text(ctx, t("📋 В буфере код слоя от ИИ", "📋 Layer code from an AI in the clipboard"), Type.TITLE_M, bold = true), 0)
+                add(label(ctx, t("📋 В буфере код слоя от ИИ", "📋 Layer code from an AI in the clipboard"), Type.TITLE_M, bold = true), 0)
                 muted(WebLayer.nameOf(WebLayer.extract(f), f.take(60)))
                 row(
                     btn(ctx, t("✓ Сохранить и проверить", "✓ Keep and preview"), primary = true) { paste(f) },

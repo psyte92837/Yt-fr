@@ -87,6 +87,13 @@ class SearchActivity : LumenBase() {
     }
 
     private fun row(c: Col, it: SearchIndex.Item) {
+        if (Fresh.on) {
+            val video = it.kind == "video"
+            c.item(if (video) null else when (it.kind) { "help" -> "help"; "settings" -> "settings"; else -> "chevron_right" }.takeIf { _ -> it.kind != "project" }, it.title, it.sub,
+                if (video || it.kind == "project") Trail.Chevron else Trail.None,
+                lead = if (video) videoThumb(this, it.key.substringAfter('|')) else if (it.kind == "project") letterBadge(this, it.title) else null) { open(it) }
+            return
+        }
         c.card {
             add(text(ctx, it.title, Type.TITLE_M, bold = true).apply { maxLines = 2 }, 0)
             if (it.sub.isNotBlank()) muted(it.sub)

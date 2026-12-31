@@ -581,7 +581,7 @@ fun LumenBase.artifactsDialog(project: Project) {
     val formats = Artifacts.Format.entries
     val labels = formats.map { t(it.ru, it.en) + " — " + t(it.hintRu, it.hintEn) }.toTypedArray()
     var pick = formats.indexOf(Artifacts.format).coerceAtLeast(0)
-    AlertDialog.Builder(this).setTitle(t("📦 Формат файла", "📦 File format"))
+    Dlg(this).setTitle(t("📦 Формат файла", "📦 File format"))
         .setSingleChoiceItems(labels, pick) { _, w -> pick = w }
         .setPositiveButton(t("Далее", "Next")) { _, _ ->
             Artifacts.format = formats[pick]
@@ -603,7 +603,7 @@ private fun LumenBase.artifactsOptions(project: Project, f: Artifacts.Format) {
         t("Имена авторов комментариев", "Comment authors' names"), t("Только 50 лучших комментариев к видео", "Only the top 50 comments per video"),
         t("Выводы ИИ и данные анализа (граф, ниши, тема, языковая игра…)", "AI results and analysis data (graph, niches, topic, language game…)")
     )
-    AlertDialog.Builder(this).setTitle(t(f.ru, f.en) + t(": что включить", ": what to include"))
+    Dlg(this).setTitle(t(f.ru, f.en) + t(": что включить", ": what to include"))
         .setMultiChoiceItems(items, checked) { _, w, v -> checked[w] = v }
         .setPositiveButton(t("Поделиться ↗", "Share ↗")) { _, _ ->
             Artifacts.opts = Artifacts.Opts(checked[0], checked[1], checked[2], checked[3], if (checked[4]) 50 else 0, checked[5])

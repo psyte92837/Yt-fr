@@ -79,7 +79,7 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
         val seen = RemakeTopics.seenCount()
         if (seen > 0) c.button(t("📄 Список пропускаемых ($seen)", "📄 Videos to pass over ($seen)"), style = BtnStyle.TEXT) { seenSheet() }
         if (seen > 0) c.button(t("Забыть показанные видео ($seen)", "Forget the videos shown before ($seen)"), style = BtnStyle.TEXT) {
-            AlertDialog.Builder(a).setTitle(t("Забыть показанные?", "Forget the shown ones?"))
+            Dlg(a).setTitle(t("Забыть показанные?", "Forget the shown ones?"))
                 .setMessage(t("Список пропускаемых очистится, и поиск снова сможет предложить видео, которые вы уже видели или удалили. Озвученные раньше он всё равно не предложит.", "The list of videos to pass over is cleared, and the search may offer those you have already seen or deleted. Those voiced before are still not offered."))
                 .setPositiveButton(t("Забыть", "Forget")) { _, _ -> RemakeTopics.forgetSeen(); redraw() }.setNegativeButton(t("Отмена", "Cancel"), null).show()
         }
@@ -176,7 +176,7 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
 
     private fun deleteAll(x: RTopic, ids: List<String>) {
         if (ids.isEmpty()) return a.toast(t("Удалять нечего", "Nothing to delete"))
-        AlertDialog.Builder(a).setTitle(t("Удалить видео: ${ids.size}?", "Delete ${ids.size} videos?"))
+        Dlg(a).setTitle(t("Удалить видео: ${ids.size}?", "Delete ${ids.size} videos?"))
             .setMessage(t("Они исчезнут из списка. Названия и ссылки останутся текстом, чтобы поиск их пропускал. Сделанные ролики не удаляются.",
                 "They leave the list. Their names and links stay as text, so the search passes them over. The videos you made are not deleted."))
             .setPositiveButton(t("Удалить", "Delete")) { _, _ -> RemakeTopics.delete(x.id, ids.toSet()); shown = PAGE; redraw() }.setNegativeButton(t("Отмена", "Cancel"), null).show()
@@ -228,7 +228,7 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
         val again = jobs.sumOf { (_, l) -> l.count { marks.of(it.id) == RMark.USED } }
         val empty = jobs.firstOrNull { it.first.opt.mode == Remake.BY_TOPIC && it.first.prompt.isBlank() }
         if (empty != null) return a.toast(t("В теме «${empty.first.name}» напишите в ⚙, о чём рассказать", "In \"${empty.first.name}\" write in ⚙ what to tell about"))
-        AlertDialog.Builder(a).setTitle(t("Сделать роликов: $n?", "Make $n videos?"))
+        Dlg(a).setTitle(t("Сделать роликов: $n?", "Make $n videos?"))
             .setMessage(jobs.joinToString("\n") { (x, l) -> "${x.name}: ${l.size}" } + (if (again > 0) t("\n\nИз них уже использованы раньше: $again.", "\n\nUsed before: $again of them.") else "") +
                 t("\n\nРолики делаются по одному, на каждый 2–3 запроса Gemini. Когда дневной лимит кончится, очередь подождёт", "\n\nThe videos are made one by one, 2–3 Gemini requests each. When the daily limit is spent the line waits") +
                 (if (RemakeBatch.autoResume) t(" его обновления и продолжит сама.", " for it to be renewed and goes on by itself.") else t(", пока вы её не продолжите.", " until you continue it.")))
@@ -332,7 +332,7 @@ internal class RemakeTopicsUi(private val a: RemakeActivity) {
             with(a) { options(x.opt, full = true, section = false) { o -> x = x.copy(opt = o.copy(tail = x.opt.tail, mode = x.opt.mode)) } }
             button(t("Готово", "Done"), primary = true) { dismiss() }
             button(t("🗑 Удалить тему", "🗑 Delete the theme"), style = BtnStyle.TEXT) {
-                AlertDialog.Builder(ctx).setTitle(t("Удалить тему?", "Delete the theme?")).setMessage(t("Сделанные ролики останутся.", "The videos already made stay."))
+                Dlg(ctx).setTitle(t("Удалить тему?", "Delete the theme?")).setMessage(t("Сделанные ролики останутся.", "The videos already made stay."))
                     .setPositiveButton(t("Удалить", "Delete")) { _, _ -> gone = true; RemakeTopics.remove(x.id); if (open == x.id) open = ""; dismiss() }.setNegativeButton(t("Отмена", "Cancel"), null).show()
             }
         }

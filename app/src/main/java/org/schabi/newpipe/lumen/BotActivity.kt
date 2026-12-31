@@ -83,7 +83,7 @@ class BotActivity : LumenBase() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), 0, dp(8), dp(4))
-            addView(text(context, stateText, 13f, bold = true, color = color).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(label(context, stateText, 13f, bold = true, color = color).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(btn(context, if (b.enabled) t("⏸ Стоп", "⏸ Stop") else t("▶ Запуск", "▶ Start"), style = if (b.enabled) BtnStyle.OUTLINED else BtnStyle.FILLED) {
                 toggle(b)
             })
@@ -437,7 +437,7 @@ class BotActivity : LumenBase() {
             return
         }
         stopBusy()
-        AlertDialog.Builder(this).setTitle(t("В новом коде осталась ошибка", "The new code still has an error"))
+        Dlg(this).setTitle(t("В новом коде осталась ошибка", "The new code still has an error"))
             .setMessage(r.error)
             .setPositiveButton(t("Сохранить всё равно", "Save anyway")) { _, _ -> save() }
             .setNegativeButton(t("Отмена", "Cancel"), null)
@@ -485,7 +485,7 @@ class BotActivity : LumenBase() {
             setPadding(dp(16), dp(8), dp(16), 0)
             addView(e)
         }
-        AlertDialog.Builder(this).setTitle(t("Код бота", "Bot code")).setView(box)
+        Dlg(this).setTitle(t("Код бота", "Bot code")).setView(box)
             .setPositiveButton(t("Сохранить", "Save")) { _, _ ->
                 val newCode = BotCode.sanitize(e.text.toString())
                 Lumen.async({ BotRuntime.check(newCode) }) { problem ->
@@ -503,7 +503,7 @@ class BotActivity : LumenBase() {
             return
         }
         val labels = list.map { Fmt.dateTime(it.at) + (if (it.note.isNotBlank()) " — " + it.note.take(60) else "") }
-        AlertDialog.Builder(this).setTitle(t("Версии кода", "Code versions")).setItems(labels.toTypedArray()) { _, i ->
+        Dlg(this).setTitle(t("Версии кода", "Code versions")).setItems(labels.toTypedArray()) { _, i ->
             val v = list[i]
             confirm(t("Вернуть эту версию?", "Restore this version?"), labels[i], t("Вернуть", "Restore")) {
                 Bots.saveCode(botId, v.file.readText(), t("Возврат к версии от ", "Restored the version of ") + Fmt.dateTime(v.at))
@@ -569,7 +569,7 @@ class BotActivity : LumenBase() {
         }
         c.card {
             if (b.miniAppUrl.isNotBlank()) {
-                add(text(ctx, "🌐 " + t("Опубликован", "Published"), Type.TITLE_M, bold = true, color = Palette.OK), 0)
+                add(label(ctx, "🌐 " + t("Опубликован", "Published"), Type.TITLE_M, bold = true, color = Palette.OK), 0)
                 add(text(ctx, b.miniAppUrl, 13f, color = Palette.ACCENT).apply { setOnClickListener { openUrl(b.appLink) } }, 4)
             } else {
                 add(text(ctx, t("Не опубликован", "Not published"), Type.TITLE_M, bold = true, color = Palette.WARN), 0)
@@ -744,7 +744,7 @@ class BotActivity : LumenBase() {
             setPadding(dp(16), dp(8), dp(16), 0)
             addView(e)
         }
-        AlertDialog.Builder(this).setTitle("HTML").setView(box)
+        Dlg(this).setTitle("HTML").setView(box)
             .setPositiveButton(t("Сохранить", "Save")) { _, _ ->
                 val h = MiniApp.ensureSdk(e.text.toString().trim())
                 val bad = MiniApp.problems(h)
@@ -787,7 +787,7 @@ class BotActivity : LumenBase() {
                 render()
             }
         )
-        AlertDialog.Builder(this).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        Dlg(this).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
     private fun publishApp(b: BotInfo) {
@@ -862,7 +862,7 @@ class BotActivity : LumenBase() {
                 else -> Palette.ON_SURFACE
             }).apply { maxLines = 6 }, 6)
             tv.setOnClickListener {
-                val ab = AlertDialog.Builder(this).setTitle(Fmt.dateTime(e.at)).setMessage(e.text).setPositiveButton("OK", null)
+                val ab = Dlg(this).setTitle(Fmt.dateTime(e.at)).setMessage(e.text).setPositiveButton("OK", null)
                 if (e.kind == BotLogEntry.ERR) ab.setNeutralButton(t("Исправить с ИИ", "Fix with AI")) { _, _ -> fixWithAi(e.text) }
                 ab.show()
             }

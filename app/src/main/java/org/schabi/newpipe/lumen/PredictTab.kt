@@ -587,7 +587,7 @@ fun ProjectActivity.predictTab(c: Col) {
 
     // ---------------- data and confidence
     c.card {
-        add(text(ctx, t("🔮 Предсказания", "🔮 Predictions"), Type.TITLE_M, bold = true), 0)
+        add(label(ctx, t("🔮 Предсказания", "🔮 Predictions"), Type.TITLE_M, bold = true), 0)
         muted(t("Оценки по графу «Следующее» и видео, найденным поиском. Это корреляции на выборке без аккаунта: они показывают, куда целиться и как оформить ролик, но не гарантируют попадания.",
             "Estimates from the “Up next” graph and the videos found by search. These are correlations on a logged-out sample: they show where to aim and how to package a video, not a guarantee."))
         p(t("Граф: ${a.nodes.size} видео (по теме ${a.onTopic}, не проверено ${a.unknown}), раскрыто ${a.expanded} · найдено поиском: ${a.search}",

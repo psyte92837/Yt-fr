@@ -84,7 +84,7 @@ class BotsActivity : LumenBase() {
                 add(head, 0)
                 if (b.username.isNotBlank()) muted("@" + b.username)
                 val (stateText, color) = statusLine(b, st)
-                add(text(ctx, stateText, 13f, bold = true, color = color), 4)
+                add(label(ctx, stateText, 13f, bold = true, color = color), 4)
                 val (msgs, chats, errs) = BotStats.today(Bots.logs(b.id), now)
                 muted(t("Сегодня: сообщений $msgs · собеседников $chats", "Today: $msgs messages · $chats chats") +
                     if (errs > 0) t(" · ошибок $errs", " · $errs errors") else "")
@@ -132,7 +132,7 @@ class BotsActivity : LumenBase() {
             t("Работа в фоне (батарея)", "Background work (battery)") to { BotManager.askBattery(this) },
             t("Справка", "Help") to { HelpActivity.open(this, "bots") }
         )
-        AlertDialog.Builder(this).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        Dlg(this).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
     companion object {
@@ -266,7 +266,7 @@ class BotNewActivity : LumenBase() {
         }
         val me = checked!!
         val items = TEMPLATES.map { it.first() }
-        AlertDialog.Builder(this).setTitle(t("Шаблон", "Template")).setItems(items.toTypedArray()) { _, i ->
+        Dlg(this).setTitle(t("Шаблон", "Template")).setItems(items.toTypedArray()) { _, i ->
             save(me, desc.ifBlank { TEMPLATES[i].first() }, TEMPLATES[i].second(), null)
         }.show()
     }

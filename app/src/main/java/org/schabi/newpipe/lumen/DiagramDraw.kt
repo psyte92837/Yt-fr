@@ -172,7 +172,8 @@ object DiagramDraw {
             l.paint.color = lk.text
             l.paint.isFakeBoldText = lk.bold
             c.save()
-            c.translate(b.cx - l.width / 2f, b.cy - l.height / 2f)
+            // the layout is as wide as the widest text of the diagram: centre by its own lines
+            c.translate(b.cx - (0 until l.lineCount).maxOf { l.getLineMax(it) } / 2f, b.cy - l.height / 2f)
             l.draw(c)
             c.restore()
         }
@@ -192,7 +193,7 @@ object DiagramDraw {
     }
 
     private fun drawPage(c: Canvas, d: Diagram, pg: Page, footer: String) {
-        c.drawColor(ReportKit.BG)
+        c.drawColor(if (Fresh.on) 0xFFFFFFFF.toInt() else ReportKit.BG)
         c.save()
         c.translate(PAD, PAD)
         pg.title.draw(c)
@@ -326,7 +327,7 @@ class DiagramView(ctx: Context) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        c.drawColor(ReportKit.BG)
+        c.drawColor(if (Fresh.on) 0xFFFFFFFF.toInt() else ReportKit.BG)
         val d = diagram ?: return
         val l = lay ?: return
         val p = prep ?: return

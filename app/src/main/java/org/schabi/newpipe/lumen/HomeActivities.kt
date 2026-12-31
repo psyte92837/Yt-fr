@@ -110,6 +110,9 @@ class LumenActivity : LumenBase() {
             selecting = false
             picked.clear()
             render()
+        } else if (Fresh.on && showArchived) {
+            showArchived = false
+            render()
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()
@@ -163,11 +166,102 @@ class LumenActivity : LumenBase() {
         if (requestCode == REQ_RESTORE && resultCode == RESULT_OK && uri != null) restoreFrom(uri) { render() }
     }
 
+    private var allShown = false
+
+    /** New look: the projects first (that is what the app is opened for), the tools after, one line each. */
+    private fun renderFresh() {
+        val c = Col(this)
+        TaskHub.count(this).takeIf { it > 0 }?.let { n ->
+            c.note("autorenew", t("Выполняется задач: $n", "Tasks running: $n"), t("Открыть", "Open")) { TasksActivity.open(this) }
+        }
+        val all = Store.projects()
+        val pins = ProjectOrder.parsePins(Lumen.prefs.getString("home_pins", null))
+        val byId = all.associateBy { it.id }
+        val list = ProjectOrder.sort(all.filter { it.archived == showArchived }
+            .map { ProjectOrder.Row(it.id, it.name.ifBlank { it.phrase }, it.createdAt, it.lastRunAt, it.videoCount) },
+            Lumen.prefs.getString("home_sort", "recent") ?: "recent", pins).mapNotNull { byId[it.id] }
+        if (selecting) selectionBar(c, list)
+        when {
+            list.isEmpty() && showArchived -> c.empty(t("📦 В архиве пусто", "📦 The archive is empty"),
+                t("Сюда попадают проекты, которые вы убрали с главного экрана.", "Projects you took off the main screen are kept here."))
+            list.isEmpty() -> {
+                c.empty(t("🎯 С чего начнём?", "🎯 Where do we start?"),
+                    t("Введите тему или вставьте ссылку на видео, канал или плейлист. Lumen найдёт ролики и покажет, о чём говорят люди.",
+                        "Enter a topic or paste a link to a video, a channel or a playlist. Lumen finds the videos and shows what people talk about."))
+                c.item("settings_backup_restore", t("Восстановить из копии", "Restore from a backup"), t("Файл лежит в «Загрузки/Lumen»", "The file is in Downloads/Lumen")) {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(AutoBackup.pickIntent(), REQ_RESTORE)
+                }
+            }
+            else -> {
+                c.h2(if (showArchived) t("Архив", "Archive") else t("Недавние", "Recent"))
+                val some = if (allShown || selecting || showArchived || list.size <= 6) list else list.take(5)
+                some.forEach { projectRow(c, it, it.id in pins) }
+                if (some.size < list.size) c.item("view_list", t("Все проекты", "All projects"), trail = Trail.Text(list.size.toString())) {
+                    allShown = true
+                    render()
+                }
+            }
+        }
+        if (!showArchived && !selecting) {
+            if (Provider.active() == null) c.note("key", t("Подключите ИИ, чтобы получать сводки и идеи", "Connect an AI to get digests and ideas"), t("Подключить", "Connect")) {
+                startActivity(Intent(this, SettingsActivity::class.java).putExtra("ai", true))
+            }
+            c.h2(t("Инструменты", "Tools"))
+            val ideas = Ideas.configs()
+            c.item("lightbulb", t("Идеи для бизнеса", "Ideas for business"), Ideas.latest()?.let { t("Новая сводка: ", "New digest: ") + IdeasLogic.headline(it.second.text) }
+                ?: if (ideas.isEmpty()) t("Свежие идеи с вашего рынка", "Fresh ideas from your market") else ideas[0].business.take(60)) {
+                IdeasActivity.open(this, ideas.singleOrNull()?.id.orEmpty())
+            }
+            c.item("subtitles", t("Расшифровки по ссылкам", "Transcripts by links"), t("Текст любых видео одним файлом", "The text of any videos in one file")) { VideoListActivity.open(this) }
+            c.item("manage_search", t("Расшифровки по слову", "Transcripts by a word"), t("Lumen сам найдёт видео и соберёт текст", "Lumen finds the videos and collects the text")) { SearchTranscriptsActivity.open(this) }
+            c.item("music_note", t("Чарт Shorts", "Shorts chart"), t("Топ треков по странам", "Top songs by country")) { ShortsChartActivity.open(this) }
+            val bots = Bots.list()
+            c.item("smart_toy", t("Telegram-боты", "Telegram bots"), if (bots.isEmpty()) t("ИИ напишет бота по описанию", "AI writes a bot from your description")
+                else t("Ботов: ${bots.size}, работают: ${bots.count { it.enabled }}", "Bots: ${bots.size}, running: ${bots.count { it.enabled }}")) { BotsActivity.open(this) }
+        }
+        val archived = all.count { it.archived }
+        page(if (showArchived) t("Архив", "Archive") else t("Проекты", "Projects"), c.root, back = false,
+            actions = listOf("🔍" to { SearchActivity.open(this) }, "⋮" to { homeMenu(archived) }),
+            fab = if (selecting || showArchived) null else t("＋ Новый проект", "＋ New project") to { startActivity(Intent(this, NewProjectActivity::class.java)) },
+            footer = Root.nav(this, Root.PROJECTS), keepScroll = true)
+    }
+
+    private fun projectRow(c: Col, p: Project, pinned: Boolean) {
+        val name = p.name.ifBlank { p.phrase }
+        val on = p.id in picked
+        val sub = listOfNotNull(
+            t("Закреплён", "Pinned").takeIf { pinned },
+            if (p.videoCount == 0) t("Видео ещё не собраны", "No videos yet") else t("${p.videoCount} видео", "${p.videoCount} videos"),
+            Fmt.dateTime(p.lastRunAt).takeIf { p.lastRunAt > 0 && p.videoCount > 0 },
+            t("следим за темой", "watching").takeIf { p.monitor.enabled && Settings.monitoringAllowed }
+        ).joinToString(" · ")
+        val row = c.item(null, name, sub, if (selecting) Trail.None else Trail.Menu { projectMenu(p) },
+            lead = if (selecting) (if (on) symBadge(this, "check", bg = Palette.ACCENT, fg = Palette.ON_ACCENT) else letterBadge(this, name))
+                else letterBadge(this, name)) { if (selecting) toggle(p.id) else openProjectScreen(p) }
+        if (p.newCount > 0 && !selecting) row.addView(text(this, "+" + p.newCount, 13f, bold = true, color = Palette.ON_ACCENT).apply {
+            background = roundBg(Palette.ACCENT, 12f, this@LumenActivity)
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+            contentDescription = t("новых: ", "new: ") + p.newCount
+        }, row.childCount - 1)
+        if (on) row.setBackgroundColor(Palette.ACCENT_SOFT)
+        if (!selecting) row.onSwipe { bulkArchive(listOf(p)) }
+        row.setOnLongClickListener {
+            if (!selecting) {
+                selecting = true
+                picked.clear()
+            }
+            toggle(p.id)
+            true
+        }
+    }
+
     private fun render() {
+        if (Fresh.on) return renderFresh()
         val c = Col(this)
         TaskHub.count(this).takeIf { it > 0 }?.let { n ->
             c.card {
-                add(text(ctx, t("⚙ Задач в работе: $n", "⚙ Tasks running: $n"), Type.TITLE_M, bold = true), 0)
+                add(label(ctx, t("⚙ Задач в работе: $n", "⚙ Tasks running: $n"), Type.TITLE_M, bold = true), 0)
                 muted(t("Нажмите, чтобы посмотреть или остановить", "Tap to view or stop them"))
             }.setOnClickListener { TasksActivity.open(this) }
         }
@@ -291,7 +385,7 @@ class LumenActivity : LumenBase() {
             setPadding(dp(20), dp(20), dp(20), dp(20))
             background = ripple(this@LumenActivity, roundBg(Palette.ACCENT, 20f, this@LumenActivity), Palette.ON_ACCENT)
             elevation = dp(2).toFloat()
-            addView(text(context, t("💡 Идеи для моего бизнеса", "💡 Ideas for my business"), Type.TITLE_L, bold = true, color = Palette.ON_ACCENT))
+            addView(label(context, t("💡 Идеи для моего бизнеса", "💡 Ideas for my business"), Type.TITLE_L, bold = true, color = Palette.ON_ACCENT))
             val sub = when {
                 all.isEmpty() -> t("Опишите бизнес, выберите рынок (например, США) — Lumen будет следить за свежими видео и комментариями и присылать сводку идей",
                     "Describe your business, pick a market (e.g. USA): Lumen watches fresh videos and comments and sends a digest of ideas")
@@ -328,7 +422,7 @@ class LumenActivity : LumenBase() {
             }
             val msg = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(text(ctx, t("🤖 Мои ТГ боты", "🤖 My Telegram bots"), Type.TITLE_M, bold = true))
+                addView(label(ctx, t("🤖 Мои ТГ боты", "🤖 My Telegram bots"), Type.TITLE_M, bold = true))
                 addView(text(ctx, when {
                     bots.isEmpty() -> t("ИИ напишет бота по описанию, телефон станет сервером", "AI writes a bot from your description, the phone is its server")
                     else -> t("Ботов: ${bots.size} · работают: $on", "Bots: ${bots.size} · running: $on")
@@ -346,7 +440,7 @@ class LumenActivity : LumenBase() {
         items.add(t("Задать домен для наблюдения", "Set a domain to watch") to {
             startActivity(Intent(this, NewProjectActivity::class.java).putExtra("watch", true))
         })
-        items.add(t("▶ Плеер YouTube", "▶ YouTube player") to { PlayerActivity.open(this) })
+        if (!Fresh.on) items.add(t("▶ Плеер YouTube", "▶ YouTube player") to { PlayerActivity.open(this) })
         if (showArchived || archived > 0) {
             items.add((if (showArchived) t("К проектам", "Projects") else t("Архив ($archived)", "Archive ($archived)")) to {
                 showArchived = !showArchived
@@ -361,18 +455,18 @@ class LumenActivity : LumenBase() {
         items.add(t("Сортировка: ", "Sort: ") + sortName(Lumen.prefs.getString("home_sort", "recent") ?: "recent") to { sortDialog() })
         val trashed = runCatching { Store.trashed().size }.getOrDefault(0)
         if (trashed > 0) items.add(t("🗑 Корзина ($trashed)", "🗑 Trash ($trashed)") to { trashSheet() })
-        items.add(t("🔍 Поиск по приложению", "🔍 Search the app") to { SearchActivity.open(this) })
+        if (!Fresh.on) items.add(t("🔍 Поиск по приложению", "🔍 Search the app") to { SearchActivity.open(this) })
         items.add(t("✂ Откусить видео или аудио", "✂ Bite a video or audio") to { BiteActivity.open(this) })
         items.add(t("Восстановить из резервной копии…", "Restore from a backup…") to {
             @Suppress("DEPRECATION")
             startActivityForResult(AutoBackup.pickIntent(), REQ_RESTORE)
         })
         items.add(t("⚙ Задачи", "⚙ Tasks") + TaskHub.count(this).let { if (it > 0) " ($it)" else "" } to { TasksActivity.open(this) })
-        items.add(t("Справка и о проекте", "Help and about") to { HelpActivity.open(this, "about") })
+        if (!Fresh.on) items.add(t("Справка и о проекте", "Help and about") to { HelpActivity.open(this, "about") })
         items.add(t("Журнал и отчёт об ошибке", "Logs and bug report") to {
             startActivity(Intent(this, SettingsActivity::class.java).putExtra("logs", true))
         })
-        AlertDialog.Builder(this).setTitle("Lumen").setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        Dlg(this).setTitle("Lumen").setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
     private fun toggle(id: String) {
@@ -437,7 +531,7 @@ class LumenActivity : LumenBase() {
     private fun sortDialog() {
         val cur = Lumen.prefs.getString("home_sort", "recent") ?: "recent"
         val modes = ProjectOrder.MODES
-        AlertDialog.Builder(this).setTitle(t("Сортировка проектов", "Sort projects"))
+        Dlg(this).setTitle(t("Сортировка проектов", "Sort projects"))
             .setSingleChoiceItems(modes.map { sortName(it) }.toTypedArray(), modes.indexOf(cur).coerceAtLeast(0)) { d, i ->
                 Lumen.prefs.edit().putString("home_sort", modes[i]).apply()
                 d.dismiss()
@@ -512,7 +606,7 @@ class LumenActivity : LumenBase() {
             if (pinned) t("Открепить", "Unpin") else t("📌 Закрепить сверху", "📌 Pin to top"),
             t("Переименовать", "Rename")
         )
-        AlertDialog.Builder(this).setTitle(p.name).setItems(items) { _, which ->
+        Dlg(this).setTitle(p.name).setItems(items) { _, which ->
             when (which) {
                 0 -> openProjectScreen(p)
                 1 -> KnowledgeMapActivity.open(this, p.id)
@@ -575,7 +669,7 @@ class WizardActivity : LumenBase() {
 
     private fun next() {
         step++
-        if (step >= WizardSteps.KEYS.size) {
+        if (step >= WizardSteps.keys.size) {
             Settings.wizardDone = true
             finish()
         } else {
@@ -590,10 +684,58 @@ class WizardActivity : LumenBase() {
             render()
         }
 
+    /** New look: language, look, AI. Everything else has a sensible default and is asked where it is needed. */
+    private fun renderFresh() {
+        val c = Col(this)
+        c.steps(step, WizardSteps.keys.size)
+        when (WizardSteps.keys[step]) {
+            "lang" -> {
+                c.add(symBadge(this, "wand_stars", 72), 32).layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply { topMargin = dp(32) }
+                c.add(text(this, t("Добро пожаловать в Lumen", "Welcome to Lumen"), 28f, bold = true).apply { heading() }, 20)
+                c.p(t("Lumen находит, о чём говорят на YouTube, и помогает сделать своё видео.", "Lumen finds what people talk about on YouTube and helps you make your own video."), color = Palette.MUTED)
+                c.spinner(t("Язык интерфейса", "Interface language"), listOf("ru" to "Русский", "en" to "English"), Settings.lang) { Settings.lang = it; render() }
+                c.h2(t("Уже пользовались Lumen?", "Used Lumen before?"))
+                c.item("settings_backup_restore", t("Восстановить из копии", "Restore from a backup"), t("Файл ${AutoBackup.FILE_NAME} в «Загрузки/Lumen»", "The file ${AutoBackup.FILE_NAME} in Downloads/Lumen")) {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(AutoBackup.pickIntent(), REQ_RESTORE)
+                }
+            }
+            "look" -> {
+                c.add(text(this, t("Как выглядит приложение", "How the app looks"), 28f, bold = true).apply { heading() }, 24)
+                c.p(t("Нажмите — вид изменится сразу.", "Tap: the look changes right away."), color = Palette.MUTED)
+                val pick = { v: String -> if (v != Settings.theme) { Settings.theme = v; recreate() } }
+                for ((v, name, sym) in listOf(Triple("system", t("Как в системе", "Follow the system"), "mobile"), Triple("light", t("Светлая", "Light"), "light_mode"), Triple("dark", t("Тёмная", "Dark"), "dark_mode"))) {
+                    val on = Settings.theme == v
+                    c.item(sym, name, trail = if (on) Trail.Action("check", t("выбрано", "selected")) {} else Trail.None) { pick(v) }
+                }
+                c.spinner(t("Размер текста", "Text size"), listOf(85, 100, 115, 130, 150).map { it to "$it%" }, Settings.textScale) { Settings.textScale = it; recreate() }
+            }
+            else -> {
+                c.add(text(this, t("Подключить ИИ", "Connect an AI"), 28f, bold = true).apply { heading() }, 24)
+                c.p(t("ИИ пишет сводки, сценарии и идеи. Поиск, сбор видео и аналитика работают и без него.", "The AI writes digests, scripts and ideas. Search, collection and analytics work without it."), color = Palette.MUTED)
+                c.item("bolt", t("Бесплатные ИИ", "Free AIs"), t("Часть работает без ключа", "Some work without a key")) { FreeAiActivity.open(this) }
+                c.item("key", t("Свой ключ", "Your own key"), t("Gemini, OpenAI, Claude и другие. Хранится только на телефоне", "Gemini, OpenAI, Claude and others. Kept only on the phone")) {
+                    startActivity(Intent(this, SettingsActivity::class.java).putExtra("ai", true))
+                }
+                c.muted(t("Можно пропустить и подключить позже: «Ещё» → «ИИ и промпты».", "You can skip this and connect later: More → AI and prompts."))
+            }
+        }
+        val last = step == WizardSteps.keys.size - 1
+        val foot = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(12))
+            if (step > 0) addView(btn(this@WizardActivity, t("Назад", "Back"), style = BtnStyle.TEXT) { step--; render() })
+            addView(btn(this@WizardActivity, if (last) t("Начать", "Start") else t("Далее", "Next"), primary = true) { next() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        page("Lumen", c.root, back = false, footer = foot)
+    }
+
     private fun nextButton(c: Col) = c.button(WizardSteps.nextLabel(step), true) { next() }
 
     private fun render() {
-        step = step.coerceIn(0, WizardSteps.KEYS.size - 1)
+        step = step.coerceIn(0, WizardSteps.keys.size - 1)
+        if (Fresh.on) return renderFresh()
         val c = Col(this)
         val total = WizardSteps.KEYS.size
         var foot: Col? = null
@@ -744,6 +886,9 @@ class WizardActivity : LumenBase() {
 object WizardSteps {
     val KEYS = listOf("lang", "look", "mode", "ai", "monitor", "transcribe", "backup")
 
+    /** The new look asks only what has no good default. */
+    val keys get() = if (Fresh.on) listOf("lang", "look", "ai") else KEYS
+
     /** Every step ends with this button; the last one finishes the wizard. */
     fun nextLabel(step: Int) = if (step >= KEYS.size - 1) t("Готово", "Done") else t("Далее →", "Next →")
 }
@@ -770,7 +915,122 @@ class NewProjectActivity : LumenBase() {
         render()
     }
 
+    /** New look: one field for a topic or a link; what a link offers appears when it is pasted. */
+    private fun renderFresh() {
+        val c = Col(this)
+        if (watch) c.p(t("Lumen будет проверять новые видео каждые ${Settings.defaultMonitorHours} ч и пришлёт уведомление.",
+            "Lumen will check for new videos every ${Settings.defaultMonitorHours} h and notify you."), color = Palette.MUTED)
+        val input = c.edit(if (watch) t("За какой темой следить", "Topic to watch") else t("Тема или ссылка", "Topic or link"), phrase)
+        val link = !watch && YtLink.classify(phrase).type != "unknown"
+        input.addTextChangedListener(SimpleWatcher {
+            phrase = it
+            // the form changes only when the text becomes a link or stops being one
+            if (!watch && (YtLink.classify(it).type != "unknown") != link) input.post {
+                val at = input.selectionStart
+                focusAt = at
+                render()
+            }
+        })
+        if (focusAt >= 0) {
+            input.requestFocus()
+            input.setSelection(focusAt.coerceAtMost(phrase.length))
+            focusAt = -1
+        }
+        if (!watch && phrase.isBlank()) c.muted(t("Слово, фраза или ссылка YouTube: видео, канал, плейлист.", "A word, a phrase or a YouTube link: video, channel, playlist."))
+        if (link) {
+            c.h2(t("Что сделать со ссылкой", "What to do with the link"))
+            c.item("analytics", t("Полный анализ", "Full analysis"), t("Видео, канал, комментарии и похожие ролики", "The video, the channel, the comments and similar videos")) { byLink("") }
+            if (YtLink.classify(phrase).type == "video") c.item("palette", t("Стиль видео", "Video style"), t("Монтаж, темп, обложка. Тратит токены ИИ", "Editing, pace, thumbnail. Uses AI tokens")) { byLink("style") }
+            page(t("Новый проект", "New project"), c.root, fab = t("Анализировать", "Analyse") to { byLink("") }, keepScroll = true)
+            return
+        }
+        c.row(
+            btn(this, t("🔎 Как ищут люди", "🔎 How people search"), style = BtnStyle.TONAL) { suggest() },
+            btn(this, t("✨ Уточнить с ИИ", "✨ Refine with AI"), style = BtnStyle.TONAL) { refine() }
+        )
+        if (busy) c.working(t("ИИ думает…", "AI is thinking…"))
+        if (suggestions.isNotEmpty()) {
+            c.h2(t("Добавить запросы из поиска YouTube", "Add queries from YouTube search"))
+            suggestions.forEach { q -> c.check(q, q in chosen) { on -> if (on) chosen.add(q) else chosen.remove(q) } }
+        }
+        for ((name, desc, queries) in domains) {
+            c.h2(name)
+            c.muted(desc)
+            queries.forEach { q -> c.check(q, q in chosen) { on -> domain = name; if (on) chosen.add(q) else chosen.remove(q) } }
+        }
+        if (watch) {
+            c.h2(t("Наблюдение", "Watching"))
+            c.check(t("Только видео по теме (отбирает ИИ, без него — по словам)", "Only videos on the topic (AI picks them, without it — by words)"), aiFilter) { aiFilter = it }
+            c.check(t("Искать на всех языках", "Search in all languages"), anyLang) { anyLang = it; render() }
+            if (!anyLang) {
+                c.spinner(t("Страна поиска", "Search country"), Regions.countries, filters.country) { filters.country = it }
+                c.spinner(t("Язык видео", "Language of videos"), Regions.languages, filters.origLang) { filters.origLang = it }
+            }
+        }
+        c.section(t("🔎 Ещё запросы", "🔎 More queries"), if (extraText.isBlank()) t("Необязательно, по одному в строке", "Optional, one per line") else extraText.trim().replace("\n", ", "), extraOpen, { extraOpen = it; render() }) {
+            edit(t("По одному в строке", "One per line"), extraText, multiline = true).addTextChangedListener(SimpleWatcher { extraText = it })
+        }
+        c.section(t("🎚 Фильтры поиска", "🎚 Search filters"), filtersSummary(filters), filtersOpen, { filtersOpen = it; render() }) { filtersEditor(filters, regions = !watch) }
+        page(if (watch) t("Наблюдение", "Watch") else t("Новый проект", "New project"), c.root, keepScroll = true,
+            fab = (if (watch) t("Начать наблюдение", "Start watching") else t("Создать и искать", "Create and search")) to { create() })
+    }
+
+    private var focusAt = -1
+    private var extraOpen = false
+
+    private fun byLink(mode: String) {
+        if (QuickAnalysis.start(this, phrase, mode)) finish()
+    }
+
+    private fun suggest() {
+        if (phrase.isBlank()) return toast(t("Введите фразу", "Enter a phrase"))
+        Lumen.async({ RecEngine.suggestions(phrase.trim()) }, ::err) { list ->
+            suggestions = list
+            render()
+        }
+    }
+
+    private fun refine() {
+        if (phrase.isBlank()) return toast(t("Введите фразу", "Enter a phrase"))
+        if (Provider.active() == null) return confirm(t("AI не подключён", "AI not connected"), t("Подключить API-ключ сейчас?", "Connect an API key now?")) {
+            startActivity(Intent(this, SettingsActivity::class.java).putExtra("ai", true))
+        }
+        busy = true
+        render()
+        Lumen.async({ AiTasks.domains(phrase.trim()) }, {
+            busy = false
+            render()
+            err(it)
+        }) {
+            busy = false
+            domains = it
+            render()
+        }
+    }
+
+    private fun create() {
+        if (phrase.isBlank()) return toast(t("Введите фразу", "Enter a phrase"))
+        val qs = (chosen + extraText.lines().map { it.trim() }.filter { it.isNotEmpty() }).toMutableList()
+        if (qs.isEmpty()) qs.add(phrase.trim())
+        val p = Project(name = phrase.trim().replaceFirstChar { it.uppercase() }, phrase = phrase.trim(), domain = domain,
+            queries = qs, filters = filters)
+        p.monitor.hours = Settings.defaultMonitorHours
+        p.collect.aiTranscribe = false
+        if (watch) {
+            Settings.monitoringAllowed = true
+            p.monitor.enabled = true
+            p.monitor.aiSummary = Provider.active() != null
+            p.monitor.aiFilter = aiFilter
+            p.monitor.anyLang = anyLang
+        }
+        Store.save(p)
+        if (watch) Monitoring.apply(this, p)
+        startActivity(Intent(this, ProjectActivity::class.java).putExtra("id", p.id).putExtra("autoSearch", true))
+        finish()
+    }
+
     private fun render() {
+        if (Fresh.on) return renderFresh()
         val c = Col(this)
         if (watch) {
             c.title(t("Домен для наблюдения", "Domain to watch"))
@@ -880,29 +1140,9 @@ class NewProjectActivity : LumenBase() {
         }) {
             filtersEditor(filters, regions = !watch)
         }
-        val create: () -> Unit = create@{
-            if (phrase.isBlank()) return@create toast(t("Введите фразу", "Enter a phrase"))
-            val qs = (chosen + extra.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }).toMutableList()
-            if (qs.isEmpty()) qs.add(phrase.trim())
-            val p = Project(name = phrase.trim().replaceFirstChar { it.uppercase() }, phrase = phrase.trim(), domain = domain,
-                queries = qs, filters = filters)
-            p.monitor.hours = Settings.defaultMonitorHours
-            p.collect.aiTranscribe = false
-            if (watch) {
-                Settings.monitoringAllowed = true
-                p.monitor.enabled = true
-                p.monitor.aiSummary = Provider.active() != null
-                p.monitor.aiFilter = aiFilter
-                p.monitor.anyLang = anyLang
-            }
-            Store.save(p)
-            if (watch) Monitoring.apply(this, p)
-            startActivity(Intent(this, ProjectActivity::class.java).putExtra("id", p.id).putExtra("autoSearch", true))
-            finish()
-        }
         page(
             if (watch) t("Наблюдение", "Watch") else t("Новый проект", "New project"), c.root,
-            fab = (if (watch) t("Начать наблюдение", "Start watching") else t("Создать и искать", "Create and search")) to create
+            fab = (if (watch) t("Начать наблюдение", "Start watching") else t("Создать и искать", "Create and search")) to { create() }
         )
     }
 }

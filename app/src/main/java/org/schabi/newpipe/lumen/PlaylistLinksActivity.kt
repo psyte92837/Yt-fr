@@ -82,7 +82,7 @@ class PlaylistLinksActivity : LumenBase() {
                 )
             }
             c.card {
-                add(text(ctx, t("📝 Ссылки + расшифровки", "📝 Links + transcripts"), Type.TITLE_M, bold = true), 0)
+                add(label(ctx, t("📝 Ссылки + расшифровки", "📝 Links + transcripts"), Type.TITLE_M, bold = true), 0)
                 muted(t("Один файл: список ссылок, затем расшифровка каждого видео (субтитры YouTube) под его названием.",
                     "One file: the list of links, then each video's transcript (YouTube subtitles) under its title."))
                 add(choiceChips(ctx, listOf("auto" to t("Язык видео", "Video's language"), "ru" to "RU", "en" to "EN", "app" to t("Язык приложения", "App language")),

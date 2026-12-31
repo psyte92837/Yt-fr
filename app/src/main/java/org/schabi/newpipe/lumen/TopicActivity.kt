@@ -248,7 +248,7 @@ class TopicActivity : LumenBase() {
                     if (pl.optJSONObject("qa")?.optString("verdict") == "reject") warn += t("проверка качества: reject", "quality check: reject")
                     if (Regex("""\[ПРОВЕРИТЬ]|\[CHECK]""").containsMatchIn(art)) warn += t("остались пометки [ПРОВЕРИТЬ]", "[CHECK] marks remain")
                     if (warn.isNotEmpty()) {
-                        AlertDialog.Builder(this).setTitle(t("Одобрить несмотря на это?", "Approve anyway?")).setMessage(warn.joinToString("\n"))
+                        Dlg(this).setTitle(t("Одобрить несмотря на это?", "Approve anyway?")).setMessage(warn.joinToString("\n"))
                             .setPositiveButton(t("Одобрить", "Approve")) { _, _ -> setApproval(true) }
                             .setNegativeButton(t("Отмена", "Cancel")) { _, _ -> render() }.show()
                         return@check

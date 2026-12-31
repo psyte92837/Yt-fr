@@ -23,7 +23,7 @@ fun Activity.complaintsSetup(url: String, onDone: () -> Unit = {}) {
     c.muted(if (Provider.active() == null) t("ИИ не подключён: тема и жалобы — по ключевым словам. Лучше подключить ключ в настройках.", "No AI connected: topic and complaints by keywords. Better connect a key in Settings.")
         else t("ИИ: примерно 1 запрос на видео и ещё несколько на тему и книгу. Идёт в фоне несколько минут.", "AI: about 1 request per video and a few more for the topic and the book. Runs in the background for a few minutes."))
     val theme = if (isNight()) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-    AlertDialog.Builder(this, theme).setTitle(t("📕 Книга жалоб", "📕 Book of complaints"))
+    Dlg(this, theme).setTitle(t("📕 Книга жалоб", "📕 Book of complaints"))
         .setView(ScrollView(this).apply { addView(c.root) })
         .setPositiveButton(t("Собрать", "Collect")) { _, _ ->
             Lumen.prefs.edit().putInt("complaints_videos", count).apply()
@@ -57,7 +57,7 @@ fun ProjectActivity.complaintsCard(c: Col) {
             muted(Complaints.numbers(x))
             if (x.detail.isNotBlank()) add(text(ctx, x.detail, 13f), 4)
             if (b.model.isNotBlank()) x.quotes.take(2).forEach { add(text(ctx, "«" + it.text.take(220) + "»", 13f, color = Palette.MUTED), 4) }
-            if (x.product.isNotBlank()) add(text(ctx, "💡 " + x.product, 13f), 4)
+            if (x.product.isNotBlank()) add(label(ctx, "💡 " + x.product, 13f), 4)
         }.setOnClickListener { complaintDialog(x) }
     }
     if (!all && b.list.size > 7) c.button(t("Все жалобы: ", "All complaints: ") + b.list.size, style = BtnStyle.TEXT) {
@@ -104,7 +104,7 @@ private fun Activity.complaintDialog(x: Complaints.Complaint) {
         movementMethod = LinkMovementMethod.getInstance()
         setPadding(dp(24), dp(8), dp(24), dp(8))
     }
-    AlertDialog.Builder(this).setTitle(x.title).setView(ScrollView(this).apply { addView(tv) })
+    Dlg(this).setTitle(x.title).setView(ScrollView(this).apply { addView(tv) })
         .setPositiveButton("OK", null)
         .setNeutralButton(t("Поделиться", "Share")) { _, _ -> shareText(x.title, body) }
         .show()

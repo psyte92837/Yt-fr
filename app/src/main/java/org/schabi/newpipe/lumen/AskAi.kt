@@ -83,7 +83,7 @@ fun askAiBar(a: LumenBase, hint: String, onAsk: () -> Unit, onMic: () -> Unit): 
         contentDescription = t("Спросить AI", "Ask AI")
         setOnClickListener { onAsk() }
     }
-    val mic = text(a, "🎤", 20f).apply {
+    val mic = label(a, "🎤", 20f).apply {
         gravity = Gravity.CENTER
         background = ripple(a, roundBg(Palette.ACCENT_SOFT, 22f, a), Palette.ON_SOFT)
         contentDescription = t("Спросить голосом", "Ask by voice")

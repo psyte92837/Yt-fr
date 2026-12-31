@@ -280,7 +280,7 @@ class BoardActivity : LumenBase() {
             val st = Board.stats(items, today)
             val left = Board.daysLeft(p, today)
             val head = hRow()
-            head.addView(text(this, "🏁 " + p.name, Type.TITLE_M, bold = true, color = Palette.ON_SOFT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, lp(0, weight = 1f))
+            head.addView(label(this, "🏁 " + p.name, Type.TITLE_M, bold = true, color = Palette.ON_SOFT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, lp(0, weight = 1f))
             head.addView(text(this, when {
                 left < 0 -> t("срок вышел", "time is up")
                 left == 0 -> t("последний день", "last day")
@@ -350,7 +350,7 @@ class BoardActivity : LumenBase() {
     }
 
     private fun <T> pickOne(title: String, options: List<T>, name: (T) -> String, onPick: (T) -> Unit) {
-        AlertDialog.Builder(this).setTitle(title).setItems(options.map(name).toTypedArray()) { _, i -> onPick(options[i]) }.show()
+        Dlg(this).setTitle(title).setItems(options.map(name).toTypedArray()) { _, i -> onPick(options[i]) }.show()
     }
 
     private fun search() {
@@ -653,7 +653,7 @@ class BoardActivity : LumenBase() {
                 val items = Board.planItems(board, p.id)
                 val st = Board.stats(items, today)
                 card {
-                    add(text(ctx, "🏁 " + p.name, Type.TITLE_M, bold = true), 0)
+                    add(label(ctx, "🏁 " + p.name, Type.TITLE_M, bold = true), 0)
                     add(text(ctx, "${dateShort(p.start)} — ${dateShort(p.end)} · " + t("сделано ${st.done}", "${st.done} done"), 13f, color = Palette.MUTED), 4)
                     if (p.goal.isNotBlank()) add(text(ctx, p.goal, 13f), 4)
                     root.setOnLongClickListener { confirm(t("Удалить план?", "Delete the plan?"), p.name, t("Удалить", "Delete"), danger = true) { set(Board.removePlan(board, p.id)) }; true }
@@ -668,11 +668,11 @@ class BoardActivity : LumenBase() {
         val running = p.state == "active"
         c.card {
             val head = hRow()
-            head.addView(text(ctx, "🏁 " + p.name, Type.TITLE_M, bold = true), lp(0, weight = 1f))
+            head.addView(label(ctx, "🏁 " + p.name, Type.TITLE_M, bold = true), lp(0, weight = 1f))
             head.addView(pill(if (running) t("идёт", "running") else t("в очереди", "queued"), if (running) STATUS_COLORS.getValue(BStatus.DONE) else Palette.OUTLINE))
             add(head, 0)
             add(text(ctx, "${dateShort(p.start)} — ${dateShort(p.end)} · " + t("${p.end - p.start + 1} дн.", "${p.end - p.start + 1} d"), 13f, color = Palette.MUTED), 4)
-            if (p.goal.isNotBlank()) add(text(ctx, "🎯 " + p.goal, 14f), 8)
+            if (p.goal.isNotBlank()) add(label(ctx, "🎯 " + p.goal, 14f), 8)
             add(progressBar(st.percent, Palette.ACCENT, 8), 12)
             add(text(ctx, t("Готово ${st.done} из ${st.total}", "${st.done} of ${st.total} done") + (if (st.points > 0) " · ◆ ${st.pointsDone}/${st.points}" else ""), 13f, color = Palette.MUTED), 4)
             if (running) {

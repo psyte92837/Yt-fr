@@ -362,7 +362,7 @@ class GraphActivity : LumenBase() {
             t("Сохранить картинку…", "Save image…"),
             t("Сохранить PDF…", "Save PDF…")
         )
-        AlertDialog.Builder(this).setTitle(t("Отчёт по графу", "Graph report"))
+        Dlg(this).setTitle(t("Отчёт по графу", "Graph report"))
             .setItems(items) { _, w ->
                 val pdf = w == 1 || w == 3
                 if (w < 2) {
@@ -495,7 +495,7 @@ class GraphActivity : LumenBase() {
             if (parents.isNotEmpty()) append(t("\n\nОткуда: ", "\n\nFrom: ")).append(parents.take(5).joinToString("; ") { it.title.take(40) })
             if (children.isNotEmpty()) append(t("\nВедёт к: ", "\nLeads to: ")).append(children.take(5).joinToString("; ") { it.title.take(40) })
         }
-        AlertDialog.Builder(this).setTitle(n.title.ifBlank { n.id }).setMessage(msg)
+        Dlg(this).setTitle(n.title.ifBlank { n.id }).setMessage(msg)
             .setPositiveButton(t("Открыть", "Open")) { _, _ -> openVideo(n.url) }
             .setNeutralButton(t("В проект", "Add to project")) { _, _ ->
                 val added = Store.mergeVideos(pid, listOf(n.toVideo("rec")))

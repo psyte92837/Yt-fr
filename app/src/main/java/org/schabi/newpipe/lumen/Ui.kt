@@ -68,6 +68,10 @@ object Palette {
     var BAD = 0xFFB3261E.toInt() // error
     var OK = 0xFF2E7D32.toInt()
     var WARN = 0xFFB26A00.toInt()
+    /** surfaceContainerHigh: tracks, idle parts of controls. */
+    var HIGH = 0xFFECE6F0.toInt()
+    /** Dialogs and sheets. */
+    var SHEET = 0xFFFEF7FF.toInt()
 
     /** Fixed accent presets: light (primary, onPrimary, container, onContainer), dark (same). */
     private val accents = mapOf(
@@ -78,7 +82,7 @@ object Palette {
         "orange" to listOf(0xFF9A4600, 0xFFFFFFFF, 0xFFFFDBC8, 0xFF321300, 0xFFFFB68A, 0xFF512400, 0xFF743400, 0xFFFFDBC8),
         "teal" to listOf(0xFF006B5E, 0xFFFFFFFF, 0xFF9EF2E0, 0xFF00201B, 0xFF82D5C4, 0xFF00382F, 0xFF005046, 0xFF9EF2E0)
     )
-    val accentNames get() = listOf("dynamic" to t("Динамический (Android 12+)", "Dynamic (Android 12+)"), "purple" to t("Фиолетовый", "Purple"),
+    val accentNames get() = (if (Fresh.on) listOf("lumen" to t("Синий (Lumen)", "Blue (Lumen)")) else emptyList()) + listOf("dynamic" to t("Динамический (Android 12+)", "Dynamic (Android 12+)"), "purple" to t("Фиолетовый", "Purple"),
         "blue" to t("Синий", "Blue"), "green" to t("Зелёный", "Green"), "red" to t("Красный", "Red"),
         "orange" to t("Оранжевый", "Orange"), "teal" to t("Бирюзовый", "Teal"))
 
@@ -138,6 +142,21 @@ object Palette {
     fun init(ctx: Context) {
         val night = ctx.isNight()
         initBase(ctx, night)
+        HIGH = if (Fresh.on) (if (night) Fresh.DARK else Fresh.LIGHT).high else if (night) 0xFF2B2930.toInt() else 0xFFECE6F0.toInt()
+        try {
+            initLook(night)
+        } finally {
+            SHEET = if (Fresh.on && night) (if (gradients[Settings.style] != null) blend(SURFACE, 0xFFFFFFFF.toInt(), 0.08f) else blend(CARD, 0xFF000000.toInt(), 0f)) else SURFACE
+        }
+    }
+
+    /** [a] with [k] of [b] mixed in, opaque. */
+    fun blend(a: Int, b: Int, k: Float): Int {
+        fun ch(sh: Int) = ((a shr sh and 0xFF) * (1 - k) + (b shr sh and 0xFF) * k).toInt() shl sh
+        return 0xFF000000.toInt() or ch(16) or ch(8) or ch(0)
+    }
+
+    private fun initLook(night: Boolean) {
         gradients[Settings.style]?.let { g ->
             val a = g.accent.toInt()
             ACCENT = a; ON_ACCENT = g.onAccent.toInt(); FAB = g.cont.toInt(); ON_FAB = g.onCont.toInt()
@@ -168,6 +187,13 @@ object Palette {
     }
 
     private fun initBase(ctx: Context, night: Boolean) {
+        if (Fresh.on && (Settings.accent != "dynamic" || Build.VERSION.SDK_INT < 31)) {
+            val f = if (night) Fresh.DARK else Fresh.LIGHT
+            ACCENT = f.primary; ON_ACCENT = f.onPrimary; ACCENT_SOFT = f.soft; ON_SOFT = f.onSoft; FAB = f.soft; ON_FAB = f.onSoft
+            SURFACE = f.bg; CARD = f.box; ON_SURFACE = f.ink; MUTED = f.muted; OUTLINE = f.outline
+            BAD = f.bad; OK = f.ok; WARN = f.warn
+            return
+        }
         if (Build.VERSION.SDK_INT >= 31 && Settings.accent == "dynamic") {
             fun c(id: Int) = ctx.resources.getColor(id, ctx.theme)
             if (night) {
@@ -500,7 +526,13 @@ class IconDrawable(private val ic: Ic, color: Int) : Drawable() {
 /** 48dp icon button with a circular state layer; glyphs without an icon are drawn as text. */
 fun iconBtn(ctx: Context, glyph: String, color: Int = Palette.ON_SURFACE, onClick: () -> Unit): View {
     val ic = glyphIcon(glyph)
-    val v: View = if (ic != null) {
+    val sym = if (Fresh.on) (if (glyph == "?") "help" else Fresh.symbol(glyph)) else null
+    val v: View = if (sym != null) {
+        ImageView(ctx).apply {
+            setImageDrawable(SymDrawable(ctx, sym, color))
+            scaleType = ImageView.ScaleType.CENTER
+        }
+    } else if (ic != null) {
         ImageView(ctx).apply {
             setImageDrawable(IconDrawable(ic, color))
             val p = ctx.dp(12)
@@ -532,8 +564,39 @@ fun text(ctx: Context, s: String, size: Float = Type.BODY, bold: Boolean = false
 }
 
 /** M3 common button: 40dp visual height inside a 48dp touch target, pill shape. */
-fun btn(ctx: Context, s: String, primary: Boolean = false, style: BtnStyle? = null, onClick: () -> Unit) = Button(ctx).apply {
-    val st = style ?: if (primary) BtnStyle.FILLED else BtnStyle.TONAL
+fun btn(ctx: Context, s: String, primary: Boolean = false, style: BtnStyle? = null, onClick: () -> Unit): Button =
+    if (Fresh.on) freshBtn(ctx, s, style ?: if (primary) BtnStyle.FILLED else BtnStyle.TONAL, onClick)
+    else classicBtn(ctx, s, style ?: if (primary) BtnStyle.FILLED else BtnStyle.TONAL, onClick)
+
+/** New look: the main action is 56dp tall, the others 48dp; the emoji of the label becomes a symbol. */
+private fun freshBtn(ctx: Context, s: String, st: BtnStyle, onClick: () -> Unit) = LumenButton(ctx, st).apply {
+    text = s
+    isAllCaps = false
+    textSize = sp(if (st == BtnStyle.FILLED) 16f else 15f)
+    typeface = Type.medium
+    letterSpacing = 0f
+    stateListAnimator = null
+    val h = ctx.dp(if (st == BtnStyle.FILLED) 56 else 52)
+    minHeight = h
+    minimumHeight = h
+    val (bg, fg, stroke) = when (st) {
+        BtnStyle.FILLED -> Triple(Palette.ACCENT, Palette.ON_ACCENT, 0)
+        BtnStyle.TONAL -> Triple(Palette.ACCENT_SOFT, Palette.ON_SOFT, 0)
+        BtnStyle.OUTLINED -> Triple(0x00000000, Palette.ACCENT, Palette.OUTLINE)
+        BtnStyle.TEXT -> Triple(0x00000000, Palette.ACCENT, 0)
+    }
+    val inset = android.graphics.drawable.InsetDrawable(roundBg(bg, 28f, ctx, stroke), 0, ctx.dp(4), 0, ctx.dp(4))
+    background = ripple(ctx, inset, fg)
+    setTextColor(fg)
+    val p = ctx.dp(if (A11yText.glyphOnly(s)) 12 else if (st == BtnStyle.TEXT) 12 else 18)
+    setPadding(p, 0, p, 0)
+    minWidth = ctx.dp(48)
+    minimumWidth = ctx.dp(48)
+    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+    setOnClickListener { onClick() }
+}
+
+private fun classicBtn(ctx: Context, s: String, st: BtnStyle, onClick: () -> Unit) = Button(ctx).apply {
     text = s
     isAllCaps = false
     textSize = sp(14f)
@@ -565,13 +628,31 @@ fun chk(ctx: Context, s: String, value: Boolean, onChange: (Boolean) -> Unit) = 
     setTextColor(Palette.ON_SURFACE)
     buttonTintList = ColorStateList.valueOf(Palette.ACCENT)
     minHeight = ctx.dp(48)
+    if (Fresh.on) {
+        text = Fresh.plain(s)
+        textSize = sp(16f)
+        setPadding(ctx.dp(12), 0, 0, 0)
+    }
     isChecked = value
     setOnCheckedChangeListener { _, b -> onChange(b) }
 }
 
+/** A setting: the switch sits at the end of an edge-to-edge row (classic look: a checkbox). */
+fun toggle(ctx: Context, s: String, value: Boolean, onChange: (Boolean) -> Unit): CheckBox = chk(ctx, s, value, onChange).apply {
+    if (!Fresh.on) return@apply
+    text = detailed(ctx, Fresh.plain(s))
+    buttonDrawable = null
+    minHeight = ctx.dp(56)
+    gravity = Gravity.CENTER_VERTICAL or Gravity.START
+    background = ripple(ctx, roundBg(0x00000000, 0f, ctx), Palette.ON_SURFACE)
+    compoundDrawablePadding = ctx.dp(16)
+    setPadding(ctx.dp(16), ctx.dp(8), ctx.dp(16), ctx.dp(8))
+    setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, SwitchDrawable(ctx), null)
+}
+
 /** M3 outlined text field look. */
-fun edt(ctx: Context, hint: String, value: String = "", multiline: Boolean = false, number: Boolean = false) = EditText(ctx).apply {
-    this.hint = hint
+fun edt(ctx: Context, hint: String, value: String = "", multiline: Boolean = false, number: Boolean = false): EditText = LumenEdit(ctx).apply {
+    this.hint = Fresh.plain(hint)
     setText(value)
     textSize = sp(16f)
     setTextColor(Palette.ON_SURFACE)
@@ -592,8 +673,12 @@ fun edt(ctx: Context, hint: String, value: String = "", multiline: Boolean = fal
         isSingleLine = true
     }
     setOnFocusChangeListener { _, focused ->
-        background = if (focused) roundBg(0x00000000, 4f, ctx, Palette.ACCENT).apply { setStroke(ctx.dp(2), Palette.ACCENT) }
+        background = if (Fresh.on) fieldBg(ctx, focused) else if (focused) roundBg(0x00000000, 4f, ctx, Palette.ACCENT).apply { setStroke(ctx.dp(2), Palette.ACCENT) }
         else roundBg(0x00000000, 4f, ctx, Palette.OUTLINE)
+    }
+    if (Fresh.on) {
+        background = fieldBg(ctx)
+        settle()
     }
 }
 
@@ -602,11 +687,16 @@ fun <T> spin(ctx: Context, options: List<Pair<T, String>>, selected: T, onSelect
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
             super.getView(position, convertView, parent).also { (it as? TextView)?.apply { setTextColor(Palette.ON_SURFACE); textSize = sp(16f) } }
         override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
-            super.getDropDownView(position, convertView, parent).also { (it as? TextView)?.textSize = sp(16f) }
+            super.getDropDownView(position, convertView, parent).also { (it as? TextView)?.apply { textSize = sp(16f); if (Fresh.on) setTextColor(Palette.ON_SURFACE) } }
     }
     background = roundBg(0x00000000, 4f, ctx, Palette.OUTLINE)
     minimumHeight = ctx.dp(56)
     setPadding(ctx.dp(8), 0, ctx.dp(8), 0)
+    if (Fresh.on) {
+        background = fieldBg(ctx, arrow = true)
+        setPadding(ctx.dp(8), 0, ctx.dp(44), 0)
+        setPopupBackgroundDrawable(roundBg(Palette.SHEET, 16f, ctx))
+    }
     setSelection(maxOf(0, options.indexOfFirst { it.first == selected }))
     // Spinner reports its first selection on layout by itself: a callback that redraws the screen would build
     // a new spinner that reports again — an endless redraw (the screen hangs). Only a real change goes on.
@@ -623,7 +713,8 @@ fun <T> spin(ctx: Context, options: List<Pair<T, String>>, selected: T, onSelect
 }
 
 /** M3 filter/assist chip. */
-fun chip(ctx: Context, s: String, selected: Boolean = false, onClick: (() -> Unit)? = null) = TextView(ctx).apply {
+fun chip(ctx: Context, s: String, selected: Boolean = false, onClick: (() -> Unit)? = null): TextView = (if (Fresh.on) LumenLabel(ctx, 18, lone = true,
+    forced = if (selected && onClick != null && !A11yText.glyphOnly(s) && s[0] != '+') "check" else null) else TextView(ctx)).apply {
     text = s
     textSize = sp(14f)
     typeface = Type.medium
@@ -640,10 +731,17 @@ fun chip(ctx: Context, s: String, selected: Boolean = false, onClick: (() -> Uni
         minHeight = ctx.dp(40)
         if (Build.VERSION.SDK_INT >= 30) stateDescription = if (selected) t("выбрано", "selected") else null
     }
+    if (Fresh.on) {
+        setTextColor(if (selected) Palette.ON_SOFT else Palette.ON_SURFACE)
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setPadding(ctx.dp(14), ctx.dp(7), ctx.dp(14), ctx.dp(7))
+        if (onClick != null) minHeight = ctx.dp(40)
+    }
     onClick?.let { cb -> setOnClickListener { cb() } }
 }
 
-fun rowOf(ctx: Context, vararg views: View): LinearLayout = LinearLayout(ctx).apply {
+fun rowOf(ctx: Context, vararg views: View): LinearLayout = (if (Fresh.on) FitRow(ctx) else LinearLayout(ctx)).apply {
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
     views.forEachIndexed { i, v ->
@@ -747,6 +845,7 @@ fun <T> choiceChips(ctx: Context, options: List<Pair<T, String>>, selected: T, o
 
 /** M3 segmented button: 2-4 short options in one row, no scrolling. */
 fun segBar(ctx: Context, labels: List<String>, selected: Int, onSelect: (Int) -> Unit): View {
+    if (Fresh.on) return freshSegBar(ctx, labels, selected, onSelect)
     val row = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         background = roundBg(0x00000000, 20f, ctx, Palette.OUTLINE)
@@ -769,6 +868,32 @@ fun segBar(ctx: Context, labels: List<String>, selected: Int, onSelect: (Int) ->
     return row
 }
 
+/** Two or three short views of the same thing: a filled track with the current one raised. */
+private fun freshSegBar(ctx: Context, labels: List<String>, selected: Int, onSelect: (Int) -> Unit): View {
+    val names = labels.map { Fresh.plain(it) }
+    // long names would be cut: chips wrap instead
+    if (names.size > 4 || names.sumOf { it.length } > 34) return chipRow(ctx, labels.mapIndexed { i, s -> chip(ctx, s, i == selected) { if (i != selected) onSelect(i) } }, 99)
+    val row = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        background = roundBg(Palette.CARD, 24f, ctx)
+        setPadding(ctx.dp(4), ctx.dp(4), ctx.dp(4), ctx.dp(4))
+    }
+    names.forEachIndexed { i, s ->
+        val on = i == selected
+        row.addView(text(ctx, s, 14f, bold = true, color = if (on) Palette.ON_SOFT else Palette.MUTED).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            background = ripple(ctx, roundBg(if (on) Palette.ACCENT_SOFT else 0x00000000, 20f, ctx), Palette.ON_SURFACE)
+            contentDescription = A11yText.label(labels[i]) ?: s
+            isSelected = on
+            if (Build.VERSION.SDK_INT >= 30) stateDescription = if (on) t("выбрано", "selected") else null
+            setOnClickListener { if (!on) onSelect(i) }
+        }, LinearLayout.LayoutParams(0, ctx.dp(44), 1f + s.length / 14f))
+    }
+    return row
+}
+
 /** M3 navigation bar: icon in a pill, label under it; the active destination is bold. */
 fun bottomNav(ctx: Context, items: List<Pair<Ic, String>>, selected: Int, onSelect: (Int) -> Unit): View {
     val bar = LinearLayout(ctx).apply {
@@ -778,11 +903,15 @@ fun bottomNav(ctx: Context, items: List<Pair<Ic, String>>, selected: Int, onSele
     }
     // six sections on a 360dp phone get 58dp each: a narrower pill and smaller labels, cut with "…" at a large system font
     val tight = items.size > 5
+    val names = mapOf(Ic.HOME to "home", Ic.LIST to "view_list", Ic.CHART to "analytics", Ic.SPARK to "wand_stars", Ic.MORE to "more_horiz", Ic.WEB to "language",
+        Ic.SPEAKER to "volume_up", Ic.MOVIE to "movie", Ic.CLIP to "content_cut", Ic.SETTINGS to "settings", Ic.ADD to "add_circle", Ic.PLAY to "play_circle", Ic.OPEN to "folder")
     items.forEachIndexed { i, (ic, label) ->
         val on = i == selected
         val color = if (on) Palette.ON_SURFACE else Palette.MUTED
         val pill = ImageView(ctx).apply {
-            setImageDrawable(IconDrawable(ic, if (on) Palette.ON_SOFT else color))
+            val tint = if (on) Palette.ON_SOFT else color
+            val sym = if (Fresh.on) names[ic] else null
+            setImageDrawable(if (sym != null) SymDrawable(ctx, if (on && Sym.path("$sym.fill") != null) "$sym.fill" else sym, tint) else IconDrawable(ic, tint))
             background = roundBg(if (on) Palette.ACCENT_SOFT else 0x00000000, 16f, ctx)
             val p = ctx.dp(4)
             val side = ctx.dp(if (tight) 14 else 20)
@@ -799,6 +928,8 @@ fun bottomNav(ctx: Context, items: List<Pair<Ic, String>>, selected: Int, onSele
             addView(text(ctx, label, if (tight) 11f else 12f, bold = on, color = color).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER_HORIZONTAL
+                if (Fresh.on) setPadding(0, ctx.dp(4), 0, 0)
             })
             setOnClickListener { onSelect(i) }
         }
@@ -817,15 +948,46 @@ class Col(val ctx: Context, padding: Int = 16) {
 
     fun <T : View> add(v: T, marginTop: Int = 8): T {
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        lp.topMargin = ctx.dp(marginTop)
+        lp.topMargin = ctx.dp(if (Fresh.on && root.childCount == 0) minOf(marginTop, 4) else marginTop)
+        if (Fresh.on) fresh(v, lp)
         root.addView(v, lp)
         return v
     }
 
-    fun title(s: String) = add(text(ctx, s, Type.HEADLINE).apply { heading() }, 4)
-    fun h2(s: String) = add(text(ctx, s, Type.TITLE_M, bold = true).apply { heading() }, 24)
-    fun p(s: String, size: Float = Type.BODY, color: Int? = null) = add(text(ctx, s, size, color = color ?: Palette.ON_SURFACE))
-    fun muted(s: String) = add(text(ctx, s, 13f, color = Palette.MUTED), 4)
+    /** New look: secondary buttons and switches of a column are edge-to-edge rows, the main button gets some air. */
+    private fun fresh(v: View, lp: LinearLayout.LayoutParams) {
+        if (v is LumenButton) {
+            if (v.look == BtnStyle.FILLED) { lp.topMargin = maxOf(lp.topMargin, ctx.dp(12)); return }
+            if (!v.asRow()) return
+        } else if (v !is CheckBox || v.buttonDrawable != null) return
+        lp.topMargin = 0
+        lp.marginStart = -root.paddingStart
+        lp.marginEnd = -root.paddingEnd
+        root.clipToPadding = false
+    }
+
+    fun title(s: String) = add(text(ctx, Fresh.plain(s), Type.HEADLINE).apply { heading() }, 4)
+    /** New look: cards of this column are drawn without a box, from edge to edge (one step of a wizard per screen). */
+    var flat = false
+
+    fun h2(s: String) = if (Fresh.on) add(text(ctx, Fresh.plain(s), 15f, bold = true, color = Palette.ACCENT).apply { heading() }, 28) else add(text(ctx, s, Type.TITLE_M, bold = true).apply { heading() }, 24)
+    fun p(s: String, size: Float = if (Fresh.on) 16f else Type.BODY, color: Int? = null) = add(text(ctx, s, size, color = color ?: Palette.ON_SURFACE))
+    /** Quiet explanation; in the new look a long one shows its first two lines and opens on a tap. */
+    fun muted(s: String) = if (Fresh.on && s.length > 130) add(text(ctx, Fresh.plain(s), 14f, color = Palette.MUTED).apply {
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        val arrow = SymDrawable(ctx, "keyboard_arrow_down", Palette.ACCENT, 20)
+        setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, arrow, null)
+        compoundDrawablePadding = ctx.dp(8)
+        minHeight = ctx.dp(48)
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        setOnClickListener {
+            maxLines = Int.MAX_VALUE
+            setCompoundDrawablesRelative(null, null, null, null)
+            setOnClickListener(null)
+            isClickable = false
+        }
+    }, 4) else add(text(ctx, Fresh.plain(s), if (Fresh.on) 14f else 13f, color = Palette.MUTED), 4)
 
     /** "Something is happening" line: status text plus a moving bar (determinate when the text carries "i/n"). */
     fun working(s: String, bold: Boolean = true): Pair<TextView, ProgressBar> {
@@ -836,17 +998,22 @@ class Col(val ctx: Context, padding: Int = 16) {
         return tv to bar
     }
     fun button(s: String, primary: Boolean = false, style: BtnStyle? = null, onClick: () -> Unit) = add(btn(ctx, s, primary, style, onClick), 4)
-    fun check(s: String, value: Boolean, onChange: (Boolean) -> Unit) = add(chk(ctx, s, value, onChange), 0)
+    fun check(s: String, value: Boolean, onChange: (Boolean) -> Unit) = add(toggle(ctx, s, value, onChange), 0)
     fun edit(hint: String, value: String = "", multiline: Boolean = false, number: Boolean = false, onEnter: ((String) -> Unit)? = null) =
         add(edt(ctx, hint, value, multiline, number).also { e -> if (onEnter != null && !multiline) e.onEnter(search = false, act = onEnter) })
 
     /** Up to 7 short options show as chips (one tap); long or numeric lists stay a dropdown. */
     fun <T> spinner(label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit): View {
-        add(text(ctx, label, Type.LABEL, bold = true, color = Palette.MUTED), 12)
-        if (options.size in 2..7 && options.all { it.second.length <= 26 } && options.any { it.first == selected }) {
-            return add(choiceChips(ctx, options, selected, onSelect), 4)
+        // a long list of choices is one line "what: current value"; the choices open over the screen
+        if (Fresh.on && options.isNotEmpty() && !(options.size in 2..5 && options.sumOf { it.second.length } <= 44) && label.isNotBlank()) {
+            return bleed(choiceRow(ctx, label, options, selected, onSelect), 4)
         }
-        return add(spin(ctx, options, selected, onSelect), 4)
+        if (Fresh.on) { if (label.isNotBlank()) add(text(ctx, Fresh.plain(label), 14f, bold = true, color = Palette.MUTED), 20) }
+        else add(text(ctx, label, Type.LABEL, bold = true, color = Palette.MUTED), 12)
+        if (options.size in 2..7 && options.all { it.second.length <= 26 } && options.any { it.first == selected }) {
+            return add(choiceChips(ctx, options, selected, onSelect), if (Fresh.on) 8 else 4)
+        }
+        return add(spin(ctx, options, selected, onSelect), if (Fresh.on) 8 else 4)
     }
 
     fun chips(chips: List<View>, collapseAfter: Int = 9) = add(chipRow(ctx, chips, collapseAfter), 8)
@@ -855,8 +1022,16 @@ class Col(val ctx: Context, padding: Int = 16) {
     /** M3 filled card, 12dp corners, 16dp inner padding. */
     fun card(build: Col.() -> Unit): LinearLayout {
         val c = Col(ctx)
-        c.root.background = ripple(ctx, roundBg(Palette.CARD, 12f, ctx), Palette.ON_SURFACE)
+        if (Fresh.on && flat) {
+            c.root.setPadding(root.paddingStart, 0, root.paddingEnd, 0)
+            c.build()
+            return bleed(c.root)
+        }
+        c.root.background = ripple(ctx, roundBg(Palette.CARD, if (Fresh.on) 20f else 12f, ctx), Palette.ON_SURFACE)
+        if (Fresh.on) c.root.clipToOutline = true
         c.build()
+        // a row at the end brings its own air
+        if (Fresh.on) (c.root.getChildAt(c.root.childCount - 1) as? LumenButton)?.let { if (it.look != BtnStyle.FILLED) c.root.setPadding(c.root.paddingLeft, c.root.paddingTop, c.root.paddingRight, ctx.dp(6)) }
         return add(c.root, 12)
     }
 
@@ -870,15 +1045,27 @@ class Col(val ctx: Context, padding: Int = 16) {
             setPadding(ctx.dp(4), 0, ctx.dp(4), 0)
             val texts = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(text(ctx, title, Type.TITLE_M, bold = true))
+                addView(text(ctx, Fresh.plain(title), Type.TITLE_M, bold = !Fresh.on))
                 if (!expanded && summary.isNotBlank()) addView(text(ctx, summary, 13f, color = Palette.MUTED))
             }
             addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(text(ctx, if (expanded) "▴" else "▾", 18f, color = Palette.MUTED))
+            if (Fresh.on) {
+                minimumHeight = ctx.dp(64)
+                Fresh.symbol(title)?.let { s ->
+                    addView(ImageView(ctx).apply { setImageDrawable(SymDrawable(ctx, s, Palette.MUTED)) }, 0,
+                        LinearLayout.LayoutParams(ctx.dp(24), ctx.dp(24)).apply { marginEnd = ctx.dp(16) })
+                }
+                addView(ImageView(ctx).apply { setImageDrawable(SymDrawable(ctx, if (expanded) "keyboard_arrow_up" else "keyboard_arrow_down", Palette.MUTED)) },
+                    LinearLayout.LayoutParams(ctx.dp(24), ctx.dp(24)))
+            } else addView(text(ctx, if (expanded) "▴" else "▾", 18f, color = Palette.MUTED))
             contentDescription = title + ". " + if (expanded) t("Свернуть", "Collapse") else t("Развернуть", "Expand")
             setOnClickListener { onToggle(!expanded) }
         }
-        add(head, 16)
+        if (Fresh.on) {
+            head.background = ripple(ctx, roundBg(0x00000000, 0f, ctx), Palette.ON_SURFACE)
+            head.setPadding(ctx.dp(16), ctx.dp(6), ctx.dp(16), ctx.dp(6))
+            bleed(head, 4)
+        } else add(head, 16)
         if (expanded) build()
     }
 
@@ -899,11 +1086,15 @@ class Col(val ctx: Context, padding: Int = 16) {
         val box = Col(ctx, 24)
         box.root.gravity = Gravity.CENTER_HORIZONTAL
         box.root.background = roundBg(Palette.CARD, 16f, ctx)
-        box.add(text(ctx, title, Type.TITLE_M, bold = true).apply { gravity = Gravity.CENTER }, 0)
+        box.add(text(ctx, Fresh.plain(title), if (Fresh.on) 20f else Type.TITLE_M, bold = true).apply { gravity = Gravity.CENTER }, 0)
         box.add(text(ctx, body, Type.BODY, color = Palette.MUTED).apply { gravity = Gravity.CENTER }, 8)
         if (action != null && onAction != null) {
             box.add(btn(ctx, action, primary = true, onClick = onAction), 16).layoutParams =
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(16) }
+        }
+        if (Fresh.on) {
+            box.root.background = null
+            Fresh.symbol(title)?.let { s -> box.root.addView(symBadge(ctx, s, 72), 0) }
         }
         add(box.root, 16)
     }
@@ -938,7 +1129,7 @@ fun tabBar(ctx: Context, tabs: List<String>, selected: Int, onSelect: (Int) -> U
         scroller.smoothScrollTo(maxOf(0, v.left - (scroller.width - v.width) / 2), 0)
     }
     tabs.forEachIndexed { i, s ->
-        val label = text(ctx, s, 14f, bold = true).apply {
+        val label = text(ctx, Fresh.plain(s), 14f, bold = true).apply {
             gravity = Gravity.CENTER
             isSingleLine = true
         }
@@ -978,7 +1169,7 @@ fun Activity.scrollPage(col: Col): ScrollView = ScrollView(this).apply {
 }
 
 fun Activity.confirm(title: String, message: String, ok: String = "OK", danger: Boolean = false, onOk: () -> Unit) {
-    val d = AlertDialog.Builder(this).setTitle(title).setMessage(message.ifBlank { null })
+    val d = Dlg(this).setTitle(title).setMessage(message.ifBlank { null })
         .setPositiveButton(ok) { _, _ -> onOk() }
         .setNegativeButton(t("Отмена", "Cancel"), null).show()
     // destructive: the confirming verb in the error colour (M3)
@@ -1012,7 +1203,7 @@ fun Activity.prompt(title: String, hint: String, value: String = "", multiline: 
         setPadding(p, dp(8), p, 0)
         addView(e, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
-    AlertDialog.Builder(this).setTitle(title).setView(box)
+    Dlg(this).setTitle(title).setView(box)
         .setPositiveButton("OK") { _, _ -> onOk(e.text.toString()) }
         .setNegativeButton(t("Отмена", "Cancel"), null).show()
 }
@@ -1023,7 +1214,7 @@ fun Activity.showText(title: String, body: String) {
         val p = dp(24)
         setPadding(p, dp(8), p, dp(8))
     }
-    AlertDialog.Builder(this).setTitle(title).setView(ScrollView(this).apply { addView(tv) })
+    Dlg(this).setTitle(title).setView(ScrollView(this).apply { addView(tv) })
         .setPositiveButton("OK", null)
         .setNeutralButton(t("Поделиться", "Share")) { _, _ -> shareText(title, body) }
         .setNegativeButton(t("🔊 Озвучить", "🔊 Read aloud")) { _, _ -> TtsActivity.open(this, body, title) }
@@ -1062,6 +1253,8 @@ abstract class LumenBase : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         Lumen.init(this)
         Palette.init(this)
+        look = Settings.design
+        Fresh.theme(this).takeIf { it != 0 }?.let { setTheme(it) }
         super.onCreate(savedInstanceState)
         if (Flavor.STUDIO) {
             window.decorView.layoutDirection = if (I18n.rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -1082,6 +1275,13 @@ abstract class LumenBase : Activity() {
                 (if (Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
         }
     }
+
+    /** Design this screen was built with: after a switch in Settings the screens below rebuild themselves ([onResume]). */
+    private var look = ""
+
+    /** Set by a tap on "⋮": the menu that opens next also offers the help of the screen. */
+    private var menuHelp = false
+    fun takeHelp(): Boolean = menuHelp.also { menuHelp = false }
 
     private var pageScroll: ScrollView? = null
     private var pageKey: String? = null
@@ -1152,12 +1352,12 @@ abstract class LumenBase : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(48)
-            background = roundBg(inverse, 4f, this@LumenBase)
+            background = roundBg(inverse, if (Fresh.on) 14f else 4f, this@LumenBase)
             elevation = dp(6).toFloat()
             setPadding(dp(16), dp(4), dp(8), dp(4))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        bar.addView(text(this, msg, 14f, color = onInverse).apply {
+        bar.addView(text(this, Fresh.plain(msg), 14f, color = onInverse).apply {
             maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, dp(10), dp(8), dp(10))
@@ -1328,15 +1528,21 @@ abstract class LumenBase : Activity() {
         }
         val size = dp(48)
         if (back) bar.addView(iconBtn(this, "←") { navigateUp() }, LinearLayout.LayoutParams(size, size))
-        val tv = text(this, title, Type.TITLE_L).apply {
+        val main = Fresh.on && !back
+        if (main) bar.minimumHeight = dp(72)
+        val tv = text(this, Fresh.plain(title), if (main) 28f else if (Fresh.on) 20f else Type.TITLE_L, bold = Fresh.on).apply {
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(if (back) dp(4) else dp(12), 0, 0, 0)
         }
         bar.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        actions.forEach { (glyph, cb) -> bar.addView(iconBtn(this, glyph, onClick = cb), LinearLayout.LayoutParams(size, size)) }
+        val menu = Fresh.on && this !is HelpActivity && actions.any { it.first == "⋮" }
+        actions.forEach { (glyph, cb) ->
+            val act = if (menu && glyph == "⋮") ({ menuHelp = true; cb() }) else cb
+            bar.addView(iconBtn(this, glyph, onClick = act), LinearLayout.LayoutParams(size, size))
+        }
         // every screen gets its help; the help screen itself does not need one
-        if (this !is HelpActivity && actions.none { it.first == "?" }) {
+        if (this !is HelpActivity && !menu && actions.none { it.first == "?" }) {
             bar.addView(iconBtn(this, "?") { HelpActivity.open(this, helpTopic) }, LinearLayout.LayoutParams(size, size))
         }
         return bar
@@ -1382,8 +1588,16 @@ abstract class LumenBase : Activity() {
         pageFooter = footer
         val frame = FrameLayout(this).apply { background = Palette.background() }
         frame.addView(column)
-        if (fab != null) {
-            val f = text(this, fab.first, 16f, bold = true, color = Palette.ON_FAB).apply {
+        if (fab != null && Fresh.on && !(footer != null && !back)) {
+            // the main action of the screen: always in the same place, never over the content
+            val b = btn(this, fab.first.replace("  ", " "), primary = true) { fab.second() }
+            val holder = FrameLayout(this).apply {
+                setPadding(dp(16), dp(8), dp(16), dp(if (footer == null) 12 else 8))
+                addView(b, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            column.addView(holder, column.indexOfChild(body) + 1)
+        } else if (fab != null) {
+            val f = label(this, fab.first.replace("  ", " "), 16f, bold = true, color = Palette.ON_FAB).apply {
                 gravity = Gravity.CENTER
                 minHeight = dp(56)
                 setPadding(dp(20), 0, dp(20), 0)
@@ -1412,8 +1626,8 @@ abstract class LumenBase : Activity() {
         val dialog = android.app.Dialog(this)
         dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         val c = Col(this, 20)
-        c.root.background = roundBg(Palette.SURFACE, 28f, this)
-        c.add(text(this, title, Type.TITLE_L), 0)
+        c.root.background = roundBg(Palette.SHEET, 28f, this)
+        c.add(text(this, Fresh.plain(title), Type.TITLE_L, bold = Fresh.on), 0)
         c.build { dialog.dismiss() }
         val scroll = ScrollView(this).apply { addView(c.root) }
         dialog.setContentView(scroll)
@@ -1444,7 +1658,7 @@ abstract class LumenBase : Activity() {
         L.e("ui", "${javaClass.simpleName}: $msg", t)
         // the screen may be gone by the time a background job fails: no window to attach a dialog to
         if (isFinishing || isDestroyed) return
-        AlertDialog.Builder(this).setTitle(t("Ошибка", "Error")).setMessage(msg)
+        Dlg(this).setTitle(t("Ошибка", "Error")).setMessage(msg)
             .also { b -> if (retry != null) b.setPositiveButton(t("Повторить", "Retry")) { _, _ -> retry() } else b.setPositiveButton("OK", null) }
             .setNeutralButton(t("Отчёт", "Report")) { _, _ ->
                 shareText("Lumen report", L.report(this, t, "screen: ${javaClass.simpleName}", errorsOnly = true, maxLines = 150))
@@ -1459,6 +1673,8 @@ abstract class LumenBase : Activity() {
     override fun onResume() {
         super.onResume()
         visible++
+        menuHelp = false
+        if (look.isNotEmpty() && look != Settings.design) window.decorView.post { if (!isFinishing && !isDestroyed) recreate() }
         L.d("ui", "open ${javaClass.simpleName}")
     }
 
@@ -1473,28 +1689,28 @@ fun videoListRow(ctx: Context, thumb: String, title: String, sub: String, meta: 
     val row = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = ripple(ctx, roundBg(Palette.CARD, 12f, ctx), Palette.ON_SURFACE)
-        setPadding(ctx.dp(8), ctx.dp(8), ctx.dp(12), ctx.dp(8))
+        background = ripple(ctx, roundBg(if (Fresh.on) 0x00000000 else Palette.CARD, if (Fresh.on) 16f else 12f, ctx), Palette.ON_SURFACE)
+        if (Fresh.on) setPadding(0, ctx.dp(8), ctx.dp(8), ctx.dp(8)) else setPadding(ctx.dp(8), ctx.dp(8), ctx.dp(12), ctx.dp(8))
         setOnClickListener { onClick() }
     }
     val img = ImageView(ctx).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
-        background = roundBg(Palette.ACCENT_SOFT, 8f, ctx)
+        background = roundBg(Palette.ACCENT_SOFT, if (Fresh.on) 12f else 8f, ctx)
         clipToOutline = true
         contentDescription = title
     }
-    row.addView(img, LinearLayout.LayoutParams(ctx.dp(96), ctx.dp(54)).apply { marginEnd = ctx.dp(12) })
+    row.addView(img, LinearLayout.LayoutParams(ctx.dp(if (Fresh.on) 120 else 96), ctx.dp(if (Fresh.on) 68 else 54)).apply { marginEnd = ctx.dp(12) })
     Thumbs.load(img, thumb)
     val info = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-    info.addView(text(ctx, title, 14f, bold = true).apply {
+    info.addView(text(ctx, title, if (Fresh.on) 15f else 14f, bold = true).apply {
         maxLines = 2
         ellipsize = android.text.TextUtils.TruncateAt.END
     })
-    if (sub.isNotBlank()) info.addView(text(ctx, sub, 12f, color = Palette.MUTED).apply { isSingleLine = true })
-    if (meta.isNotBlank()) info.addView(text(ctx, meta, 12f, color = Palette.MUTED))
+    if (sub.isNotBlank()) info.addView(text(ctx, sub, if (Fresh.on) 13f else 12f, color = Palette.MUTED).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END })
+    if (meta.isNotBlank()) info.addView(text(ctx, meta, if (Fresh.on) 13f else 12f, color = Palette.MUTED))
     row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
     if (url.isNotBlank()) {
-        row.setPadding(ctx.dp(8), ctx.dp(8), 0, ctx.dp(8))
+        row.setPadding(if (Fresh.on) 0 else ctx.dp(8), ctx.dp(8), 0, ctx.dp(8))
         row.addView(mediaBtn(ctx, url, title), LinearLayout.LayoutParams(ctx.dp(44), ctx.dp(48)))
     }
     return row

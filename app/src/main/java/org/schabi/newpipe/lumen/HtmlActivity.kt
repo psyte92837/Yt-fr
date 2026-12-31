@@ -289,7 +289,7 @@ class HtmlActivity : LumenBase() {
     /** An empty project: the template to load and how to get it. */
     private fun template(c: Col, p: HtmlProject, idle: Boolean) {
         c.card {
-            add(text(ctx, t("✨ Создать ролик с нуля", "✨ Make a video from scratch"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("✨ Создать ролик с нуля", "✨ Make a video from scratch"), Type.TITLE_M, bold = true), 0)
             muted(t("Файл не нужен. Напишите промпт, о чём ролик, или вставьте свой готовый текст и опишите, какой должна быть картинка. Gemini нарисует анимацию, а Lumen озвучит её и соберёт видео.",
                 "No file is needed. Write a prompt about the video or paste your ready text and describe the picture. Gemini draws the animation, Lumen voices it and builds the video."))
             if (idle) button(t("✨ Создать с нуля", "✨ Make from scratch"), primary = true) { retellSheet(null, p.id, Src.PROMPT) }
@@ -335,7 +335,7 @@ class HtmlActivity : LumenBase() {
                 (if (i.heroes.isNotEmpty()) " · " + i.heroes.joinToString(", ") else "") + (if (p.template?.id == e.id) t(" · шаблон серии", " · template of the series") else ""))
             HtmlShow.problems(html).forEach { muted("⚠ $it") }
             if (HtmlJob.id(p.id, e.id) in HtmlJob.still) {
-                add(text(ctx, t("⚠ Анимация почти не двигается: кадры в начале, середине и конце одинаковые. Если в браузере она идёт, страница, видимо, ждёт нажатия «Play», а Lumen не узнал кнопку: добавьте ей атрибут data-lumen-start. Иначе ИИ мог потерять часть кода: верните прежнюю версию или загрузите исходный файл.",
+                add(label(ctx, t("⚠ Анимация почти не двигается: кадры в начале, середине и конце одинаковые. Если в браузере она идёт, страница, видимо, ждёт нажатия «Play», а Lumen не узнал кнопку: добавьте ей атрибут data-lumen-start. Иначе ИИ мог потерять часть кода: верните прежнюю версию или загрузите исходный файл.",
                     "⚠ The animation hardly moves: its frames are the same all along. If it plays in a browser, the page probably waits for a tap on Play and Lumen did not recognise the button: give it the data-lumen-start attribute. Otherwise the AI may have lost a part of the code: bring the previous version back or load the original file."), 14f, color = Palette.BAD), 6)
                 if (idle) button(t("📂 Заменить исходным файлом", "📂 Replace with the original file"), style = BtnStyle.TONAL) { pick(REQ_SWAP, "*/*") }
             }
@@ -363,7 +363,7 @@ class HtmlActivity : LumenBase() {
         }
         // 2. the voice
         c.card {
-            add(text(ctx, t("🎙 Озвучка", "🎙 Voice-over"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("🎙 Озвучка", "🎙 Voice-over"), Type.TITLE_M, bold = true), 0)
             val tr = HtmlShow.paragraphs(e.text).isEmpty()
             if (idle) langSpinner(p.id) { render() }
             if (idle && !tr && VoiceLangs.other(e.text, e.lang, p.lang)) {
@@ -402,7 +402,7 @@ class HtmlActivity : LumenBase() {
         }
         // 3. the video
         c.card {
-            add(text(ctx, t("🎬 Видео", "🎬 Video"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("🎬 Видео", "🎬 Video"), Type.TITLE_M, bold = true), 0)
             val voice = hasVoice(p, e)
             val pl = HtmlJob.plan(store, p, e, i)
             muted(when {
@@ -649,7 +649,7 @@ class HtmlActivity : LumenBase() {
     private fun clipCard(c: Col, p: HtmlProject, e: HtmlEpisode?) {
         val f = found ?: return
         c.card {
-            add(text(ctx, t("📋 В буфере HTML-страница от ИИ", "📋 An HTML page from an AI in the clipboard"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("📋 В буфере HTML-страница от ИИ", "📋 An HTML page from an AI in the clipboard"), Type.TITLE_M, bold = true), 0)
             muted(HtmlShow.info(HtmlShow.extract(f)).title.ifBlank { t("без названия", "untitled") })
             row(*listOfNotNull(
                 btn(ctx, if (e == null) t("✓ Взять шаблоном", "✓ Use as the template") else t("➕ Новый ролик", "➕ New video"), primary = true) { paste(f) },
@@ -806,7 +806,7 @@ class HtmlActivity : LumenBase() {
                 add(text(ctx, t("Кадр нового шаблона", "Frame of a new template"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
                 add(choiceChips(ctx, StudioAspect.entries.map { it to it.label }, aspect) { aspect = it }, 4)
             }
-            add(text(ctx, t("🎙 Голос диктора", "🎙 Narrator's voice"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+            add(label(ctx, t("🎙 Голос диктора", "🎙 Narrator's voice"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
             voiceChips(this)
             var several = prefs.getBoolean("html_retell_cast", true)
             check(t("🎭 Многоголосая: у каждого героя свой голос", "🎭 Several voices: every hero has their own"), several) { several = it; prefs.edit().putBoolean("html_retell_cast", it).apply() }
@@ -933,9 +933,9 @@ class HtmlActivity : LumenBase() {
 
     /** Quick choice of the frame of the story, hooks and calls (several at once). */
     private fun promoChips(c: Col) {
-        c.add(text(this, t("📐 Каркас сюжета", "📐 Frame of the story"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+        c.add(label(this, t("📐 Каркас сюжета", "📐 Frame of the story"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
         c.add(choiceChips(this, HtmlRetell.FRAMES.map { it.id to it.name }, frameId) { frameId = it }, 4)
-        c.add(text(this, t("🚀 Продвижение: хуки и призывы (можно несколько)", "🚀 Promotion: hooks and calls (several at once)"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+        c.add(label(this, t("🚀 Продвижение: хуки и призывы (можно несколько)", "🚀 Promotion: hooks and calls (several at once)"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
         val views = ArrayList<TextView>()
         HtmlRetell.PROMOS.forEach { pr ->
             views += chip(this, pr.name, pr.id in promos) {

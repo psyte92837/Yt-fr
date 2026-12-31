@@ -148,7 +148,7 @@ class ChannelActivity : LumenBase() {
                 d.description.take(70).replace('\n', ' ').takeIf { it.isNotBlank() }
             ).joinToString(" · ")
             c.section(t("Описание и ссылки", "Description and links"), summary, folded("about", false), { fold("about", it) }) {
-                d.links.forEach { l -> c.add(text(this@ChannelActivity, "🔗 $l", 14f, color = Palette.ACCENT).apply {
+                d.links.forEach { l -> c.add(label(this@ChannelActivity, "🔗 $l", 14f, color = Palette.ACCENT).apply {
                     minHeight = dp(40)
                     setOnClickListener { openUrl(l) }
                 }, 0) }

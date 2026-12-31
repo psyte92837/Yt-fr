@@ -182,6 +182,11 @@
             android:theme="@style/LumenTheme"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".lumen.CreateActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            android:theme="@style/LumenTheme" />
+        <activity
             android:name=".lumen.KnowledgeMapActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"

@@ -59,13 +59,13 @@ class VideoActivity : LumenBase() {
                 finish()
             }
         }
-        android.app.AlertDialog.Builder(this).setTitle(v.title.take(60)).setItems(acts.map { it.first }.toTypedArray()) { _, i -> acts[i].second() }.show()
+        Dlg(this).setTitle(v.title.take(60)).setItems(acts.map { it.first }.toTypedArray()) { _, i -> acts[i].second() }.show()
     }
 
     private fun toProject() {
         val others = Store.projects().filter { it.id != pid }
         if (others.isEmpty()) return toast(t("Других проектов нет", "No other projects"))
-        android.app.AlertDialog.Builder(this).setTitle(t("В какой проект", "To which project"))
+        Dlg(this).setTitle(t("В какой проект", "To which project"))
             .setItems(others.map { it.name.ifBlank { it.phrase } }.toTypedArray()) { _, i ->
                 val p = others[i]
                 val added = Store.mergeVideos(p.id, listOf(Video.from(video.toJson())))
@@ -85,6 +85,38 @@ class VideoActivity : LumenBase() {
         it.labels = video.labels
     }
 
+    /** New look: three numbers, the date and length in one line, what to do with the video as rows. */
+    private fun freshTop(c: Col, v: Video) {
+        c.stats(*listOfNotNull(
+            Fmt.num(v.views) to t("просмотров", "views"),
+            (Fmt.num(v.likes) to t("лайков", "likes")).takeIf { v.likes >= 0 },
+            (Fmt.num(Analytics.velocity(v)) to t("в день", "a day")).takeIf { Analytics.velocity(v) > 0 }
+        ).toTypedArray())
+        c.muted(listOf(if (v.uploadMs > 0) Fmt.date(v.uploadMs) else v.uploadText, Fmt.duration(v.duration), v.category).filter { it.isNotBlank() }.joinToString(" · "))
+        c.button(if (Settings.mode == "player") t("▶ Смотреть", "▶ Watch") else t("▶ Открыть в YouTube", "▶ Open in YouTube"), primary = true) {
+            if (v.url.isBlank()) toast(t("Импортированный источник без ссылки", "Imported source without a link")) else openVideo(v.url)
+        }
+        if (MediaLink.playable(v.url) != null) c.row(
+            btn(this, t("🎧 В фоне", "🎧 Background"), style = BtnStyle.TONAL) { runMedia(v.url, MediaAction.BACKGROUND) },
+            btn(this, t("⬇ Скачать", "⬇ Download"), style = BtnStyle.TONAL) {
+                Dlg(this).setTitle(t("Что скачать", "What to download")).setItems(arrayOf(t("🎬 Видео", "🎬 Video"), t("🎧 Только звук", "🎧 Sound only"))) { _, i ->
+                    runMedia(v.url, if (i == 0) MediaAction.VIDEO else MediaAction.AUDIO)
+                }.show()
+            }
+        )
+        c.check(t("Отметить в проекте", "Mark in the project"), v.marked) { v.marked = it; save() }
+        c.item("sell", t("Метки", "Labels"), if (v.labels.isEmpty()) t("Нет", "None") else v.labels.joinToString(" ") { "#$it" }) {
+            prompt(t("Метки через запятую", "Labels, comma separated"), "важное, обзор", v.labels.joinToString(", ")) { s ->
+                v.labels = s.split(',').map { it.trim().trimStart('#') }.filter { it.isNotEmpty() }.distinct().toMutableList()
+                save()
+                render()
+            }
+        }
+        c.item("refresh", t("Собрать данные заново", "Collect the data again"), t("Описание, расшифровка, комментарии", "Description, transcript, comments"), Trail.None) {
+            if (isLocalSource(v.id)) toast(t("Это импортированный файл", "This is an imported file")) else collectNow()
+        }
+    }
+
     private fun render() {
         val v = video
         val c = Col(this)
@@ -99,12 +131,13 @@ class VideoActivity : LumenBase() {
         Thumbs.load(img, v.thumb)
         c.add(text(this, v.title, Type.TITLE_L), 16)
         val ch = if (v.channelUrl.isNotBlank()) ChannelStore.get(pid, v.channelUrl) else null
-        c.add(text(this, "👤 " + v.channel + (if (v.subscribers > 0) " · " + Fmt.num(v.subscribers) + t(" подписчиков", " subscribers") else "") +
+        c.add(label(this, "👤 " + v.channel + (if (v.subscribers > 0) " · " + Fmt.num(v.subscribers) + t(" подписчиков", " subscribers") else "") +
             (ch?.let { "\n" + ChannelStats.line(it) + t(" · ссылок ", " · links ") + it.links.size + t(" · плейлистов ", " · playlists ") + it.playlists.size } ?: ""),
             13f, color = Palette.ACCENT).apply {
             minHeight = dp(40)
             setOnClickListener { if (v.channelUrl.isNotBlank()) ChannelActivity.open(this@VideoActivity, pid, v.channelUrl) }
         }, 4)
+        if (Fresh.on) freshTop(c, v) else {
         c.chips(listOfNotNull(
             chip(this, "👁 " + Fmt.num(v.views)),
             if (v.likes >= 0) chip(this, "👍 " + Fmt.num(v.likes)) else null,
@@ -140,6 +173,7 @@ class VideoActivity : LumenBase() {
             btn(this, t("⬇ Аудио", "⬇ Audio"), style = BtnStyle.OUTLINED) { runMedia(v.url, MediaAction.AUDIO) },
             btn(this, t("⬇ Видео", "⬇ Video"), style = BtnStyle.OUTLINED) { runMedia(v.url, MediaAction.VIDEO) }
         )
+        }
         if (v.collectError.isNotEmpty()) c.p("⚠ " + v.collectError, 13f, Palette.BAD)
 
         // AI summary

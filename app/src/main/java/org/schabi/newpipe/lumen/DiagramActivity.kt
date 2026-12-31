@@ -192,7 +192,7 @@ class DiagramActivity : LumenBase() {
     private fun connectDialog(from: String) {
         val others = d.nodes.filter { it.id != from }
         if (others.isEmpty()) return
-        AlertDialog.Builder(this).setTitle(t("Соединить с…", "Connect to…"))
+        Dlg(this).setTitle(t("Соединить с…", "Connect to…"))
             .setItems(others.map { cut(it.text) }.toTypedArray()) { _, i ->
                 if (d.connect(from, others[i].id)) persist() else toast(t("Такая связь уже есть", "That link already exists"))
             }.show()
@@ -222,7 +222,7 @@ class DiagramActivity : LumenBase() {
                 }
             }
         )
-        AlertDialog.Builder(this).setTitle(d.title).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        Dlg(this).setTitle(d.title).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
     private fun fileName(pdf: Boolean) = ReportKit.safeName(d.title) + "-" + Fmt.isoDay(System.currentTimeMillis()) + if (pdf) ".pdf" else ".png"
@@ -235,7 +235,7 @@ class DiagramActivity : LumenBase() {
             t("Сохранить картинку…", "Save image…"), t("Сохранить PDF…", "Save PDF…"),
             t("Копировать код Mermaid", "Copy Mermaid code"), t("Поделиться текстом (список)", "Share as text outline")
         )
-        AlertDialog.Builder(this).setTitle(t("Экспорт схемы", "Export diagram")).setItems(items.toTypedArray()) { _, w ->
+        Dlg(this).setTitle(t("Экспорт схемы", "Export diagram")).setItems(items.toTypedArray()) { _, w ->
             when (w) {
                 0, 1 -> {
                     val pdf = w == 1
@@ -363,7 +363,7 @@ fun ProjectActivity.schemesTab(c: Col) {
     c.button(t("Структура видео по расшифровке…", "Video structure from a transcript…"), style = BtnStyle.TONAL) {
         val withText = videos.values.filter { Store.transcript(pid, it.id)?.isNotBlank() == true }.sortedByDescending { it.views }.take(40)
         if (withText.isEmpty()) return@button toast(t("Нет видео с расшифровкой: сначала соберите её на вкладке «Сбор»", "No video has a transcript: collect it on the Collect tab first"))
-        AlertDialog.Builder(this).setTitle(t("Какое видео разобрать?", "Which video?"))
+        Dlg(this).setTitle(t("Какое видео разобрать?", "Which video?"))
             .setItems(withText.map { it.title.take(70) }.toTypedArray()) { _, i ->
                 val v = withText[i]
                 ai("video", Store.transcript(pid, v.id).orEmpty(), v.title)

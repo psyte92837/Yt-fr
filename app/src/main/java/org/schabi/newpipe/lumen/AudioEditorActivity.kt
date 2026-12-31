@@ -440,7 +440,7 @@ class AudioEditorActivity : LumenBase() {
             }
             cl != null -> {
                 val tr = q.trackOf(cl.id)
-                box.add(text(this, "🎵 " + cl.name, 15f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, 0)
+                box.add(label(this, "🎵 " + cl.name, 15f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, 0)
                 box.add(text(this, AudioEdit.time(cl.at) + " – " + AudioEdit.time(cl.end) + " · " + (tr?.name ?: "") + clipBadges(cl), 12f, color = Palette.MUTED), 2)
                 box.add(FlowLayout(this, dp(6), dp(6)).apply {
                     addView(chip(this@AudioEditorActivity, t("▶ Слушать", "▶ Listen")) { playRange(cl.at..cl.end) })
@@ -801,12 +801,12 @@ class AudioEditorActivity : LumenBase() {
         bottomSheet(t("◢◣ Края куска", "◢◣ Edges of the piece")) { dismiss ->
             val opts = listOf(0L, 100L, 500L, 1000L, 2000L, 3000L, 5000L).filter { it <= cl.len }
             fun lbl(ms: Long) = if (ms == 0L) t("нет", "none") else String.format(java.util.Locale.US, "%.1f", ms / 1000f) + t(" с", " s")
-            add(text(ctx, t("◢ Нарастание в начале", "◢ Fade in at the start"), Type.LABEL, bold = true, color = Palette.MUTED), 8)
+            add(label(ctx, t("◢ Нарастание в начале", "◢ Fade in at the start"), Type.LABEL, bold = true, color = Palette.MUTED), 8)
             add(choiceChips(ctx, opts.map { it to lbl(it) }, opts.minByOrNull { abs(it - cl.fadeIn) } ?: 0L) { ms ->
                 val n = AudioEdit.updateClip(p ?: q, cl.id) { it.copy(fadeIn = ms) }
                 commit(n, keepView = true)
             }, 4)
-            add(text(ctx, t("◣ Затухание в конце", "◣ Fade out at the end"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+            add(label(ctx, t("◣ Затухание в конце", "◣ Fade out at the end"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
             add(choiceChips(ctx, opts.map { it to lbl(it) }, opts.minByOrNull { abs(it - cl.fadeOut) } ?: 0L) { ms ->
                 val n = AudioEdit.updateClip(p ?: q, cl.id) { it.copy(fadeOut = ms) }
                 commit(n, keepView = true)
@@ -1665,7 +1665,7 @@ class AudioEditorActivity : LumenBase() {
         c.add(StudioActivity.tabs(this, StudioActivity.AUDIO_TAB) { i -> StudioActivity.openTab(this, i) }, 0)
         val hero = Col(this, 16)
         hero.root.background = roundBg(Palette.ACCENT_SOFT, 20f, this)
-        hero.add(text(this, t("🎧 Аудиоредактор", "🎧 Audio editor"), Type.TITLE_L, bold = true, color = Palette.ON_SOFT), 0)
+        hero.add(label(this, t("🎧 Аудиоредактор", "🎧 Audio editor"), Type.TITLE_L, bold = true, color = Palette.ON_SOFT), 0)
         hero.add(text(this, t("Обрезка, склейка нескольких файлов, дорожки и микширование, затухания, громкость и нормализация, шумоподавление, эквалайзер, скорость и тон, 50 эффектов, библиотека звуков, запись с микрофона. Сохранение в M4A или WAV.",
             "Trim, join several files, tracks and mixing, fades, volume and normalising, noise removal, EQ, speed and pitch, 50 effects, a sound library, microphone recording. Saves M4A or WAV."), 13f, color = Palette.ON_SOFT), 6)
         c.add(hero.root, 16)
@@ -1689,7 +1689,7 @@ class AudioEditorActivity : LumenBase() {
             list.forEach { q ->
                 val box = Col(this, 12)
                 box.root.background = ripple(this, roundBg(Palette.CARD, 16f, this), Palette.ON_SURFACE)
-                box.add(text(this, "🎧 " + q.name, 15f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, 0)
+                box.add(label(this, "🎧 " + q.name, 15f, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, 0)
                 box.add(text(this, AudioEdit.time(q.length) + " · " + t("дорожек ${q.tracks.size}", "${q.tracks.size} tracks") + " · " +
                     android.text.format.DateUtils.getRelativeTimeSpanString(q.updated, System.currentTimeMillis(), 60_000L), 12f, color = Palette.MUTED), 2)
                 box.root.setOnClickListener { openProject(q) }

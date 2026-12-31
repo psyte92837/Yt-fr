@@ -100,6 +100,12 @@ class SettingsActivity : LumenBase() {
             c.muted(t("Языка системы пока нет в Lumen Studio — показан: ", "Your system language is not in Lumen Studio yet — showing: ") +
                 (I18n.lang(I18n.fallback)?.native ?: "English"))
         }
+        c.spinner(t("Дизайн приложения", "App design"), listOf(Fresh.NEW to t("Новый", "New"), Fresh.CLASSIC to t("Прежний", "Previous")), Settings.design) {
+            if (it != Settings.design) {
+                Settings.design = it
+                recreate()
+            }
+        }
         c.spinner(t("Тема", "Theme"), listOf("system" to t("Как в системе", "Follow system"), "light" to t("Светлая", "Light"),
             "dark" to t("Тёмная", "Dark"), "black" to t("Чёрная (AMOLED)", "Black (AMOLED)")), Settings.theme) {
             if (it != Settings.theme) {

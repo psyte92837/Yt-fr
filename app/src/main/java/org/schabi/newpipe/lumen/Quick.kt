@@ -525,7 +525,7 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
             t("📝 Расшифровки всех ${many.size} видео в один файл (в фоне)", "📝 Transcripts of all ${many.size} videos into one file (background)") to { VideoListActivity.open(this, text); onDone() },
             t("Только первая ссылка…", "Only the first link…") to { chooseLinkAction(LinkList.url(many[0]), onDone) }
         )
-        AlertDialog.Builder(this, theme).setTitle(t("В тексте ${many.size} ссылок на видео", "${many.size} video links in the text"))
+        Dlg(this, theme).setTitle(t("В тексте ${many.size} ссылок на видео", "${many.size} video links in the text"))
             .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
                 chosen = true
                 actions[which].second()
@@ -536,7 +536,7 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
     }
     if (link.type == "playlist") {
         val actions = listOf<Pair<String, () -> Unit>>(t("📊 Полный анализ плейлиста", "📊 Full playlist analysis") to { QuickAnalysis.start(this, text); onDone() }) + listActions
-        AlertDialog.Builder(this, theme).setTitle(t("Что сделать с плейлистом?", "What to do with the playlist?"))
+        Dlg(this, theme).setTitle(t("Что сделать с плейлистом?", "What to do with the playlist?"))
             .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
                 chosen = true
                 actions[which].second()
@@ -576,7 +576,26 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
         MediaLink.label(MediaAction.AUDIO) to { runMedia(link.url, MediaAction.AUDIO); onDone() },
         MediaLink.label(MediaAction.VIDEO) to { runMedia(link.url, MediaAction.VIDEO); onDone() }
     ) + listActions
-    AlertDialog.Builder(this, theme).setTitle(if (link.type == "channel") t("Что сделать с каналом?", "What to do with the channel?") else t("Что сделать с видео?", "What to do with the video?"))
+    if (Fresh.on && link.type == "video") {
+        // eight things people come for; the other ones open from the last row
+        val first = listOf(0, 4, 9, 8, 1, 3, 12, 18).map { actions[it] }
+        val rest = actions.filter { it !in first }
+        val more = t("Ещё ${rest.size} действий", "${rest.size} more actions")
+        Dlg(this, theme).setTitle(t("Что сделать с видео?", "What to do with the video?"))
+            .setItems((first.map { it.first } + more).toTypedArray()) { _, which ->
+                chosen = true
+                if (which < first.size) return@setItems first[which].second()
+                var done = false
+                Dlg(this, theme).setTitle(t("Ещё действия", "More actions")).setItems(rest.map { it.first }.toTypedArray()) { _, k ->
+                    done = true
+                    rest[k].second()
+                }.setOnDismissListener { if (!done) onDone() }.show()
+            }
+            .setOnDismissListener { if (!chosen) onDone() }
+            .show()
+        return
+    }
+    Dlg(this, theme).setTitle(if (link.type == "channel") t("Что сделать с каналом?", "What to do with the channel?") else t("Что сделать с видео?", "What to do with the video?"))
         .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
             chosen = true
             actions[which].second()

@@ -71,6 +71,7 @@ class ShortsChartActivity : LumenBase() {
         Lumen.async({ ShortsCharts.load(p, w) }, {
             if (my == turn) {
                 busy = false
+                L.e("charts", "${javaClass.simpleName}: ${it.message}", it)
                 error = ShortsCharts.message(it)
                 render()
             }
@@ -178,6 +179,7 @@ class ShortsSoundActivity : LumenBase() {
         render()
         Lumen.async(f, {
             busy = ""
+            L.e("charts", "Shorts of ${track.id}: ${it.message}", it)
             error = ShortsCharts.message(it)
             render()
         }) {

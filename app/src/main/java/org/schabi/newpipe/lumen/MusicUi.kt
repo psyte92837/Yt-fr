@@ -157,7 +157,10 @@ internal fun LumenBase.musicPicker(selected: String, auto: String = "", onPick: 
         fun pick(id: String) { dismiss(); onPick(id) }
         fun paint() = plays.forEach { (k, b) -> b.text = if (snd.key == k) "■" else "▶" }
         snd.onChange = ::paint
-        fun failed(e: Throwable) { if (open) toast(t("Не удалось проиграть: ", "Cannot play: ") + (e.message ?: e.javaClass.simpleName).take(120)) }
+        fun failed(e: Throwable) {
+            L.e("music", "try: ${e.message}", e)
+            if (open) toast(t("Не удалось проиграть: ", "Cannot play: ") + (e.message ?: e.javaClass.simpleName).take(120))
+        }
 
         if (auto.isNotEmpty()) button(auto, primary = selected == RetellMusic.AUTO) { pick(RetellMusic.AUTO) }
         if (selected.isNotEmpty()) button(t("Без музыки", "None"), style = BtnStyle.TEXT) { pick(RetellMusic.NONE) }
@@ -311,7 +314,7 @@ internal fun LumenBase.musicPicker(selected: String, auto: String = "", onPick: 
                 if (q.isBlank()) return
                 snd.stop()
                 status.text = t("Поиск…", "Searching…")
-                Lumen.async({ StudioMusic.search(StudioPrefs.musicSource, q, StudioPrefs.musicCommercial) }, { e -> status.text = (e.message ?: e.javaClass.simpleName).take(200) }) { l ->
+                Lumen.async({ StudioMusic.search(StudioPrefs.musicSource, q, StudioPrefs.musicCommercial) }, { e -> L.e("music", "catalog: ${e.message}", e); status.text = (e.message ?: e.javaClass.simpleName).take(200) }) { l ->
                     hits = l
                     status.text = if (l.isEmpty()) t("Ничего не нашлось. Попробуйте другие слова (лучше по-английски).", "Nothing found. Try other words.") else t("Найдено: ${l.size}", "Found: ${l.size}")
                     if (open && tab == "free") show()
@@ -340,7 +343,7 @@ internal fun LumenBase.musicPicker(selected: String, auto: String = "", onPick: 
             fun load(work: () -> Pair<String, List<MusicWeb.Song>>) {
                 snd.stop()
                 status.text = t("Загрузка…", "Loading…")
-                Lumen.async(work, { e -> status.text = MusicWeb.message(e).take(200) }) { (head, l) ->
+                Lumen.async(work, { e -> L.e("music", "youtube: ${e.message}", e); status.text = MusicWeb.message(e).take(200) }) { (head, l) ->
                     songs = l
                     status.text = if (l.isEmpty()) t("Ничего не нашлось", "Nothing found") else head
                     if (open && tab == "web") show()

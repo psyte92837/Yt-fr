@@ -180,11 +180,12 @@ internal object ShortsWeb {
     private val HOSTS = listOf("www.youtube.com", "youtubei.googleapis.com", "www.youtube.com", "youtubei.googleapis.com")
 
     /** [call] with the next host after a failure of the network, with a short pause between the rounds. */
-    fun <T> retrying(pauseMs: Long = 1500, call: (String) -> T): T {
+    fun <T> retrying(pauseMs: Long = 1500, note: (String) -> Unit = {}, call: (String) -> T): T {
         for ((n, h) in HOSTS.withIndex()) {
             try {
                 return call(h)
             } catch (e: IOException) {
+                note("$h: ${e.javaClass.simpleName}: ${e.message}")
                 if (e is java.io.InterruptedIOException && e !is java.net.SocketTimeoutException || n == HOSTS.lastIndex) throw e
                 if (n == 1) Thread.sleep(pauseMs)
             }
@@ -209,7 +210,7 @@ internal object ShortsWeb {
         val body = JSONObject().put("context", JSONObject().put("client", client)).apply(put).toString().toByteArray()
         val headers = mapOf("Content-Type" to listOf("application/json"), "Origin" to listOf("https://www.youtube.com"), "Referer" to listOf("https://www.youtube.com"),
             "X-YouTube-Client-Name" to listOf("1"), "X-YouTube-Client-Version" to listOf(version))
-        val r = retrying { host -> NewPipe.getDownloader().post("https://$host/youtubei/v1/browse?prettyPrint=false", headers, body) }
+        val r = retrying(note = { L.w("charts", it) }) { host -> NewPipe.getDownloader().post("https://$host/youtubei/v1/browse?prettyPrint=false", headers, body) }
         val code = r.responseCode()
         if (code == 400 || code == 404) throw NoPage("HTTP $code")
         if (code != 200) throw IOException("YouTube: HTTP $code")

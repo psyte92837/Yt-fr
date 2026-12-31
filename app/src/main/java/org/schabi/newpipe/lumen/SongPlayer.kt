@@ -123,10 +123,12 @@ class SongPlayer(private val a: LumenBase) {
         Lumen.async({ found[link] ?: streams(link) }, { e ->
             if (my == no) {
                 loading = false
+                L.e("player", "mini player: no streams for $link", e)
                 state.text = YtBlock.message(e).take(160)
             }
         }) { s ->
             found[link] = s
+            L.i("player", "mini player: $link picture=$picture video=${s.video != null} apart=${s.video?.startsWith("+") == true} audio=${s.audio != null}")
             if (my != no || a.isDestroyed) return@async
             loading = false
             fun part(u: String): MediaSource = ProgressiveMediaSource.Factory(StudioCutsLoad.dataSource()).createMediaSource(MediaItem.fromUri(u))
@@ -155,6 +157,7 @@ class SongPlayer(private val a: LumenBase) {
 
                 override fun onPlayerError(error: PlaybackException) {
                     found.remove(link)
+                    L.e("player", "mini player: ${error.errorCodeName} $link picture=$picture", error)
                     state.text = t("Не играет: ", "Cannot play: ") + (error.message ?: error.errorCodeName)
                 }
             })

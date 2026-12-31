@@ -236,13 +236,15 @@ data class ROptions(
     val head: Boolean = true,
     /** Retelling of a news: moving camera, flying cards, numbers and emoji ([RetellMotion]); off — slow slides. */
     val lively: Boolean = true,
-    /** Retelling of a news: a mood of [RetellMusic], "auto", "own" (the author's file) or "" — none; its loudness in percent. */
+    /** Music under the video: a tune of [RetellMusic], a track of [MusicLib], "auto" (a retelling only) or "" — none; its loudness in percent. */
     val music: String = RetellMusic.AUTO,
     val musicVol: Int = RetellMusic.VOLUME,
     /** The plate of the headline: [HeadStyles.AUTO], an id of [HeadStyles] or "" — the plain one; and the name of the site under it. */
     val headStyle: String = HeadStyles.AUTO,
     val headSrc: Boolean = true
 ) {
+    /** The music that is really put: only a retelling has a mood to pick a tune by. */
+    val tune: String get() = if (music == RetellMusic.AUTO && mode != Remake.BY_NEWS) RetellMusic.NONE else music
     /** Lines go by shots in this variant. */
     val shots: Boolean get() = byShot && (mode == Remake.BY_VIDEO || byShotOwn)
 }

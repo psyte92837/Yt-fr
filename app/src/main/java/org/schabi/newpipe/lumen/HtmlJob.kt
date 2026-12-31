@@ -171,13 +171,43 @@ internal object HtmlJob {
                 tmp.copyTo(out, overwrite = true)
                 tmp.delete()
             }
-            val now = System.currentTimeMillis()
-            val safe = e.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().replace(' ', '_').take(40).ifEmpty { "HTML5" }
-            val saved = StudioJob.saveToMovies(app, out, "Lumen_${safe}_" + now / 1000 + ".mp4")
-            st.editEpisode(pid, eid, now) { it.copy(saved = saved) }
-            note(app, pid, eid, "✓ " + t("Ролик готов: ", "The video is ready: ") + e.name, saved, out)
+            MusicMix.clean(out).delete()
+            // the choice of now: it may have been changed while the frames were drawn
+            val (_, m) = find(st, pid, eid)
+            var bad = ""
+            if (m.music.isNotEmpty() && m.musicVol > 0) try {
+                MusicMix.put(out, m.music, m.musicVol, true, { task.cancelled }) { say(task, it) }
+            } catch (x: Exception) {
+                if (x is java.util.concurrent.CancellationException || task.cancelled) throw x
+                // the video itself is ready: it is kept without the music
+                HtmlLog.i(pid, eid, "music failed: ${x.javaClass.simpleName}: ${x.message}")
+                bad = t(" · музыка не добавилась: ", " · the music was not added: ") + (x.message ?: x.javaClass.simpleName)
+            }
+            keep(app, st, pid, e, out, bad)
         }
     } }
+
+    /** Other music (or none) under the ready video of the episode; the frames are not drawn again. */
+    fun music(app: Context, pid: String, eid: String, task: BgTasks.Task) = HtmlLog.step(pid, eid, "music") { guarded(id(pid, eid)) {
+        val st = store(app)
+        val (_, e) = find(st, pid, eid)
+        inTurn(task) {
+            val out = st.videoFile(pid, eid)
+            MusicMix.put(out, e.music, e.musicVol, false, { task.cancelled }) { say(task, it) }
+            say(task, t("Сохранение…", "Saving…"))
+            keep(app, st, pid, e, out, "")
+        }
+    } }
+
+    /** Into the gallery, with a notification. */
+    private fun keep(app: Context, st: HtmlStore, pid: String, e: HtmlEpisode, out: File, bad: String) {
+        val eid = e.id
+        val now = System.currentTimeMillis()
+        val safe = e.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().replace(' ', '_').take(40).ifEmpty { "HTML5" }
+        val saved = StudioJob.saveToMovies(app, out, "Lumen_${safe}_" + now / 1000 + ".mp4")
+        st.editEpisode(pid, eid, now) { it.copy(saved = saved) }
+        note(app, pid, eid, "✓ " + t("Ролик готов: ", "The video is ready: ") + e.name, saved + bad, out)
+    }
 
     fun note(app: Context, pid: String, eid: String, title: String, body: String, file: File?) {
         val n = NOTE + ((pid + eid).hashCode() and 0xFF)

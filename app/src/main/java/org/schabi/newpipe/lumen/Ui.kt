@@ -1282,6 +1282,33 @@ abstract class LumenBase : Activity() {
     /** Set by a tap on "⋮": the menu that opens next also offers the help of the screen. */
     private var menuHelp = false
     fun takeHelp(): Boolean = menuHelp.also { menuHelp = false }
+    /** Music being tried in [musicPicker]; silent when the screen is left. */
+    internal var musicTry: MusicTry? = null
+    private var soundPicked: (() -> Unit)? = null
+
+    /** A sound file of the phone into [MusicLib]; [then] when it is there. */
+    internal fun pickSound(then: () -> Unit) {
+        soundPicked = then
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("audio/*"), REQ_SOUND)
+        } catch (e: Exception) {
+            err(e)
+        }
+    }
+
+    private fun soundChosen(resultCode: Int, data: android.content.Intent?) {
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
+        val then = soundPicked
+        soundPicked = null
+        val app = applicationContext
+        toast(t("Копирую…", "Copying…"))
+        Lumen.async({ MusicLib.import(app, uri) }, { err(it) }) { x ->
+            toast(t("Добавлено в «Мою музыку»: ", "Added to \"My music\": ") + x.name)
+            if (!isDestroyed) then?.invoke()
+        }
+    }
 
     private var pageScroll: ScrollView? = null
     private var pageKey: String? = null
@@ -1431,6 +1458,7 @@ abstract class LumenBase : Activity() {
     fun announce(s: String) = window?.decorView?.announceForAccessibility(s)
 
     override fun onPause() {
+        musicTry?.stop()
         // a message shown just before leaving the screen would be lost: hand it to the system toast
         if (snackView != null && System.currentTimeMillis() - snackAt < 1500) Toast.makeText(this, snackText, Toast.LENGTH_LONG).show()
         visible = maxOf(0, visible - 1)
@@ -1503,6 +1531,7 @@ abstract class LumenBase : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_SOUND) return soundChosen(resultCode, data)
         if (requestCode != AskAi.REQ_VOICE) return
         val cb = voiceCallback
         voiceCallback = null
@@ -1679,6 +1708,7 @@ abstract class LumenBase : Activity() {
     }
 
     companion object {
+        private const val REQ_SOUND = 7741
         /** Lumen screens currently on top; the AI send review opens by itself only while one is visible. */
         @Volatile var visible = 0
     }

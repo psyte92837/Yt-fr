@@ -175,6 +175,23 @@ internal object ShortsWeb {
     private const val CHANNEL = "UCrKZcyOJVWnJ60zM1XWllNw"
     private const val PLAYLISTS_TAB = "EglwbGF5bGlzdHPyBgQKAkIA"
 
+    private const val VERSION = "2.20261220.00.00"
+    /** The same service under two names: a phone that cannot find one often finds the other. */
+    private val HOSTS = listOf("www.youtube.com", "youtubei.googleapis.com", "www.youtube.com", "youtubei.googleapis.com")
+
+    /** [call] with the next host after a failure of the network, with a short pause between the rounds. */
+    fun <T> retrying(pauseMs: Long = 1500, call: (String) -> T): T {
+        for ((n, h) in HOSTS.withIndex()) {
+            try {
+                return call(h)
+            } catch (e: IOException) {
+                if (e is java.io.InterruptedIOException && e !is java.net.SocketTimeoutException || n == HOSTS.lastIndex) throw e
+                if (n == 1) Thread.sleep(pauseMs)
+            }
+        }
+        error("no hosts")
+    }
+
     fun channel(): JSONObject.() -> Unit = { put("browseId", CHANNEL).put("params", PLAYLISTS_TAB) }
     fun playlist(id: String): JSONObject.() -> Unit = { put("browseId", "VL$id") }
     fun sound(id: String): JSONObject.() -> Unit = { put("browseId", "FEsfv_audio_pivot").put("params", ShortsChart.soundBytes(id).toByteString().base64()) }
@@ -185,11 +202,14 @@ internal object ShortsWeb {
      * page goes with the next ones — without it YouTube answers with an empty page.
      */
     fun browse(country: String, visitor: String, put: JSONObject.() -> Unit): Any? {
-        val client = JSONObject().put("clientName", "WEB").put("clientVersion", YoutubeParsingHelper.getClientVersion()).put("hl", "en").put("gl", country)
+        // the version is read from www.youtube.com: when the phone does not find that server, a known one will do
+        val version = runCatching { YoutubeParsingHelper.getClientVersion() }.getOrDefault(VERSION)
+        val client = JSONObject().put("clientName", "WEB").put("clientVersion", version).put("hl", "en").put("gl", country)
         if (visitor.isNotEmpty()) client.put("visitorData", visitor)
         val body = JSONObject().put("context", JSONObject().put("client", client)).apply(put).toString().toByteArray()
-        val headers = HashMap(YoutubeParsingHelper.getYouTubeHeaders()).apply { put("Content-Type", listOf("application/json")) }
-        val r = NewPipe.getDownloader().post("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", headers, body)
+        val headers = mapOf("Content-Type" to listOf("application/json"), "Origin" to listOf("https://www.youtube.com"), "Referer" to listOf("https://www.youtube.com"),
+            "X-YouTube-Client-Name" to listOf("1"), "X-YouTube-Client-Version" to listOf(version))
+        val r = retrying { host -> NewPipe.getDownloader().post("https://$host/youtubei/v1/browse?prettyPrint=false", headers, body) }
         val code = r.responseCode()
         if (code == 400 || code == 404) throw NoPage("HTTP $code")
         if (code != 200) throw IOException("YouTube: HTTP $code")
@@ -210,6 +230,11 @@ object ShortsCharts {
 
     private val dir get() = File(Lumen.app.filesDir, "lumen_charts").also { it.mkdirs() }
     private val listFile get() = File(dir, "charts.json")
+
+    /** A failure in plain words. */
+    fun message(e: Throwable): String = if (generateSequence(e) { it.cause }.take(6).any { it is java.net.UnknownHostException })
+        t("Телефон не находит сервер YouTube: пропал интернет или мешает VPN либо частный DNS. Проверьте связь и нажмите «Повторить».",
+            "The phone cannot find YouTube's server: no internet, or a VPN or private DNS is in the way. Check the connection and tap \"Retry\".") else YtBlock.message(e)
 
     private fun browse(visitor: String = "", put: JSONObject.() -> Unit): Any? {
         Par.gate()

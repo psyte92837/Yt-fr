@@ -431,6 +431,11 @@ class HtmlActivity : LumenBase() {
                         store.edit(p.id, now()) { it.copy(subY = v.toDoubleOrNull() ?: 0.78) }
                     }
                 }
+                musicOptions(this, e.music, e.musicVol) { m, v ->
+                    saveInputs()
+                    store.editEpisode(p.id, e.id, now()) { it.copy(music = m, musicVol = v) }
+                    render()
+                }
                 check(t("Полное качество 1080p (без него 720p — быстрее)", "Full quality 1080p (720p without it — faster)"), full) { full = it }
                 val fresh = voice && e.voiced.trim() == e.text.trim()
                 if (!fresh) button(if (e.text.isBlank()) t("🚀 Сценарий, озвучка и сборка сразу", "🚀 Script, voice and video at once") else t("🚀 Озвучить в Gemini и собрать", "🚀 Voice with Gemini and build"), primary = true) { moving(p.id, e.id) { voiceGemini(p, e.id, thenBuild = true) } }
@@ -450,7 +455,11 @@ class HtmlActivity : LumenBase() {
                     btn(ctx, t("Поделиться", "Share"), style = BtnStyle.TONAL) { ReportKit.share(this@HtmlActivity, f, false, e.name + ".mp4", "video/mp4") },
                     btn(ctx, t("✏️ В редактор", "✏️ To the editor"), style = BtnStyle.TEXT) { StudioEditorActivity.open(ctx, f, e.words) }
                 )
-                muted(t("Музыку, субтитры и звуки добавьте в редакторе.", "Add music, subtitles and sounds in the editor."))
+                if (idle && (e.music.isNotEmpty() && e.musicVol > 0 || MusicMix.has(f))) {
+                    button(if (e.music.isEmpty() || e.musicVol <= 0) t("🔇 Убрать музыку из готового видео", "🔇 Take the music out of the ready video") else t("🎵 Обновить музыку в готовом видео", "🎵 Update the music in the ready video"), style = BtnStyle.TONAL) { remusic() }
+                    muted(t("Меняется только звук, кадры заново не рисуются: это занимает секунды.", "Only the sound changes, the frames are not drawn again: it takes seconds."))
+                }
+                muted(t("Субтитры и звуки можно добавить в редакторе.", "Subtitles and sounds can be added in the editor."))
             }
         }
     }
@@ -1695,6 +1704,18 @@ class HtmlActivity : LumenBase() {
         val app = applicationContext
         val side = side
         BgTasks.run(this, TASK + p.id, t("Сборка: ", "Building: ") + e.name, intent(this, p.id, e.id), { HtmlJob.build(app, p.id, e.id, side, it) },
+            { x -> told(app, p.id, e, x); failed(x) }) { built() }.ownReport = true
+        render()
+    }
+
+    private fun remusic() {
+        val p = project ?: return
+        val e = p.episodes.firstOrNull { it.id == eid } ?: return
+        if (BgTasks.find(TASK + p.id) != null) return
+        saveInputs()
+        note = ""
+        val app = applicationContext
+        BgTasks.run(this, TASK + p.id, t("Музыка: ", "Music: ") + e.name, intent(this, p.id, e.id), { HtmlJob.music(app, p.id, e.id, it) },
             { x -> told(app, p.id, e, x); failed(x) }) { built() }.ownReport = true
         render()
     }

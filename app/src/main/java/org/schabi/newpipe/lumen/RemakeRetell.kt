@@ -15,8 +15,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import android.media.MediaMetadataRetriever
-import android.net.Uri
 import android.os.Bundle
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -42,7 +40,7 @@ object RetellPrefs {
             // kept before there was motion and music: the new things are on
             if (!has("lively")) put("lively", true).put("music", RetellMusic.AUTO)
             if (!has("headStyle")) put("headStyle", HeadStyles.AUTO)
-        }) }.getOrNull()?.opt } ?: RemakePrefs.opt.copy(lang = "", tail = "", subs = "voice", voice = true))
+        }) }.getOrNull()?.opt } ?: RemakePrefs.opt.copy(lang = "", tail = "", subs = "voice", voice = true, music = RetellMusic.AUTO, musicVol = RetellMusic.VOLUME))
             .copy(mode = Remake.BY_NEWS, original = 0)
         set(v) = p.edit().putString("retell_opt", Remake.itemJson(RItem("x", "", 0, "", v)).toString()).apply()
 }
@@ -407,66 +405,34 @@ object RemakeRetell {
 
     /** [EBlock.ask] of the music put under the voice. */
     const val MUSIC = "retell_music"
-    val ownMusic: File get() = File(RemakeJob.root, "music_own")
-    var ownName: String
-        get() = Lumen.prefs.getString("retell_music_name", "") ?: ""
-        private set(v) = Lumen.prefs.edit().putString("retell_music_name", v).apply()
-
-    private fun soundMs(f: File): Long = MediaMetadataRetriever().let { r ->
-        try {
-            r.setDataSource(f.path)
-            if (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != "yes") 0L else r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-        } catch (e: RuntimeException) { 0L } finally { r.release() }
-    }
-
-    /** Keeps the author's music file (worker thread). */
-    fun setMusic(ctx: Context, uri: Uri, name: String) {
-        val tmp = File(RemakeJob.root, "music_own.part")
-        try {
-            (ctx.contentResolver.openInputStream(uri) ?: error(t("Файл не открывается", "The file cannot be opened"))).use { a -> tmp.outputStream().use { a.copyTo(it) } }
-            if (soundMs(tmp) < 1000) error(t("В этом файле нет музыки", "There is no music in this file"))
-            tmp.copyTo(ownMusic, overwrite = true)
-            ownName = name
-        } finally {
-            tmp.delete()
-        }
-    }
-
-    fun wav(f: File, pcm: ShortArray, rate: Int) {
-        val b = java.nio.ByteBuffer.allocate(pcm.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        b.asShortBuffer().put(pcm)
-        f.outputStream().use { it.write(Studio.wavHeader(pcm.size * 2, rate)); it.write(b.array()) }
-    }
 
     /** [p] with the music of [i] under it, from the beginning to the end; what was put here before is replaced. */
     fun music(i: RItem, p: EProject, pdir: File): EProject {
         val rest = p.blocks.filter { it.ask != MUSIC }
         val out = p.copy(blocks = rest)
         val total = EditTrack.total(EditTrack.of(p))
-        if (i.opt.musicVol <= 0 || i.opt.music.isEmpty() || total < 1000) return out
-        val f = File(pdir, "retell_music")
-        val mood = RetellMusic.pick(i.opt.music, i.plan?.sound.orEmpty(), i.opt.tone, i.plan?.title.orEmpty())
+        fun drop(keep: String) = pdir.listFiles { f -> (f.name.startsWith("music_f_") || f.name == "retell_music") && f.name != keep }?.forEach { it.delete() }
+        val id = i.opt.tune
+        if (i.opt.musicVol <= 0 || id.isEmpty() || total < 1000) return out
+        val mood = RetellMusic.pick(id, i.plan?.sound.orEmpty(), i.opt.tone, i.plan?.title.orEmpty())
+        // every track has a file of its own: the one this video was made with stays when it is gone from the library
+        val f = File(pdir, if (id.startsWith("f_")) "music_$id" else "retell_music")
+        val track = if (mood == null) MusicLib.track(id) else null
         val (name, ms) = if (mood != null) {
-            wav(f, RetellMusic.render(mood, total), RetellMusic.RATE)
+            MusicMix.wav(f, RetellMusic.render(mood, total), RetellMusic.RATE)
             t("Музыка: ", "Music: ") + t(mood.ru, mood.en) to total
         } else {
-            // the file this video was made with stays when the author's one is gone
-            if (i.opt.music == RetellMusic.OWN && ownMusic.exists()) ownMusic.copyTo(f, overwrite = true)
-            if (!f.exists()) return out
-            ownName.ifEmpty { t("Музыка", "Music") } to soundMs(f)
+            if (track != null) MusicLib.file(track).copyTo(f, overwrite = true)
+            if (!f.exists()) {
+                RemakeLog.w(i.id, "music $id is gone")
+                return out
+            }
+            (track?.name ?: t("Музыка", "Music")) to MusicLib.soundMs(f)
         }
+        drop(f.name)
         RemakeLog.i(i.id, "music: $name · ${i.opt.musicVol}% · $ms ms")
         if (ms < 1000) return out
-        // a short track goes round
-        val list = ArrayList<EBlock>()
-        var at = 0L
-        while (at < total && total - at >= StudioEdit.MIN_MS) {
-            val len = minOf(ms, total - at)
-            list += EBlock(StudioEdit.nextId(rest + list), EditMusic.KIND, at, len, volume = i.opt.musicVol / 100f, animIn = "none",
-                animOut = if (at + len >= total) "fade" else "none", text = name, file = f.name, ask = MUSIC)
-            at += len
-        }
-        return p.copy(blocks = rest + list)
+        return p.copy(blocks = rest + MusicMix.blocks(rest, total, ms, track?.start ?: 0, i.opt.musicVol, name, f.name, MUSIC))
     }
 }
 

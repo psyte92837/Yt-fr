@@ -90,6 +90,12 @@ class StudioMixActivity : LumenBase() {
         var schemesTried: String
             get() = p.getString("studio_mix_schemes_tried", "") ?: ""
             set(v) = p.edit().putString("studio_mix_schemes_tried", v).apply()
+        var music: String
+            get() = p.getString("studio_mix_music", "") ?: ""
+            set(v) = p.edit().putString("studio_mix_music", v).apply()
+        var musicVol: Int
+            get() = p.getInt("studio_mix_music_vol", MusicMix.VOLUME)
+            set(v) = p.edit().putInt("studio_mix_music_vol", v).apply()
         var seed: Long
             get() = p.getLong("studio_mix_seed", 1)
             set(v) = p.edit().putLong("studio_mix_seed", v).apply()
@@ -1327,6 +1333,7 @@ class StudioMixActivity : LumenBase() {
         }
         muted(t("Сохраняется в Галерею → Фильмы/Lumen. Озвучка не обязательна.", "Saved to Gallery → Movies/Lumen. A voice-over is optional."))
         val video = lastVideo()
+        musicOptions(this, Prefs.music, Prefs.musicVol) { m, v -> Prefs.music = m; Prefs.musicVol = v; render() }
         val fresh = video != null && Prefs.videoSig == StudioMix.signature(items, Prefs.format)
         if (voice) check(t("🎙 Со своей озвучкой (иначе только картинка)", "🎙 With my voice-over (otherwise the picture only)"), withVoice) {
             withVoice = it
@@ -1344,6 +1351,9 @@ class StudioMixActivity : LumenBase() {
                 btn(ctx, t("↗ Поделиться", "↗ Share"), style = BtnStyle.TONAL) { ReportKit.share(this@StudioMixActivity, video, false, video.name, "video/mp4") },
                 iconBtn(ctx, "⋯") { videoMore(video) }.apply { contentDescription = t("Ещё: копия в папку, другой ИИ", "More: a copy to a folder, another AI") }
             )
+            val on = Prefs.music.isNotEmpty() && Prefs.musicVol > 0
+            if (BgTasks.has(TASK + "music")) muted(t("Меняю музыку…", "Changing the music…"))
+            else if (on || MusicMix.has(video)) button(if (on) t("🎵 Обновить музыку в готовом видео", "🎵 Update the music in the ready video") else t("🔇 Убрать музыку из готового видео", "🔇 Take the music out of the ready video"), style = BtnStyle.TONAL) { remusic(video) }
             row(
                 btn(ctx, t("✨ Оформить", "✨ Style it"), style = BtnStyle.TONAL) { lookSheet(video) }.apply {
                     contentDescription = t("Оформить как в Редакторе: тема, субтитры, плашки", "Style it like the Editor: theme, subtitles, plates")
@@ -1560,7 +1570,39 @@ class StudioMixActivity : LumenBase() {
         }
         Prefs.pending = (if (voiceFile.exists() && !forRecording && !mute) "v" else "-") + StudioMix.signature(items, Prefs.format)
         recordAfter = forRecording
-        StudioService.start(this, StudioJob.Request(plan, voice, ReportKit.shareFile(this, name), name, w, h, bg, null, 0f, false, sfx = false))
+        StudioService.start(this, StudioJob.Request(plan, voice, ReportKit.shareFile(this, name), name, w, h, bg, null, 0f, false, sfx = false,
+            after = if (forRecording || Prefs.music.isEmpty() || Prefs.musicVol <= 0) null else underMusic(Prefs.music, Prefs.musicVol)))
+        render()
+    }
+
+    /** Puts the music under the built video; without it the video is still kept. */
+    private fun underMusic(id: String, vol: Int): (File, (String) -> Unit) -> Pair<Long, Long> = { f, say ->
+        try {
+            MusicMix.put(f, id, vol, true, { StudioJob.cancel }, say)
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            L.e("studio", "mix music", e)
+            Lumen.ui { Lumen.app.toast(t("Музыка не добавилась: ", "The music was not added: ") + (e.message ?: e.javaClass.simpleName)) }
+        }
+        0L to 0L
+    }
+
+    /** Other music (or none) under the saved video: only the sound changes. */
+    private fun remusic(video: File) {
+        val id = Prefs.music
+        val vol = Prefs.musicVol
+        val app = applicationContext
+        BgTasks.run(this, TASK + "music", t("Микс: музыка", "Mix: music"), BgTasks.reopen(this), { task ->
+            MusicMix.put(video, id, vol, false, { task.cancelled }) { BgTasks.progress(task.key, it) }
+            StudioJob.saveToMovies(app, video, "$FILE_PREFIX${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.mp4")
+        }, { e -> if (!isDestroyed) { render(); err(e) } }) { saved ->
+            Prefs.savedAs = saved
+            if (!isDestroyed) {
+                render()
+                toast(t("Готово: ", "Done: ") + saved)
+            }
+        }
         render()
     }
 

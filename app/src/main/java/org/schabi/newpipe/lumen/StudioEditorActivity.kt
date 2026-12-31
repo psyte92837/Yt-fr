@@ -1202,7 +1202,7 @@ class StudioEditorActivity : LumenBase() {
                 val muted = clips.all { it.isHold || it.volume == 0f }
                 listOf(
                     back(),
-                    act("🎵", t("Музыка", "Music")) { pickAudio(null) },
+                    act("🎵", t("Музыка", "Music")) { pickMusic() },
                     act("🎙", t("Озвучка", "Voice-over")) { voiceSheet() },
                     act("🔊", t("Громкость видео", "Video volume")) { allVolumeSheet() },
                     act(if (muted) "🔈" else "🔇", if (muted) t("Вернуть звук", "Unmute video") else t("Без звука", "Mute video"), on = muted) {
@@ -2208,7 +2208,7 @@ class StudioEditorActivity : LumenBase() {
             item(t("😀 Эмодзи", "😀 Emoji"), t("крупный значок поверх кадра", "a big icon over the frame")) { emojiSheet(null) }
             item(t("💬 Автосубтитры", "💬 Auto subtitles"), t("речь → подписи по словам, стиль на все сразу", "speech → captions by the words, one style for all")) { subsSheet() }
             item(t("🎞 Ещё видео в ролик", "🎞 Another video into the track"), t("клип с телефона: в конец или у курсора, как в CapCut", "a clip from the phone: at the end or at the playhead, like CapCut")) { addClipSheet() }
-            item(t("🎵 Музыка", "🎵 Music"), t("трек с телефона с этого места; громкость и затухание", "a track from the phone from here; volume and fades")) { pickAudio(null) }
+            item(t("🎵 Музыка", "🎵 Music"), t("мелодия Lumen, свой файл, каталог или песня с этого места; громкость и затухание", "a Lumen tune, own file, catalog or song from here; volume and fades")) { pickMusic() }
             item(t("⊟ Второе видео рядом", "⊟ A second video beside"), t("разделённый экран: реакция, сравнение", "split screen: a reaction, a comparison")) { pickSplit(null) }
             item(t("⧉ Видео в окошке поверх", "⧉ A video in a window on top"), t("картинка в картинке: двигается и масштабируется", "picture in picture: moved and scaled")) { pickSplit(null, true) }
         }
@@ -4117,6 +4117,40 @@ class StudioEditorActivity : LumenBase() {
                     it.copy(file = file, text = if (voice) t("🎙 Озвучка", "🎙 Voice-over") else title, x = 0.5f, y = 0.5f, w = 1f,
                         animIn = "none", animOut = if (voice) "none" else "fade")
                 }
+            }
+            musicFile = ""
+            syncMusic()
+        }
+    }
+
+    /** Music of the common choice from the playhead: a tune is composed to the end of the video, a track is copied into the project. */
+    private fun pickMusic() {
+        pause()
+        val at = curMs
+        musicPicker("") { id -> if (id.isNotEmpty()) addMusic(id, at) }
+    }
+
+    private fun addMusic(id: String, at: Long) {
+        val p = project ?: return
+        val d = dir
+        val left = max(StudioEdit.MIN_MS, outLen(p) - at)
+        toast(t("Добавляю музыку…", "Adding the music…"))
+        Lumen.async({
+            val f = File(d, "img/a${System.currentTimeMillis()}").apply { parentFile?.mkdirs() }
+            val m = RetellMusic.of(id)
+            if (m != null) {
+                MusicMix.wav(f, RetellMusic.render(m, left), RetellMusic.RATE)
+                Triple("img/" + f.name, left, 0L) to t(m.ru, m.en)
+            } else {
+                val x = MusicLib.track(id) ?: error(t("Этого трека больше нет", "This track is gone"))
+                MusicLib.file(x).copyTo(f, overwrite = true)
+                Triple("img/" + f.name, x.ms - x.start, x.start) to x.name
+            }
+        }, { e -> if (!isDestroyed) err(e) }) { (made, name) ->
+            if (project?.id != p.id) return@async
+            val (file, dur, from) = made
+            addNew(EditMusic.KIND, at, min(dur, left).coerceAtLeast(StudioEdit.MIN_MS), 1f) {
+                it.copy(file = file, srcMs = from, text = name.take(60), x = 0.5f, y = 0.5f, w = 1f, animIn = "none", animOut = "fade")
             }
             musicFile = ""
             syncMusic()

@@ -128,3 +128,17 @@ val VOC_PROMPTS = emptyMap<String, String>()
 val COMPLAINTS_PROMPTS = emptyMap<String, String>()
 val PLAYER_PROMPTS = emptyMap<String, String>()
 val REMAKE_PROMPTS = emptyMap<String, String>()
+
+/** Lumen Studio does not load from YouTube: see app/…/lumen/MusicWeb.kt. */
+object MusicWeb {
+    const val FULL = false
+
+    class Song(val url: String, val title: String, val artist: String, val sec: Long)
+
+    private fun none(): Nothing = throw UnsupportedOperationException("no YouTube in Lumen Studio")
+    fun message(e: Throwable): String = e.message.orEmpty()
+    fun stream(url: String): String = none()
+    fun find(s: String): List<Song> = none()
+    fun chart(): Pair<String, List<Song>> = none()
+    fun load(s: Song, say: (String) -> Unit): MusicLib.Track = none()
+}

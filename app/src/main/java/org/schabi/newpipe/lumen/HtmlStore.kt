@@ -28,9 +28,11 @@ data class HtmlEpisode(
     /** Title, description and tags for the post. */
     val post: String = "",
     /** Language the AI wrote the text in, "" — not known. */
-    val lang: String = ""
+    val lang: String = "",
+    /** Music under the video ([musicPicker]) and its loudness in percent. */
+    val music: String = "", val musicVol: Int = MusicMix.VOLUME
 ) {
-    fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("topic", topic).put("text", text).put("voiced", voiced)
+    fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("music", music).put("musicVol", musicVol).put("topic", topic).put("text", text).put("voiced", voiced)
         .put("words", JSONArray().apply { words.forEach { put(JSONArray().put(it.text).put(it.startMs).put(it.endMs)) } })
         .put("voiceMs", voiceMs).put("voiceBy", voiceBy).put("fit", fit.name).put("pageMs", pageMs).put("created", created).put("saved", saved)
         .put("marks", HtmlScript.marksJson(marks)).put("post", post).put("lang", lang).apply { given?.let { put("given", it.json()) } }
@@ -44,7 +46,7 @@ data class HtmlEpisode(
                 o.optLong("voiceMs"), o.optString("voiceBy"), HtmlShow.Fit.entries.firstOrNull { it.name == o.optString("fit") } ?: HtmlShow.Fit.AUTO,
                 o.optLong("pageMs"), o.optLong("created"), o.optString("saved"),
                 CutsCast.from(o.optJSONObject("given")?.toString()),
-                o.optJSONArray("marks")?.let { a -> (0 until a.length()).map { a.optLong(it) } }.orEmpty(), o.optString("post"), o.optString("lang"))
+                o.optJSONArray("marks")?.let { a -> (0 until a.length()).map { a.optLong(it) } }.orEmpty(), o.optString("post"), o.optString("lang"), o.optString("music"), o.optInt("musicVol", MusicMix.VOLUME).coerceIn(0, 100))
         }
     }
 }
@@ -153,7 +155,7 @@ class HtmlStore(private val root: File) {
     }
 
     fun removeEpisode(pid: String, eid: String, now: Long): HtmlProject? = edit(pid, now) { p ->
-        listOf(htmlFile(pid, eid), voiceFile(pid, eid), videoFile(pid, eid), logFile(pid, eid), prevFile(pid, eid)).forEach { it.delete() }
+        listOf(htmlFile(pid, eid), voiceFile(pid, eid), videoFile(pid, eid), logFile(pid, eid), prevFile(pid, eid), MusicMix.clean(videoFile(pid, eid))).forEach { it.delete() }
         val left = p.episodes.filter { it.id != eid }
         p.copy(episodes = left, templateId = if (p.templateId == eid) left.firstOrNull()?.id.orEmpty() else p.templateId)
     }

@@ -98,6 +98,10 @@ StudioMixActivity.kt
 StudioMiniLook.kt
 StudioMixAssist.kt
 StudioMusic.kt
+MusicKit.kt
+MusicUi.kt
+RetellMusic.kt
+RetellTunes.kt
 StudioOverlay.kt
 StudioOverlayUi.kt
 StudioPrompter.kt

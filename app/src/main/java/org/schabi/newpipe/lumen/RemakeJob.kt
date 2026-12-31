@@ -67,7 +67,8 @@ object RemakePrefs {
                 p.getInt("remake_proof_sec", Remake.PROOF_SEC), p.getBoolean("remake_by_shot", true), 0L, p.getString("remake_tail", "") ?: "",
                 p.getFloat("remake_max_tempo", Remake.TEMPO.toFloat()).toDouble(), p.getBoolean("remake_by_shot_own", false),
                 p.getString("remake_clip_trans", d.clipTrans) ?: d.clipTrans, p.getLong("remake_clip_trans_ms", d.clipTransMs),
-                p.getString("remake_tone", "") ?: "", p.getString("remake_wish", "") ?: "", CastOpt.from(p.getString("remake_cast", null))
+                p.getString("remake_tone", "") ?: "", p.getString("remake_wish", "") ?: "", CastOpt.from(p.getString("remake_cast", null)),
+                music = p.getString("remake_music", "") ?: "", musicVol = p.getInt("remake_music_vol", MusicMix.VOLUME)
             )
         }
         set(v) {
@@ -78,6 +79,7 @@ object RemakePrefs {
                 .putFloat("remake_max_tempo", v.maxTempo.toFloat()).putBoolean("remake_by_shot_own", v.byShotOwn)
                 .putString("remake_clip_trans", v.clipTrans).putLong("remake_clip_trans_ms", v.clipTransMs)
                 .putString("remake_tone", v.tone).putString("remake_wish", v.wish).putString("remake_cast", v.cast.json().toString())
+                .putString("remake_music", v.tune).putInt("remake_music_vol", v.musicVol)
                 .apply { if (hasClip) putString("remake_clip", v.clip).putLong("remake_clip_at", v.clipAtMs) }.apply()
         }
 
@@ -415,7 +417,7 @@ object RemakeJob {
         val words = StudioEditStore.words(ctx, i.project)
         val clipMs = if (withClip) StudioEditRender.probe(clip).durMs else 0
         RemakeLog.i(id, "edit · clip ${if (withClip) "${i.opt.clip} $clipMs ms" else "none"} · areas ${i.areas.size} · words ${words.size} · subs ${i.opt.subs} · original ${i.opt.original}%")
-        val p = Remake.dress(StudioEditStore.load(pdir)!!, i.opt, i.plan!!.lines, words, i.areas, clipMs).let { if (news) RemakeRetell.music(i, it, pdir) else it }
+        val p = Remake.dress(StudioEditStore.load(pdir)!!, i.opt, i.plan!!.lines, words, i.areas, clipMs).let { RemakeRetell.music(i, it, pdir) }
         StudioEditStore.save(ctx, p)
         if (!withClip) clip.delete()
 

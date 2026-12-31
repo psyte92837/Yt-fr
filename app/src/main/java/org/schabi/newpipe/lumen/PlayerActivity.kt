@@ -95,6 +95,8 @@ class PlayerActivity : LumenBase() {
     private var statusView: TextView? = null
     private var scroll: ScrollView? = null
     private var appBarView: View? = null
+    /** Sections of the new look. */
+    private val rootBar by lazy { if (Fresh.on) Root.nav(this, Root.WATCH) else null }
     private var suggestGen = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,10 +110,10 @@ class PlayerActivity : LumenBase() {
             addView(video.frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, video.portraitHeight()))
         }
         video.frame.visibility = View.GONE
-        page(t("▶ Плеер", "▶ Player"), body.root, actions = listOf(
+        page(if (Fresh.on) t("Смотреть", "Watch") else t("▶ Плеер", "▶ Player"), body.root, actions = listOf(
             "🔍" to { focusSearch() },
             "⋮" to { menu() }
-        ), header = header)
+        ).let { if (Fresh.on) it.drop(1) else it }, header = header, back = !Fresh.on, footer = rootBar)
         scroll = body.root.parent as? ScrollView
         appBarView = (header.parent as? ViewGroup)?.getChildAt(0)
         scroll?.setOnScrollChangeListener { _, _, y, _, _ ->
@@ -259,7 +261,7 @@ class PlayerActivity : LumenBase() {
 
     private fun buildSearchRow() {
         searchEdit = EditText(this).apply {
-            hint = t("Найти на YouTube или вставить ссылку", "Search YouTube or paste a link")
+            hint = if (Fresh.on) t("Найти или вставить ссылку", "Search or paste a link") else t("Найти на YouTube или вставить ссылку", "Search YouTube or paste a link")
             setHintTextColor(Palette.MUTED)
             setTextColor(Palette.ON_SURFACE)
             textSize = sp(16f)
@@ -304,7 +306,7 @@ class PlayerActivity : LumenBase() {
     }
 
     private fun smallBtn(glyph: String, label: String, color: Int = Palette.ON_SURFACE, size: Float = 18f, onClick: () -> Unit): TextView =
-        text(this, glyph, size, color = color).apply {
+        label(this, glyph, size, color = color).apply {
             gravity = Gravity.CENTER
             contentDescription = label
             background = ripple(this@PlayerActivity, roundBg(0x00000000, 22f, this@PlayerActivity), Palette.ON_SURFACE)
@@ -473,7 +475,7 @@ class PlayerActivity : LumenBase() {
         muted(t("ИИ уберёт из выдачи видео не по теме и не по критериям. Отброшенное не пропадает: его можно раскрыть под списком и вернуть.",
             "The AI removes videos off the topic or criteria. Nothing is lost: the dropped ones can be opened under the list and brought back."))
         if (!PlayerAi.ready()) {
-            add(text(ctx, t("⚠ Нужен ИИ: подключите провайдера в Настройках → AI (подойдут и бесплатные).",
+            add(label(ctx, t("⚠ Нужен ИИ: подключите провайдера в Настройках → AI (подойдут и бесплатные).",
                 "⚠ Needs an AI: connect a provider in Settings → AI (free ones work too)."), 13f, color = Palette.WARN), 8)
             add(btn(ctx, t("Подключить ИИ", "Connect an AI"), style = BtnStyle.TONAL) {
                 dismiss()
@@ -763,7 +765,7 @@ class PlayerActivity : LumenBase() {
         card.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(text(ctx, "🕘  " + s.query, 15f, bold = true).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END },
+            addView(label(ctx, "🕘  " + s.query, 15f, bold = true).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(smallBtn("✕", t("Удалить поиск", "Delete the search"), Palette.MUTED) {
                 undoable(t("Поиск удалён", "Search deleted"), apply = {
@@ -862,7 +864,7 @@ class PlayerActivity : LumenBase() {
             c.add(btn(this, t("↻ Повторить", "↻ Retry"), style = BtnStyle.TONAL) { if (s.items.isEmpty()) go(s.query, false) else { searchErr = ""; loadMore() } }, 4)
         }
         if (aiNote.isNotEmpty()) {
-            c.add(text(this, "🧠 " + aiNote, 13f, color = Palette.WARN), 12)
+            c.add(label(this, "🧠 " + aiNote, 13f, color = Palette.WARN), 12)
             if (!PlayerAi.ready()) c.add(btn(this, t("Подключить ИИ", "Connect an AI"), style = BtnStyle.TONAL) {
                 startActivity(Intent(this, SettingsActivity::class.java).putExtra("ai", true))
             }, 4)
@@ -946,7 +948,7 @@ class PlayerActivity : LumenBase() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, dp(2), 0, 0)
         })
-        if (why != null) info.addView(text(this, "🧠 " + why.ifBlank { t("не подходит под критерии", "does not fit the criteria") }, 12f, color = Palette.WARN).apply { maxLines = 2 })
+        if (why != null) info.addView(label(this, "🧠 " + why.ifBlank { t("не подходит под критерии", "does not fit the criteria") }, 12f, color = Palette.WARN).apply { maxLines = 2 })
         row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val side = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -969,7 +971,7 @@ class PlayerActivity : LumenBase() {
 
     private fun itemSheet(p: PItem, why: String?) = bottomSheet(p.title.ifBlank { p.id }.take(90)) { dismiss ->
         muted(meta(p))
-        if (why != null) add(text(ctx, "🧠 " + why.ifBlank { t("не подходит под критерии", "does not fit the criteria") }, 13f, color = Palette.WARN), 6)
+        if (why != null) add(label(ctx, "🧠 " + why.ifBlank { t("не подходит под критерии", "does not fit the criteria") }, 13f, color = Palette.WARN), 6)
         fun act(s: String, f: () -> Unit) = add(btn(ctx, s, style = BtnStyle.TEXT) {
             dismiss()
             f()
@@ -1015,7 +1017,7 @@ class PlayerActivity : LumenBase() {
                 gravity = Gravity.CENTER_VERTICAL
                 background = roundBg(Palette.ACCENT_SOFT, 12f, this@PlayerActivity)
                 setPadding(dp(12), dp(4), dp(4), dp(4))
-                addView(text(ctx, t("🎧 Звук играет в фоне", "🎧 Sound plays in the background"), 13f, bold = true, color = Palette.ON_SOFT),
+                addView(label(ctx, t("🎧 Звук играет в фоне", "🎧 Sound plays in the background"), 13f, bold = true, color = Palette.ON_SOFT),
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(btn(ctx, t("▶ Сюда", "▶ Here"), style = BtnStyle.TEXT) { video.bringBack() })
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
@@ -1071,7 +1073,7 @@ class PlayerActivity : LumenBase() {
             t("❓ Справка", "❓ Help") to { HelpActivity.open(this, "player") }
         )
         val theme = if (isNight()) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-        android.app.AlertDialog.Builder(this, theme).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        Dlg(this, theme).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
     /** Next shown video after [p] (for "next video"). */
@@ -1524,6 +1526,7 @@ class PlayerActivity : LumenBase() {
             if (lock && vw > vh) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             appBarView?.visibility = View.GONE
             scroll?.visibility = View.GONE
+            rootBar?.visibility = View.GONE
             frame.layoutParams = frame.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
             (frame.parent as? View)?.layoutParams = (frame.parent as? View)?.layoutParams?.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
@@ -1540,6 +1543,7 @@ class PlayerActivity : LumenBase() {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             appBarView?.visibility = View.VISIBLE
             scroll?.visibility = View.VISIBLE
+            rootBar?.visibility = View.VISIBLE
             (frame.parent as? View)?.layoutParams = (frame.parent as? View)?.layoutParams?.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
             frame.layoutParams = frame.layoutParams?.apply { height = portraitHeight() }
             window.decorView.systemUiVisibility = if (isNight()) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or

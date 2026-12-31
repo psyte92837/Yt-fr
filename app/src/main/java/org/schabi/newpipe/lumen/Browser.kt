@@ -373,7 +373,7 @@ class BrowserActivity : LumenBase() {
             t("Открыть во внешнем браузере", "Open in external browser") to { openUrl(url) },
             t("Последняя запись", "Last recording") to { openRecording() }
         )
-        AlertDialog.Builder(this).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        Dlg(this).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
     }
 
     // ------------------------------------------------------------------ fullscreen video
@@ -433,6 +433,8 @@ class BrowserActivity : LumenBase() {
         val (bg, fg) = if (TabRec.running) Palette.BAD to Palette.SURFACE else Palette.ACCENT_SOFT to Palette.ON_SOFT
         recBtn.background = ripple(this, android.graphics.drawable.InsetDrawable(roundBg(bg, 20f, this), 0, dp(4), 0, dp(4)), fg)
         recBtn.setTextColor(fg)
+        // the new background came with its own padding
+        if (Fresh.on) recBtn.setPadding(dp(14), 0, dp(16), 0)
         recInfo.text = when {
             TabRec.running -> t("Идёт запись звука вкладки…", "Recording the tab's sound…")
             TabRec.lastError.isNotEmpty() -> t("Запись: ", "Recording: ") + TabRec.lastError

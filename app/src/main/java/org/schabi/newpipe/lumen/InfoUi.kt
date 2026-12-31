@@ -56,7 +56,7 @@ object InfoUi {
      */
     fun card(c: Col, host: LumenBase, spec: String, auto: Boolean, onChange: (String) -> Unit): Unit = with(c) {
         add(preview(ctx, spec), 6).layoutParams.height = ctx.dp(132)
-        add(text(ctx, "🧩 " + name(spec), 14f, bold = true), 6)
+        add(label(ctx, "🧩 " + name(spec), 14f, bold = true), 6)
         muted(line(spec))
         val pick = btn(ctx, t("🎨 Стиль (100)", "🎨 Style (100)"), false, BtnStyle.TONAL) { picker(host, spec, auto, onPick = onChange) }
         if (InfoStyles.isSpec(spec)) row(pick, btn(ctx, t("🎛 Настроить", "🎛 Tune"), false, BtnStyle.TONAL) { options(host, spec, onChange) })
@@ -80,7 +80,7 @@ object InfoUi {
             addView(preview(ctx, spec), LinearLayout.LayoutParams(ctx.dp(112), ctx.dp(72)))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(text(ctx, t("🧩 Инфоблоки", "🧩 Info-blocks"), 14f, bold = true))
+                addView(label(ctx, t("🧩 Инфоблоки", "🧩 Info-blocks"), 14f, bold = true))
                 addView(text(ctx, name(spec), 13f, color = Palette.ACCENT).apply { maxLines = 1 })
                 if (sub.isNotBlank()) addView(text(ctx, sub, 12f, color = Palette.MUTED).apply { maxLines = 3 })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = ctx.dp(10) })

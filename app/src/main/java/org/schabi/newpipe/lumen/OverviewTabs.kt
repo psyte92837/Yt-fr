@@ -311,7 +311,7 @@ fun ProjectActivity.painsCard(c: Col) {
             c.add(text(this, t("Кейсы", "Cases"), 15f, bold = true), 12)
             r.cases.take(4).forEach { k ->
                 c.card {
-                    if (k.who.isNotBlank()) add(text(ctx, "👤 " + k.who, 14f, bold = true), 0)
+                    if (k.who.isNotBlank()) add(label(ctx, "👤 " + k.who, 14f, bold = true), 0)
                     add(text(ctx, k.situation, 13f), 2)
                     if (k.outcome.isNotBlank()) muted(t("Итог: ", "Outcome: ") + k.outcome)
                     if (k.need.isNotBlank()) muted(t("Нужно: ", "Needs: ") + k.need)

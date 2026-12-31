@@ -821,7 +821,7 @@ class StudioEditorActivity : LumenBase() {
             setBackgroundColor(ED_BG)
         }
         bar.addView(roundBtn("✕") { closeEditor() }.apply { contentDescription = t("Закрыть: к проектам", "Close: to the projects") })
-        val ratio = text(this, "", 13f, bold = true, color = ED_TEXT).apply {
+        val ratio = label(this, "", 13f, bold = true, color = ED_TEXT).apply {
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(6), dp(12), dp(6))
             background = ripple(this@StudioEditorActivity, roundBg(ED_CARD, 16f, this@StudioEditorActivity), ED_TEXT)
@@ -830,7 +830,7 @@ class StudioEditorActivity : LumenBase() {
         }
         bar.addView(ratio, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6) })
         bar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        bar.addView(roundBtn("?") { HelpActivity.open(this, helpTopic) }.apply { contentDescription = t("Справка", "Help") })
+        bar.addView(roundBtn(if (Fresh.on) "❓" else "?") { HelpActivity.open(this, helpTopic) }.apply { contentDescription = t("Справка", "Help") })
         bar.addView(text(this, t("Сохранить", "Save"), 14f, bold = true, color = ED_ON_ACCENT).apply {
             gravity = Gravity.CENTER
             setPadding(dp(18), dp(8), dp(18), dp(8))
@@ -903,7 +903,7 @@ class StudioEditorActivity : LumenBase() {
         if (lp.width != w || lp.height != h) frame.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER)
     }
 
-    private fun roundBtn(glyph: String, big: Boolean = false, onClick: () -> Unit): TextView = text(this, glyph, if (big) 22f else 18f, bold = true,
+    private fun roundBtn(glyph: String, big: Boolean = false, onClick: () -> Unit): TextView = glyph(this, glyph, if (big) 22f else 18f, bold = true,
         color = if (big) ED_BG else ED_TEXT).apply {
         gravity = Gravity.CENTER
         val s = dp(if (big) 52 else 44)
@@ -1012,14 +1012,14 @@ class StudioEditorActivity : LumenBase() {
             a.kind == ActKind.BACK || a.on -> ED_CARD_HI
             else -> ED_CARD
         }
-        v.addView(text(this, a.icon, 19f, bold = true, color = when {
+        v.addView(glyph(this, if (!Fresh.on) a.icon else TOOL_SIGNS[a.icon] ?: a.icon, 19f, bold = true, color = when {
             a.kind == ActKind.PRIMARY -> ED_ON_ACCENT
             a.kind == ActKind.DANGER -> if (edDark) 0xFFFF8A80.toInt() else Palette.BAD
             a.on -> edAccent
             else -> ED_TEXT
         }).apply {
             gravity = Gravity.CENTER
-            isSingleLine = true
+            isSingleLine = !Fresh.on
             background = roundBg(tile, 14f, this@StudioEditorActivity, stroke = if (a.on) edAccent else 0)
         }, LinearLayout.LayoutParams(dp(46), dp(46)))
         v.addView(text(this, a.label, 11f, color = if (a.on) edAccent else ED_MUTED).apply {
@@ -1028,6 +1028,9 @@ class StudioEditorActivity : LumenBase() {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
         row.addView(v, LinearLayout.LayoutParams(dp(68), ViewGroup.LayoutParams.WRAP_CONTENT))
     }
+
+    /** Signs that mean another thing here than in the rest of the app. */
+    private val TOOL_SIGNS = mapOf("⬇" to "↓", "⬆" to "↑", "▶" to "›")
 
     private enum class ActKind { NORMAL, PRIMARY, BACK, DANGER }
 
@@ -1216,7 +1219,7 @@ class StudioEditorActivity : LumenBase() {
                 listOfNotNull(
                     back(),
                     act("T", t("Надпись", "Caption")) { captionSheet(null) },
-                    act("💬", t("Автосубтитры", "Auto captions")) { subsSheet() },
+                    act("💬", t("Авто-субтитры", "Auto captions")) { subsSheet() },
                     if (words.isNotEmpty()) act("📝", t("Текст речи", "Speech text")) { textSheet() } else null
                 )
             }
@@ -1258,7 +1261,7 @@ class StudioEditorActivity : LumenBase() {
         }
         for (a in items) tool(row, a)
         toolsLine?.let {
-            it.text = line
+            it.text = Fresh.plain(line)
             it.visibility = if (line.isEmpty()) View.GONE else View.VISIBLE
         }
         (row.parent as? HorizontalScrollView)?.scrollTo(0, 0)

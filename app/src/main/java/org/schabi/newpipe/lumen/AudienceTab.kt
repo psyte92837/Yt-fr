@@ -183,7 +183,7 @@ private fun ProjectActivity.insightCard(i: JSONObject): android.widget.LinearLay
             append(t("\nТип доказательства: ", "\nEvidence: ")).append(i.optString("evidence_type"))
             i.optJSONObject("_meta")?.let { m -> append("\n").append(m.optString("model")).append(" · prompt ").append(m.optString("prompt_version")) }
         }
-        val b = AlertDialog.Builder(this).setTitle(vocLabel(i.optString("type"))).setMessage(msg)
+        val b = Dlg(this).setTitle(vocLabel(i.optString("type"))).setMessage(msg)
             .setPositiveButton(t("Принять", "Accept")) { _, _ ->
                 Seo.setInsightStatus(project.id, i.optString("id"), "accepted")
                 render()

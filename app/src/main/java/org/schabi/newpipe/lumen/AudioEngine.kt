@@ -164,7 +164,8 @@ class Peaks(val data: ByteArray) {
     fun max(a: Long, b: Long): Float {
         if (data.isEmpty()) return 0f
         val i0 = (min(a, b) / AudioStore.PEAK).toInt().coerceIn(0, data.size - 1)
-        val i1 = (max(a, b) / AudioStore.PEAK).toInt().coerceIn(i0, data.size - 1)
+        // the bare name with two Long is this very function: it called itself without end
+        val i1 = (kotlin.math.max(a, b) / AudioStore.PEAK).toInt().coerceIn(i0, data.size - 1)
         var m = 0
         for (i in i0..i1) m = max(m, data[i].toInt() and 0xFF)
         return m / 255f

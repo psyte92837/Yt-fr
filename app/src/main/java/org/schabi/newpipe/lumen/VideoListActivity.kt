@@ -91,7 +91,7 @@ class VideoListActivity : LumenBase() {
     private fun render() {
         val c = Col(this)
         c.card {
-            add(text(ctx, t("📝 Расшифровки по списку ссылок", "📝 Transcripts by a list of links"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("📝 Расшифровки по списку ссылок", "📝 Transcripts by a list of links"), Type.TITLE_M, bold = true), 0)
             muted(t("Загрузите файл или вставьте из буфера: ссылки на видео YouTube найдутся сами, даже если файл битый или в нём обычный текст, " +
                 "и сбор сразу начнётся в фоне. Файл со всеми видео (название, ссылка, канал, длина, дата, просмотры, лайки, расшифровка, описание) " +
                 "сохранится в «Загрузки/Lumen».",
@@ -114,18 +114,18 @@ class VideoListActivity : LumenBase() {
                 }
             })
             countView = add(text(ctx, countText(), 14f, bold = true), 6) as TextView
-            if (!TranscriptsJob.running) button(t("▶ Собрать по этому списку", "▶ Collect by this list"), style = BtnStyle.TONAL) { start() }
+            if (!TranscriptsJob.running) button(t("▶ Собрать по этому списку", "▶ Collect by this list"), style = if (Fresh.on) BtnStyle.FILLED else BtnStyle.TONAL) { start() }
         }
         if (busy.isNotEmpty()) c.working(busy)
         if (TranscriptsJob.running) c.card {
-            add(text(ctx, t("⏳ Сбор идёт в фоне", "⏳ Collecting in the background"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("⏳ Сбор идёт в фоне", "⏳ Collecting in the background"), Type.TITLE_M, bold = true), 0)
             muted(TranscriptsJob.status.ifBlank { t("Начинаю…", "Starting…") })
             muted(t("Экран можно закрыть: по готовности придёт уведомление.", "You may close the screen: a notification comes when it is ready."))
             button(t("■ Остановить", "■ Stop"), style = BtnStyle.TEXT) { TranscriptsJob.stop() }
         }
         TranscriptsJob.last?.let { r ->
             c.card {
-                add(text(ctx, t("✓ Готово: ${r.count} видео, с расшифровкой ${r.withText}", "✓ Done: ${r.count} videos, with transcript ${r.withText}"), Type.TITLE_M, bold = true), 0)
+                add(label(ctx, t("✓ Готово: ${r.count} видео, с расшифровкой ${r.withText}", "✓ Done: ${r.count} videos, with transcript ${r.withText}"), Type.TITLE_M, bold = true), 0)
                 muted(if (r.savedAs.isNotBlank()) t("Сохранено: ", "Saved: ") + r.savedAs else t("Файл в Lumen (в «Загрузки» не сохранился)", "The file is in Lumen (not saved to Downloads)"))
                 row(
                     btn(ctx, t("↗ Поделиться", "↗ Share"), style = BtnStyle.FILLED) { share(r) },

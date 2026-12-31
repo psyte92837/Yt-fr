@@ -26,6 +26,8 @@ EditTrans.kt
 EditTracker.kt
 EditVoiceBase.kt
 FreeAi.kt
+Fresh.kt
+Sym.kt
 FreeAiActivity.kt
 FreeAiStore.kt
 GeminiVoice.kt

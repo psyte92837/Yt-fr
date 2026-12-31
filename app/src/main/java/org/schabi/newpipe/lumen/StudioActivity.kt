@@ -11,6 +11,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -306,6 +307,8 @@ class StudioActivity : LumenBase() {
          * (the same panel on the Mix screen, with the Mix selected).
          */
         fun tabs(ctx: Context, selected: Int, onSelect: (Int) -> Unit): View {
+            // new look: the kind of the video is chosen on the "Create" screen
+            if (Fresh.on) return View(ctx).apply { visibility = View.GONE }
             val all = listOf("📱 Shorts", t("🎬 Видео", "🎬 Video"), t("🎙 Озвучка", "🎙 Voice-over"),
                 t("🎞 Клипы", "🎞 Clips"), t("🎨 Анимация", "🎨 Animation"), t("🔀 Микс", "🔀 Mix"), t("✏️ Редактор", "✏️ Editor"), t("🎛 Слой ИИ", "🎛 AI layer"),
                 t("📋 Задачи", "📋 Tasks"), t("🎧 Аудиоредактор", "🎧 Audio editor"), t("🦴 Кости", "🦴 Bones"), "🧩 HTML5")
@@ -342,6 +345,12 @@ class StudioActivity : LumenBase() {
         fun openTask(ctx: Context, task: StudioTask) {
             ctx.startActivity(Intent(ctx, StudioActivity::class.java).putExtra("switch", task.id)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+
+        /** A new work of the kind [task] (the old one goes to the drafts), from the "Create" screen. */
+        fun start(ctx: Context, task: StudioTask) {
+            ctx.startActivity(Intent(ctx, StudioActivity::class.java).putExtra("fresh", true).putExtra("switch", task.id)
+                .addFlags(if (ctx is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
         fun open(ctx: Context) {
@@ -440,17 +449,26 @@ class StudioActivity : LumenBase() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra("switch")?.let { if (!foreign) switchTask(StudioTask.of(it)) }
+        intent.getStringExtra("switch")?.let {
+            if (foreign) return@let
+            step = 0
+            reached = -1
+            picking = false
+            switchTask(StudioTask.of(it))
+            if (Fresh.on) render()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         foreign = BgTasks.has("studio:") && BgTasks.find("studio:")?.key != "studio:render"
         BgTasks.watchers += watcher
+        savedInstanceState?.let { step = it.getInt("step"); reached = step }
         fresh = savedInstanceState?.getBoolean("fresh") ?: intent.getBooleanExtra("fresh", false)
         savedInstanceState?.getStringArrayList("seen")?.let { seen.addAll(it) }
         // the notification reopens this screen with its intent: it must show the work, not start a new one
         intent.removeExtra("fresh")
+        val switched = intent.hasExtra("switch")
         if (savedInstanceState == null) intent.getStringExtra("switch")?.let { id ->
             if (!foreign && !StudioJob.running && !BgTasks.has("studio:")) StudioPrefs.task = StudioTask.of(id).id
         }
@@ -479,6 +497,7 @@ class StudioActivity : LumenBase() {
             savedAs = StudioJob.savedAs
         }
         loadCuts()
+        picking = Fresh.on && Flavor.STUDIO && savedInstanceState == null && given == null && !switched && !foreign && !StudioJob.running
         render()
         restoreAnalysis()
         val retell = if (savedInstanceState == null) intent.getStringExtra("retell") else null
@@ -493,6 +512,7 @@ class StudioActivity : LumenBase() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("fresh", fresh)
+        outState.putInt("step", step)
         outState.putStringArrayList("seen", ArrayList(seen))
     }
 
@@ -709,9 +729,118 @@ class StudioActivity : LumenBase() {
 
     // ---------- layout ----------
 
+    /** New look: one step of the work per screen; [step] is the open one, [reached] the last one the work itself has got to. */
+    private var step = 0
+    private var reached = -1
+    /** Lumen Studio, new look: the start screen with the kinds of videos. */
+    private var picking = false
+
+    private fun stepNames(): List<String> {
+        val script = t("Сценарий", "Script")
+        val voice = t("Голос", "Voice")
+        val rest = listOf(t("Сцены", "Scenes"), t("Ролик", "Video"))
+        return when (task) {
+            StudioTask.VOICE -> listOf(voice, t("Текст", "Text")) + rest
+            StudioTask.CUTS -> listOf(t("Текст", "Text"), t("Клипы", "Clips"), voice) + rest
+            StudioTask.CARTOON -> listOf(t("Герои", "Characters"), script, voice) + rest
+            else -> listOf(script, voice) + rest
+        }
+    }
+
+    private fun taskName() = when (task) {
+        StudioTask.SHORTS -> "Shorts"
+        StudioTask.VIDEO -> t("Видео", "Video")
+        StudioTask.VOICE -> t("Ролик из озвучки", "Video from a voice-over")
+        StudioTask.CUTS -> t("Клипы под текст", "Clips for a text")
+        StudioTask.CARTOON -> t("Анимация", "Animation")
+    }
+
+    private fun renderStart() {
+        val c = Col(this)
+        createList(c, this, emptyList()) { task ->
+            switchTask(task)
+            picking = false
+            step = 0
+            reached = -1
+            render()
+        }
+        page(t("Создать", "Create"), c.root, back = false, actions = appActions(), keepScroll = true)
+    }
+
+    private fun renderFresh() {
+        if (picking) return renderStart()
+        val c = Col(this)
+        if (foreign) {
+            c.empty(t("⏳ Задача выполняется в фоне", "⏳ A task is running in the background"),
+                t("Экран обновится сам, когда она закончится. Приложение можно закрыть.", "This screen refreshes when it ends. You can close the app."))
+            bars["foreign"] = c.working(BgTasks.find("studio:")?.let { it.title + ": " + it.message } ?: "…")
+            page(taskName(), c.root, actions = appActions(), keepScroll = true)
+            return
+        }
+        val order = cards()
+        val names = stepNames()
+        val now = stepNow(order.size)
+        if (now != reached) {
+            // the work has moved on by itself (the voice is ready, the scenes are laid out): show where it is
+            if (reached >= 0 || now > 0) step = now
+            reached = now
+        }
+        step = step.coerceIn(0, order.lastIndex)
+        c.flat = true
+        order[step](c, step + 1)
+        if (busy.isNotEmpty() && bars[busy] == null) c.progress(busy, jobTitle(busy) + "…")
+        val head = stepBar(this, names, step) {
+            step = it
+            render()
+        }
+        val n = StudioDrafts.count(draftsDir, task.id)
+        val foot = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(6), dp(16), dp(8))
+            if (step > 0) addView(btn(this@StudioActivity, t("Назад", "Back"), style = BtnStyle.TEXT) { step--; render() })
+            addView(View(this@StudioActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            if (step < order.lastIndex) addView(btn(this@StudioActivity, t("Далее: ", "Next: ") + names[step + 1].lowercase(), style = BtnStyle.TONAL) { step++; render() })
+        }
+        val menu = listOfNotNull<Pair<String, () -> Unit>>(
+            t("🆕 Начать заново", "🆕 Start over") to { newWork() },
+            t("🗂 Черновики", "🗂 Drafts") + (if (n > 0) " ($n)" else "") to { draftsSheet() },
+            t("✏️ Открыть редактор", "✏️ Open the editor") to { StudioEditorActivity.open(this) },
+            t("🧪 Шаблоны графики", "🧪 Graphics templates") to { StudioTemplatesActivity.open(this) },
+            (t("⚙ Настройки клипов", "⚙ Settings of the clips") to { cutsSettings() }).takeIf { task == StudioTask.CUTS },
+            (t("🐞 Журнал ошибок", "🐞 Error log") to { CrashLogActivity.open(this) }).takeIf { task == StudioTask.CUTS }
+        )
+        page(taskName(), c.root, header = head, footer = foot, keepScroll = true, actions = listOf("🗂" to { draftsSheet() }, "⋮" to {
+            Dlg(this).setTitle(taskName()).setItems(menu.map { it.first }.toTypedArray()) { _, i -> menu[i].second() }.show()
+        }))
+    }
+
+    /** Heading of a step: a number in the classic list of cards, a plain title when the step has the screen for itself. */
+    private fun Col.stepTitle(n: Int, s: String) = add(text(ctx, if (Fresh.on) Fresh.plain(s) else "$n. $s", if (Fresh.on) Type.TITLE_L else Type.TITLE_M, bold = true), if (Fresh.on) 12 else 0)
+
+    override fun navigateUp() {
+        if (Fresh.on && Flavor.STUDIO && !picking && !foreign && !isTaskBusy()) {
+            saveInputs()
+            picking = true
+            render()
+        } else super.navigateUp()
+    }
+
+    private fun isTaskBusy() = busy.isNotEmpty() || recorder != null || StudioJob.running
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when {
+            Fresh.on && !picking && !foreign && step > 0 -> { step--; render() }
+            Fresh.on && Flavor.STUDIO && !picking && !foreign && !isTaskBusy() -> navigateUp()
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
+    }
+
     private fun render() {
         saveInputs()
         bars.clear()
+        if (Fresh.on) return renderFresh()
         val c = Col(this)
         c.add(tabs(this, task.ordinal) { i ->
             when (i) {
@@ -751,7 +880,7 @@ class StudioActivity : LumenBase() {
         }
         if (foreign) {
             c.card {
-                add(text(ctx, t("⏳ Задача выполняется в фоне", "⏳ A task is running in the background"), Type.TITLE_M, bold = true), 0)
+                add(label(ctx, t("⏳ Задача выполняется в фоне", "⏳ A task is running in the background"), Type.TITLE_M, bold = true), 0)
                 muted(t("Её начал прежний экран Студии. Экран обновится сам, когда она закончится; прогресс — и в уведомлении.",
                     "It was started by the previous Studio screen. This screen refreshes when it ends; progress is also in the notification."))
                 bars["foreign"] = working(BgTasks.find("studio:")?.let { it.title + ": " + it.message } ?: "…")
@@ -866,14 +995,14 @@ class StudioActivity : LumenBase() {
 
     private fun scriptCard(c: Col, n: Int) = c.card {
         if (task == StudioTask.VOICE) {
-            add(text(ctx, "$n. " + t("Текст озвучки", "Voice-over text"), Type.TITLE_M, bold = true), 0)
+            stepTitle(n, t("Текст озвучки", "Voice-over text"))
             muted(t("Необязательно. Вставьте текст, который звучит в записи, — слова встанут по времени точнее. Без текста запись распознаётся (Android 13+). Сцены, графику и эффекты расставит ИИ-режиссёр.",
                 "Optional. Paste the text spoken in the recording for more exact word timing. Without it the take is recognised (Android 13+). The AI director lays out scenes, graphics and effects."))
             add(detach(scriptEdit), 8)
             return@card
         }
         if (task == StudioTask.CUTS) return@card cutsScript(this, n)
-        add(text(ctx, "$n. " + t("Сценарий", "Script"), Type.TITLE_M, bold = true), 0)
+        stepTitle(n, t("Сценарий", "Script"))
         add(detach(topicEdit), 8)
         if (task == StudioTask.CUTS || task == StudioTask.CARTOON) aspectPicker(this)
         if (longScript()) {
@@ -886,7 +1015,7 @@ class StudioActivity : LumenBase() {
             render()
         }
         langPicker(this)
-        button(t("✨ Написать (ИИ)", "✨ Write (AI)"), style = BtnStyle.TONAL) { writeScript() }
+        button(t("✨ Написать (ИИ)", "✨ Write (AI)"), style = if (Fresh.on && scriptEdit.text.isBlank()) BtnStyle.FILLED else BtnStyle.TONAL) { writeScript() }
         if (task == StudioTask.CARTOON && busy.isEmpty()) {
             button(t("🤖 ИИ сделает всё: идея → готовый мультфильм", "🤖 AI makes everything: idea → finished cartoon"), style = BtnStyle.TONAL) { autoDialog() }
             muted(t("Необязательно: опишите идею, сцены или сценарий — ИИ напишет реплики, озвучит героев, смонтирует и соберёт видео. Работает и в свёрнутом приложении.",
@@ -918,7 +1047,7 @@ class StudioActivity : LumenBase() {
 
     /** Step 1 of the Cuts as in "🎬 Clips": by a prompt (with the 100 ready ones) or a ready text. */
     private fun cutsScript(c: Col, n: Int): Unit = with(c) {
-        add(text(ctx, "$n. " + t("Что озвучить", "What to say"), Type.TITLE_M, bold = true), 0)
+        stepTitle(n, t("Что озвучить", "What to say"))
         val byPrompt = CutsPrefs.byPrompt
         add(segBar(ctx, listOf(t("✨ По промпту", "✨ By a prompt"), t("✍ Готовый текст", "✍ Ready text")), if (byPrompt) 0 else 1) {
             saveInputs()
@@ -953,7 +1082,7 @@ class StudioActivity : LumenBase() {
             add(choiceChips(ctx, listOf(t("Подписывайтесь на канал!", "Subscribe to the channel!"), t("Ставьте лайк и подписывайтесь!", "Like and subscribe!"),
                 t("Ссылка на товар — в описании.", "The link to the product is in the description.")).map { it to it }, "") { tl.setText(it) }, 4)
             check(t("✍ Вычитка текста вторым запросом", "✍ Proofread the text with a second request"), CutsPrefs.proof) { CutsPrefs.proof = it }
-            if (busy.isEmpty()) button(if (scriptEdit.text.isBlank()) t("✨ Написать текст", "✨ Write the text") else t("✨ Написать заново", "✨ Write again"), style = BtnStyle.TONAL) { writeScript() }
+            if (busy.isEmpty()) button(if (scriptEdit.text.isBlank()) t("✨ Написать текст", "✨ Write the text") else t("✨ Написать заново", "✨ Write again"), style = if (Fresh.on && scriptEdit.text.isBlank()) BtnStyle.FILLED else BtnStyle.TONAL) { writeScript() }
         }
         progress("ai_script", t("ИИ пишет текст…", "AI is writing the text…"))
         if (!byPrompt || scriptEdit.text.isNotBlank()) add(detach(scriptEdit), 8)
@@ -1261,7 +1390,7 @@ class StudioActivity : LumenBase() {
     }
 
     private fun voiceCard(c: Col, n: Int) = c.card {
-        add(text(ctx, "$n. " + if (task == StudioTask.VOICE) t("Озвучка", "Voice-over") else t("Голос", "Voice"), Type.TITLE_M, bold = true), 0)
+        stepTitle(n, if (task == StudioTask.VOICE) t("Озвучка", "Voice-over") else t("Голос", "Voice"))
         val modes = when (task) {
             StudioTask.VOICE -> listOf("file", "mic")
             StudioTask.CUTS, StudioTask.CARTOON -> listOf("edge", "gemini", "azure", "mic", "file")
@@ -1380,7 +1509,7 @@ class StudioActivity : LumenBase() {
         c.muted(t("Живые голоса Google Gemini, 30 штук, говорят на любом языке. Нужен ключ Gemini (Настройки → ИИ), текст уходит в Google. Один запрос — до ~1,5 минуты речи; на бесплатном ключе запросов в день немного.",
             "Lifelike Google Gemini voices, 30 of them, speak any language. Needs a Gemini key (Settings → AI); the text goes to Google. One request is up to ~1.5 minutes of speech; a free key allows few requests a day."))
         if (Llm.geminiKey() == null) {
-            c.add(text(this, t("⚠ Ключ Gemini не задан", "⚠ No Gemini key"), Type.LABEL, bold = true, color = 0xFFFF8A3D.toInt()), 8)
+            c.add(label(this, t("⚠ Ключ Gemini не задан", "⚠ No Gemini key"), Type.LABEL, bold = true, color = 0xFFFF8A3D.toInt()), 8)
             c.button(t("🔑 Ввести ключ", "🔑 Enter the key")) { startActivity(Intent(this, SettingsActivity::class.java)) }
         }
         if (task == StudioTask.CARTOON) c.muted(t("Персонажи получат свои голоса Gemini того же пола; здесь — голос рассказчика.",
@@ -1717,7 +1846,7 @@ class StudioActivity : LumenBase() {
         val auto = model == GeminiVoice.AUTO || order.isNotEmpty()
         val all = order.ifEmpty { if (auto) GeminiVoice.chain(model) else listOf(model) }
         val keys = all.joinToString("\n\n") { m -> GeminiVoice.shortName(m) + ":\n" + GeminiPool.spentKeys(m).ifEmpty { listOf("—") }.joinToString("\n") }
-        val d = android.app.AlertDialog.Builder(this).setTitle(t("Лимит озвучки закончился", "The voice limit is used up"))
+        val d = Dlg(this).setTitle(t("Лимит озвучки закончился", "The voice limit is used up"))
         if (auto) d.setMessage(t("Все голосовые модели на лимите. Готовые части сохранены, продолжите позже.", "Every voice model is at its limit. The finished parts are kept, go on later.") + "\n\n" + keys)
             .setPositiveButton("OK", null)
         else d.setMessage(t("В «Модель» выбрана только эта модель, поэтому другие Lumen не спрашивал.", "Only this model is chosen in \"Model\", so Lumen did not ask the others.") + "\n\n" + keys + "\n\n" +
@@ -1735,7 +1864,7 @@ class StudioActivity : LumenBase() {
     private fun micVoice(c: Col) {
         val rec = recorder
         if (rec != null) {
-            c.add(text(this, t("● Идёт запись", "● Recording"), Type.TITLE_M, bold = true, color = 0xFFFF4D6A.toInt()), 12)
+            c.add(label(this, t("● Идёт запись", "● Recording"), Type.TITLE_M, bold = true, color = 0xFFFF4D6A.toInt()), 12)
             timerText = c.add(text(this, "0:00", 28f, bold = true), 4)
             levelBar = c.add(busyBar(this).apply { isIndeterminate = false; progress = 0 }, 8).also { it.layoutParams.height = dp(8) }
             if (StudioPrefs.prompter) prompter(c)
@@ -1978,7 +2107,7 @@ class StudioActivity : LumenBase() {
     }
 
     private fun analyseCard(c: Col, n: Int) = c.card {
-        add(text(ctx, "$n. " + t("Сцены и режиссура", "Scenes and direction"), Type.TITLE_M, bold = true), 0)
+        stepTitle(n, t("Сцены и режиссура", "Scenes and direction"))
         muted(when (StudioPrefs.voiceMode) {
             "edge", "gemini", "azure" -> t("Озвучка сцен и разметка слов по времени.", "Voicing the scenes and timing every word.")
             else -> t("Поиск речи и пауз, темп, расстановка слов по времени.", "Finding speech and pauses, the pace, timing every word.")
@@ -2111,7 +2240,7 @@ class StudioActivity : LumenBase() {
     }
 
     private fun videoCard(c: Col, n: Int) = c.card {
-        add(text(ctx, "$n. " + t("Ролик", "Video"), Type.TITLE_M, bold = true), 0)
+        stepTitle(n, t("Ролик", "Video"))
         val styles = listOfNotNull(StudioStyle.DARK, StudioStyle.LIGHT, StudioStyle.EXPLAIN, if (montageReady()) StudioStyle.VIDEO else null)
         val labels = listOf(t("Тёмный", "Dark"), t("Светлый", "Light"), t("Объяснение", "Explainer"),
             if (videoReady()) t("Моё видео", "My video") else t("Клипы на фоне", "Clips behind")).take(styles.size)
@@ -2575,7 +2704,7 @@ class StudioActivity : LumenBase() {
     private fun withClips(sc: SScript, ids: List<String>) = sc.copy(scenes = sc.scenes.mapIndexed { i, s -> s.copy(clip = ids.getOrElse(i) { "" }) })
 
     private fun cutsCard(c: Col, n: Int) = c.card {
-        add(text(ctx, "$n. " + t("Видеоряд", "Footage"), Type.TITLE_M, bold = true), 0)
+        stepTitle(n, t("Видеоряд", "Footage"))
         clipQuality(this, if (StudioPrefs.cutsLate) emptyList() else readyCuts(), { render() }) { downloadCuts(it) }
         footageBlock(this)
         h2(t("🎞 Видео для нарезки", "🎞 Videos to cut"))
@@ -2650,7 +2779,7 @@ class StudioActivity : LumenBase() {
 
     /** Characters of the cartoon: who they are, how they look and sound. */
     private fun castCard(c: Col, n: Int) = c.card {
-        add(text(ctx, "$n. " + t("🎭 Персонажи", "🎭 Characters"), Type.TITLE_M, bold = true), 0)
+        stepTitle(n, t("🎭 Персонажи", "🎭 Characters"))
         muted(t("До ${StudioToon.MAX_CAST} героев. Соберите своего из деталей, опишите словами, создайте по картинке или возьмите свою картинку — встроенным ИИ или любым другим через протокол lumen.char. В сценарии реплика начинается с @Имя:",
             "Up to ${StudioToon.MAX_CAST} characters. Build your own from parts, describe it, make it from a picture or use your picture as it is — with the built-in AI or any other through the lumen.char protocol. In the script a line starts with @Name:"))
         val cast = StudioPrefs.cast
@@ -2956,7 +3085,7 @@ class StudioActivity : LumenBase() {
             setPadding(p, dp(8), p, 0)
             listOf(urlE, fromE, toE, noteE).forEach { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         }
-        android.app.AlertDialog.Builder(this).setTitle(if (old == null) t("Новый клип", "New clip") else t("Клип ${old.id}", "Clip ${old.id}")).setView(box)
+        Dlg(this).setTitle(if (old == null) t("Новый клип", "New clip") else t("Клип ${old.id}", "Clip ${old.id}")).setView(box)
             .setPositiveButton("OK") { _, _ ->
                 val url = urlE.text.toString().trim()
                 val id = YtQuery.videoIdFromUrl(url)
@@ -3049,7 +3178,7 @@ class StudioActivity : LumenBase() {
     private fun cutBlock(c: Col, plan: StudioPlan) = with(c) {
         val sceneClips = StudioCuts.effectiveClips(plan.script.scenes, placeIds(), all = plan.fullMode != StudioOverlay.FULL)
         val need = StudioCuts.needCut(plan.times, sceneClips, cutParts)
-        add(text(ctx, t("✂ Куски клипов", "✂ Clip pieces"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+        add(label(ctx, t("✂ Куски клипов", "✂ Clip pieces"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
         val piece = StudioPrefs.cutPiece
         val presets = listOf(1_500L, 2_000L, 3_000L, 5_000L)
         if (busy.isEmpty()) add(choiceChips(ctx, listOf(0L to t("По сцене", "Per scene")) + presets.map { it to StudioMix.pieceLabel(it) } +
@@ -3094,7 +3223,7 @@ class StudioActivity : LumenBase() {
             setPadding(dp(24), dp(8), dp(24), 0)
             addView(e, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        android.app.AlertDialog.Builder(this).setTitle(title).setView(box)
+        Dlg(this).setTitle(title).setView(box)
             .setPositiveButton("OK") { _, _ -> done(e.text.toString()) }
             .setNegativeButton(t("Отмена", "Cancel"), null).show()
     }
@@ -3193,7 +3322,7 @@ class StudioActivity : LumenBase() {
         items += t("🎞 Другое добавленное видео…", "🎞 Another added video…") to { pickClip(i) }
         items += t("🔎 Новое видео: поиск…", "🔎 A new video: search…") to { findClips(forScene = i) }
         items += t("— Графика, без клипа", "— Graphics, no clip") to { setSceneClip(i, "") }
-        android.app.AlertDialog.Builder(this).setTitle(t("Сцена ${i + 1}", "Scene ${i + 1}") + (src?.let { " · 🎞 ${it.id}" } ?: ""))
+        Dlg(this).setTitle(t("Сцена ${i + 1}", "Scene ${i + 1}") + (src?.let { " · 🎞 ${it.id}" } ?: ""))
             .setItems(items.map { it.first }.toTypedArray()) { _, k -> items[k].second() }
             .setNegativeButton(t("Отмена", "Cancel"), null).show()
     }
@@ -3212,7 +3341,7 @@ class StudioActivity : LumenBase() {
         val ready = placeable()
         val labels = listOf(t("— графика, без клипа", "— graphics, no clip")) +
             ready.map { "🎞 ${it.id} · ${it.note.ifBlank { it.title }.take(50)}" + if (StudioPrefs.cutsLate) "" else " · ${(it.lenMs + 500) / 1000} с" }
-        android.app.AlertDialog.Builder(this).setTitle(t("Сцена ${i + 1}", "Scene ${i + 1}"))
+        Dlg(this).setTitle(t("Сцена ${i + 1}", "Scene ${i + 1}"))
             .setItems(labels.toTypedArray()) { _, k ->
                 val id = if (k == 0) "" else ready[k - 1].id
                 script = sc.copy(scenes = sc.scenes.mapIndexed { j, s -> if (j == i) s.copy(clip = id) else s })
@@ -3562,7 +3691,7 @@ class StudioActivity : LumenBase() {
             isChecked = true
             setOnCheckedChangeListener { _, v -> build = v }
         }, 8)
-        android.app.AlertDialog.Builder(this).setTitle(t("🤖 ИИ сделает всё", "🤖 AI makes everything"))
+        Dlg(this).setTitle(t("🤖 ИИ сделает всё", "🤖 AI makes everything"))
             .setView(ScrollView(this).apply { addView(col.root) })
             .setPositiveButton(t("Начать", "Start")) { _, _ ->
                 val idea = ideaE.text.toString().trim()
@@ -3612,7 +3741,7 @@ class StudioActivity : LumenBase() {
             col.add(askE, 12)
         }
         build()
-        android.app.AlertDialog.Builder(this).setTitle(t("🪄 ИИ-помощник", "🪄 AI assistant"))
+        Dlg(this).setTitle(t("🪄 ИИ-помощник", "🪄 AI assistant"))
             .setView(ScrollView(this).apply { addView(col.root) })
             .setPositiveButton(t("Улучшить", "Improve")) { _, _ ->
                 val asks = presets.filter { it.id in chosen }.map { it.ask } + listOfNotNull(askE.text.toString().trim().takeIf { it.isNotEmpty() })
@@ -4938,4 +5067,49 @@ internal fun clipQuality(c: Col, ready: List<SClip>, refresh: () -> Unit, again:
     val low = StudioCuts.belowCap(ready, StudioPrefs.clipCap)
     if (low.isNotEmpty()) c.button(t("⟳ Перекачать в ${StudioPrefs.clipCap}p (${low.size})", "⟳ Download again in ${StudioPrefs.clipCap}p (${low.size})"),
         style = BtnStyle.TEXT) { again(low.map { it.id }.toSet()) }
+}
+
+/** Kinds of videos as tiles, then the tools: the "Create" screen of Lumen and the start of Lumen Studio. [open] starts a kind (another screen by default). */
+fun createList(c: Col, act: LumenBase, extra: List<Tile>, open: (StudioTask) -> Unit = { StudioActivity.start(act, it) }) {
+    val kinds = listOf(
+        StudioTask.SHORTS to Triple("mobile", "Shorts", t("Вертикальный, до 2 минут", "Vertical, up to 2 minutes")),
+        StudioTask.VIDEO to Triple("movie", t("Видео", "Video"), t("Для YouTube, 2–10 минут", "For YouTube, 2–10 minutes")),
+        StudioTask.VOICE to Triple("mic", t("Из озвучки", "From a voice-over"), t("Ваш голос станет роликом", "Your voice becomes a video")),
+        StudioTask.CUTS to Triple("content_cut", t("Клипы под текст", "Clips for a text"), t("Кадры YouTube под слова", "YouTube shots for the words")),
+        StudioTask.CARTOON to Triple("animation", t("Анимация", "Animation"), t("Герои говорят по ролям", "Characters talk in roles"))
+    ).filter { !(Flavor.STUDIO && it.first == StudioTask.CUTS) }
+    val tiles = kinds.map { (task, x) -> Tile(x.first, x.second, x.third) { open(task) } } + extra +
+        (if (Flavor.STUDIO) emptyList() else listOf(Tile("shuffle", t("Микс", "Mix"), t("Нарезка под музыку", "A cut to the music")) { StudioMixActivity.open(act) })) +
+        Tile("code_blocks", "HTML5", t("Серии с героями и графикой", "Series with characters and graphics")) { HtmlActivity.open(act) }
+    c.h2(t("Новый ролик", "New video"))
+    c.tiles(tiles)
+    c.h2(t("Инструменты", "Tools"))
+    c.item("edit", t("Редактор", "Editor"), t("Монтаж, титры, музыка", "Editing, titles, music")) { StudioEditorActivity.open(act) }
+    c.item("graphic_eq", t("Аудиоредактор", "Audio editor"), t("Дорожки, голос, эффекты", "Tracks, voice, effects")) { AudioEditorActivity.open(act) }
+    c.item("accessibility_new", t("Кости", "Bones"), t("Мультфильм со скелетной анимацией", "A cartoon with skeletal animation")) { StudioBonesActivity.open(act) }
+    c.item("wand_stars", t("Слой ИИ", "AI layer"), t("Анимация поверх готового видео", "Animation over a finished video")) { WebLayerActivity.open(act, null, false) }
+    c.item("checklist", t("Задачи", "Tasks"), t("План роликов и сроки", "Plan of the videos and dates")) { BoardActivity.open(act) }
+}
+
+/** Names of the steps over a segmented bar; a tap opens a step. */
+fun stepBar(ctx: Context, names: List<String>, at: Int, onSelect: (Int) -> Unit): View = LinearLayout(ctx).apply {
+    orientation = LinearLayout.HORIZONTAL
+    setPadding(ctx.dp(16), 0, ctx.dp(16), 0)
+    names.forEachIndexed { i, s ->
+        addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = ctx.dp(48)
+            background = ripple(ctx, roundBg(0x00000000, 8f, ctx), Palette.ON_SURFACE)
+            addView(View(ctx).apply { background = roundBg(if (i <= at) Palette.ACCENT else Palette.HIGH, 2f, ctx) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(4)))
+            addView(text(ctx, s, 13f, bold = i == at, color = if (i == at) Palette.ACCENT else Palette.MUTED).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, ctx.dp(6), 0, 0)
+            })
+            contentDescription = t("Шаг ${i + 1} из ${names.size}: ", "Step ${i + 1} of ${names.size}: ") + s
+            isSelected = i == at
+            setOnClickListener { if (i != at) onSelect(i) }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = ctx.dp(6) })
+    }
 }

@@ -96,7 +96,7 @@ internal fun LumenBase.manner(c: Col, start: ROptions, auto: Boolean, onChange: 
         btn(ctx, t("⭐ Мои", "⭐ Mine"), style = BtnStyle.TEXT) {
             val l = myWishes
             if (l.isEmpty()) toast(t("Пока пусто: напишите пожелание и нажмите «Сохранить»", "Empty so far: write a wish and tap Save"))
-            else android.app.AlertDialog.Builder(ctx).setTitle(t("⭐ Мои пожелания", "⭐ My wishes")).setItems(l.toTypedArray()) { _, k -> w.setText(l[k]) }.setNegativeButton(t("Отмена", "Cancel"), null).show()
+            else Dlg(ctx).setTitle(t("⭐ Мои пожелания", "⭐ My wishes")).setItems(l.toTypedArray()) { _, k -> w.setText(l[k]) }.setNegativeButton(t("Отмена", "Cancel"), null).show()
         },
         btn(ctx, t("＋ Сохранить", "＋ Save"), style = BtnStyle.TEXT) {
             val s = w.text.toString().trim()
@@ -127,7 +127,7 @@ internal fun LumenBase.templates(typed: (() -> String)?, onPick: (String) -> Uni
         val cur = typed().trim()
         if (cur.none { it.isLetterOrDigit() }) return@button toast(t("Сначала напишите промпт в поле", "Write a prompt in the field first"))
         val name = EditText(ctx).apply { hint = t("Название шаблона", "Template name"); setText(cur.lineSequence().first().take(40)) }
-        android.app.AlertDialog.Builder(ctx).setTitle(t("Сохранить шаблон", "Save the template")).setView(name)
+        Dlg(ctx).setTitle(t("Сохранить шаблон", "Save the template")).setView(name)
             .setPositiveButton(t("Сохранить", "Save")) { _, _ ->
                 myTemplates = RemakeTemplates.addMine(myTemplates, name.text.toString(), cur, "m" + System.currentTimeMillis())
                 Lumen.prefs.edit().putString("remake_tpl_group", RemakeTemplates.MINE).apply()

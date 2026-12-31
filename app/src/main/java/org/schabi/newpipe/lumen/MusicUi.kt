@@ -179,7 +179,7 @@ internal fun LumenBase.musicPicker(selected: String, auto: String = "", onPick: 
             background = roundBg(if (chosen) Palette.ACCENT_SOFT else Palette.CARD, 12f, ctx, if (chosen) Palette.ACCENT else 0)
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(text(ctx, title, 15f, bold = true).apply { maxLines = 2 })
+                addView(label(ctx, title, 15f, bold = true).apply { maxLines = 2 })
                 if (sub.isNotBlank()) addView(text(ctx, sub, 13f, color = Palette.MUTED))
                 setOnClickListener { take() }
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

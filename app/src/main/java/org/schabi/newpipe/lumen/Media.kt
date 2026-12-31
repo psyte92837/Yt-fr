@@ -79,7 +79,7 @@ fun Context.videoMenu(urlOrId: String, title: String = "", onOpen: (() -> Unit)?
     }
     val items = MediaLink.menu(onOpen != null)
     val theme = if (isNight()) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
-    AlertDialog.Builder(this, theme).apply { if (title.isNotBlank()) setTitle(title.take(80)) }
+    Dlg(this, theme).apply { if (title.isNotBlank()) setTitle(title.take(80)) }
         .setItems(items.map { MediaLink.label(it) }.toTypedArray()) { _, w ->
             val a = items[w]
             if (a == null) onOpen?.invoke() else runMedia(urlOrId, a)

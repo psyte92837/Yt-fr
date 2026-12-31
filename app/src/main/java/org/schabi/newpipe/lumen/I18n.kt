@@ -161,7 +161,7 @@ object I18n {
     fun pick(ru: String, en: String): String {
         if (!LumenEnv.ready) return ru
         return when (val l = Settings.lang) {
-            "ru" -> ru
+            "ru" -> Fresh.ru(ru)
             "en" -> en
             else -> lookup(catalog(l), en) ?: en
         }
@@ -170,7 +170,7 @@ object I18n {
     fun pickF(ru: String, key: String, args: Array<out Any?>): String {
         if (!LumenEnv.ready) return ru
         return when (val l = Settings.lang) {
-            "ru" -> ru
+            "ru" -> Fresh.ru(ru)
             "en" -> format(key, args)
             else -> format(lookup(catalog(l), key) ?: key, args)
         }
@@ -228,7 +228,7 @@ object I18n {
         val names = langs.map { it.native }.toTypedArray()
         val cur = langs.indexOfFirst { it.code == fallback }
         try {
-            AlertDialog.Builder(a)
+            Dlg(a)
                 .setTitle("${systemName()} — not available yet")
                 .setSingleChoiceItems(names, cur) { d, i ->
                     asked()
@@ -342,7 +342,7 @@ object I18n {
         val code = Settings.lang
         val name = lang(code)?.native ?: code
         try {
-            AlertDialog.Builder(a)
+            Dlg(a)
                 .setTitle(t("Перевести интерфейс?", "Translate the interface?") + " · $name")
                 .setMessage(t(
                     "Часть текстов ещё не переведена. Lumen Studio может перевести их на этом телефоне: один раз скачается модель языка (около 30 МБ), сами тексты никуда не отправляются.",
@@ -361,7 +361,7 @@ object I18n {
     /** Runs the translation with a progress dialog, then [then] (normally recreate). */
     fun runMachine(a: Activity, then: () -> Unit) {
         val dlg = try {
-            AlertDialog.Builder(a).setTitle(t("Перевожу интерфейс…", "Translating the interface…"))
+            Dlg(a).setTitle(t("Перевожу интерфейс…", "Translating the interface…"))
                 .setMessage(t("Скачивание модели и перевод…", "Downloading the model and translating…"))
                 .setCancelable(false).show()
         } catch (_: Exception) {

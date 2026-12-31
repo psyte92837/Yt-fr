@@ -129,23 +129,33 @@ object Settings {
         get() = p.getBoolean("vibrate_done", true)
         set(v) = p.edit().putBoolean("vibrate_done", v).apply()
 
+    /** "new" (default) or "classic": the look and the layout of the screens ([Fresh]). */
+    var design: String
+        get() = p.getString("design", Fresh.NEW) ?: Fresh.NEW
+        set(v) = p.edit().putString("design", v).apply()
+
     /** "system", "light", "dark" or "black" (AMOLED). */
     var theme: String
-        get() = p.getString("theme", "system") ?: "system"
-        set(v) = p.edit().putString("theme", v).apply()
+        get() = when {
+            p.contains("theme_new") && design != Fresh.CLASSIC -> p.getString("theme_new", "system") ?: "system"
+            // a dark gradient of the classic look means the user wants it dark
+            design != Fresh.CLASSIC && Palette.hasGradient(p.getString("style", "none") ?: "none") -> "dark"
+            else -> p.getString("theme", "system") ?: "system"
+        }
+        set(v) = p.edit().putString(if (design == Fresh.CLASSIC) "theme" else "theme_new", v).apply()
 
     /** "dynamic" (Material You) or a fixed accent preset name. */
     var accent: String
-        get() = p.getString("accent", "dynamic") ?: "dynamic"
-        set(v) = p.edit().putString("accent", v).apply()
+        get() = if (design == Fresh.CLASSIC) p.getString("accent", "dynamic") ?: "dynamic" else p.getString("accent_new", "lumen") ?: "lumen"
+        set(v) = p.edit().putString(if (design == Fresh.CLASSIC) "accent" else "accent_new", v).apply()
 
     /** "none" or a gradient theme name (overrides theme and accent). */
     var style: String
-        get() = (p.getString("style", "none") ?: "none").let { v ->
+        get() = if (design != Fresh.CLASSIC) p.getString("style_new", "none") ?: "none" else (p.getString("style", "none") ?: "none").let { v ->
             // the light gradient themes are gone: the plain white theme instead
             if (v in Palette.REMOVED_LIGHT) { p.edit().putString("style", "none").putString("theme", "light").apply(); "none" } else v
         }
-        set(v) = p.edit().putString("style", v).apply()
+        set(v) = p.edit().putString(if (design == Fresh.CLASSIC) "style" else "style_new", v).apply()
 
     /** Text scale in percent. */
     var textScale: Int
@@ -246,6 +256,10 @@ object Fmt {
 
     fun num(n: Long): String = when {
         n < 0 -> "—"
+        Fresh.on && Settings.lang == "ru" && n >= 1_000 -> {
+            val (d, unit) = if (n >= 1_000_000_000) 1e9 to "млрд" else if (n >= 1_000_000) 1e6 to "млн" else 1e3 to "тыс."
+            (if (n / d >= 10 || n % d.toLong() < d / 20) String.format(Locale.US, "%.0f", n / d) else String.format(Locale.US, "%.1f", n / d).replace('.', ',')) + "\u00A0" + unit
+        }
         n >= 1_000_000_000 -> String.format(Locale.US, "%.1fB", n / 1e9)
         n >= 1_000_000 -> String.format(Locale.US, "%.1fM", n / 1e6)
         n >= 10_000 -> String.format(Locale.US, "%.0fK", n / 1e3)

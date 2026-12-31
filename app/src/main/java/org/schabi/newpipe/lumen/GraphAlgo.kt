@@ -97,6 +97,28 @@ object GraphAlgo {
             }
             temp = max(0.002, temp - cool)
         }
+        // Nodes without links fly far away and squeeze the rest into a corner: they get their own rows under the graph.
+        val linked = BooleanArray(n)
+        for ((a, b) in edges) if (a != b) { linked[a] = true; linked[b] = true }
+        val lone = (0 until n).filter { !linked[it] }
+        val core = (0 until n).filter { linked[it] }
+        if (core.size >= 2 && lone.isNotEmpty()) {
+            val part = min(0.4, max(0.15, lone.size.toDouble() / n * 0.6))
+            val (x0, x1) = core.minOf { x[it] } to core.maxOf { x[it] }
+            val (y0, y1) = core.minOf { y[it] } to core.maxOf { y[it] }
+            for (i in core) {
+                x[i] = (x[i] - x0) / max(1e-9, x1 - x0)
+                y[i] = (y[i] - y0) / max(1e-9, y1 - y0) * (1 - part)
+            }
+            // short rows: the titles stand to the right of the dots
+            val cols = max(2, sqrt(lone.size.toDouble()).toInt())
+            val rows = (lone.size + cols - 1) / cols
+            lone.forEachIndexed { k0, i ->
+                x[i] = (k0 % cols) / cols.toDouble()
+                y[i] = 1 - part + part * (k0 / cols + 1) / rows
+            }
+            return x to y
+        }
         // normalise to [0, 1]
         val minX = x.min()
         val maxX = x.max()

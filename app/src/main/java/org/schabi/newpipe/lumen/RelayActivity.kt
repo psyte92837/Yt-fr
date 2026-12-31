@@ -148,7 +148,7 @@ class RelayActivity : LumenBase() {
         if (text.isEmpty()) return toast(t("Ответ пуст", "The answer is empty"))
         if (RelayText.isOwnRequest(text)) return toast(t("Это сам запрос, а не ответ ИИ", "This is the request itself, not the AI answer"))
         if (p.req.json && RelayText.missingJson(RelayText.clean(text, true))) {
-            AlertDialog.Builder(this).setTitle(t("В ответе нет JSON", "No JSON in the answer"))
+            Dlg(this).setTitle(t("В ответе нет JSON", "No JSON in the answer"))
                 .setMessage(t("Lumen ждёт JSON. Попросите ИИ: «Верни только JSON». Всё равно передать?", "Lumen expects JSON. Ask the AI: \"Return JSON only\". Hand it over anyway?"))
                 .setPositiveButton(t("Передать", "Hand over")) { _, _ -> give(p, text) }
                 .setNegativeButton(t("Отмена", "Cancel"), null).show()
@@ -208,7 +208,7 @@ class RelayActivity : LumenBase() {
 
         found?.let { f ->
             c.card {
-                add(text(ctx, t("📋 В буфере ответ ИИ", "📋 AI answer in the clipboard"), Type.TITLE_M, bold = true), 0)
+                add(label(ctx, t("📋 В буфере ответ ИИ", "📋 AI answer in the clipboard"), Type.TITLE_M, bold = true), 0)
                 muted(f.take(400) + if (f.length > 400) "…" else "")
                 row(
                     btn(ctx, t("✓ Передать в Lumen", "✓ Hand to Lumen"), primary = true) { accept(f) },

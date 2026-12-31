@@ -360,18 +360,30 @@ class CrashLogActivity : Activity() {
             setTextColor(fg)
             setPadding(0, pad / 2, 0, pad / 2)
         })
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        // two rows of two: four names do not fit one row of a phone
+        val rows = List(2) { LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL } }
+        var placed = 0
+        val fresh = runCatching { getSharedPreferences("lumen_prefs", Context.MODE_PRIVATE).getString("design", "new") }.getOrNull() != "classic"
         fun button(label: String, onClick: () -> Unit) = Button(this).apply {
             this.text = label
             isAllCaps = false
+            if (fresh) {
+                val main = placed == 0
+                stateListAnimator = null
+                setTextColor(if (main) (if (night) Color.rgb(12, 31, 74) else Color.WHITE) else fg)
+                background = android.graphics.drawable.InsetDrawable(android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = pad * 1.5f
+                    setColor(if (main) (if (night) Color.rgb(168, 199, 250) else Color.rgb(30, 94, 196)) else if (night) Color.rgb(48, 52, 62) else Color.rgb(217, 230, 255))
+                }, pad / 4)
+            }
             setOnClickListener { if (this@CrashLogActivity.text.isNotEmpty()) onClick() }
-            buttons.addView(this, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            rows[placed++ / 2].addView(this, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        button(tr("💾 В файл", "💾 Save")) { saveFile() }
+        button(if (fresh) tr("В файл", "Save") else tr("💾 В файл", "💾 Save")) { saveFile() }
         button(tr("Отправить", "Send")) { shareFile() }
         button(tr("Текстом", "As text")) { shareText() }
         button(tr("Копировать", "Copy")) { copy() }
-        root.addView(buttons)
+        rows.forEach { root.addView(it) }
         val body = TextView(this).apply {
             text = tr("Собираю…", "Collecting…")
             setTextColor(fg)

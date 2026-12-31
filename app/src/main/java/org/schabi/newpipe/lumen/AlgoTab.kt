@@ -53,7 +53,7 @@ private fun ProjectActivity.aiMarkdown(title: String, work: () -> Pair<String, M
 /** Plain dialog with a copy button (Markdown is shown as text). */
 private object AlertDialogs {
     fun markdown(a: ProjectActivity, title: String, body: String, onCopy: () -> Unit) {
-        android.app.AlertDialog.Builder(a).setTitle(title).setMessage(body)
+        Dlg(a).setTitle(title).setMessage(body)
             .setPositiveButton("OK", null)
             .setNeutralButton(t("Копировать", "Copy")) { _, _ -> onCopy() }
             .setNegativeButton(t("Поделиться", "Share")) { _, _ -> a.shareText(title, body) }
@@ -80,7 +80,7 @@ fun ProjectActivity.algoResult(g: RecGraph): AlgoResult? {
 
 fun ProjectActivity.algoHeader(c: Col, g: RecGraph) {
     c.card {
-        add(text(ctx, "🧭 " + t("Алгоритм", "Algorithm"), Type.TITLE_M, bold = true), 0)
+        add(label(ctx, "🧭 " + t("Алгоритм", "Algorithm"), Type.TITLE_M, bold = true), 0)
         muted(t("Как YouTube связывает видео в нише: что стоит рядом с темой в «Следующем», из каких ниш она состоит, кто кому отдаёт зрителя, куда он уходит и что снять.",
             "How YouTube links videos in the niche: what sits next to the topic in “Up next”, its niches, who passes viewers to whom, where they leave and what to film."))
         if (g.nodes.isEmpty()) {
@@ -116,7 +116,7 @@ fun ProjectActivity.algoHeader(c: Col, g: RecGraph) {
 
 fun ProjectActivity.algoAuditCard(c: Col) {
     c.card {
-        add(text(ctx, t("🧪 Аудит алгоритма", "🧪 Algorithm audit"), Type.TITLE_M, bold = true), 0)
+        add(label(ctx, t("🧪 Аудит алгоритма", "🧪 Algorithm audit"), Type.TITLE_M, bold = true), 0)
         muted(t("Виртуальный зритель много раз идёт по «Следующему»: как быстро уходит тема, к каким каналам и видео сходится алгоритм. С интервалами по бутстрэпу.",
             "A virtual viewer follows “Up next” many times: how fast the topic fades, which channels and videos the algorithm converges to. With bootstrap intervals."))
         button(t("Открыть аудит", "Open audit"), style = BtnStyle.TONAL) { AuditActivity.open(ctx, project.id) }

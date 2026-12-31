@@ -150,7 +150,7 @@ class IdeasActivity : LumenBase() {
         for (b in all) {
             val last = Ideas.digests(b.id).firstOrNull()
             val card = c.card {
-                add(text(ctx, "💡 " + b.business, Type.TITLE_M, bold = true).apply {
+                add(label(ctx, "💡 " + b.business, Type.TITLE_M, bold = true).apply {
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
                 }, 0)
@@ -254,7 +254,7 @@ class IdeasActivity : LumenBase() {
 
     private fun delete(b: IdeasConfig) {
         val items = arrayOf(t("Удалить, видео оставить в проектах", "Delete, keep videos in projects"), t("Удалить вместе с собранными видео", "Delete with collected videos"))
-        android.app.AlertDialog.Builder(this).setTitle(t("Удалить «${b.business.take(40)}»?", "Delete \"${b.business.take(40)}\"?"))
+        Dlg(this).setTitle(t("Удалить «${b.business.take(40)}»?", "Delete \"${b.business.take(40)}\"?"))
             .setItems(items) { _, i ->
                 Ideas.delete(this, b.id, withProject = i == 1)
                 backToList()
@@ -351,7 +351,7 @@ class IdeasActivity : LumenBase() {
         }
         if (cfg.enabled && (notificationsBlocked() || !Settings.monitoringAllowed)) {
             c.card {
-                add(text(ctx, t("⚠ Сводки не придут", "⚠ Digests won't arrive"), Type.TITLE_M, bold = true), 0)
+                add(label(ctx, t("⚠ Сводки не придут", "⚠ Digests won't arrive"), Type.TITLE_M, bold = true), 0)
                 if (!Settings.monitoringAllowed) {
                     muted(t("Фоновые проверки выключены в настройках приложения.", "Background checks are off in the app settings."))
                     button(t("Включить фоновые проверки", "Turn on background checks"), style = BtnStyle.TONAL) {

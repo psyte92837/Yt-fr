@@ -36,7 +36,49 @@ class SettingsActivity : LumenBase() {
         if (intent.getBooleanExtra("quick", false)) section = 3
         if (intent.getBooleanExtra("update", false)) section = 3
         direct = section >= 0
+        // a change of the look rebuilds the screen: stay in the same section
+        savedInstanceState?.getInt("section", section)?.let { section = it }
         render()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("section", section)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (section < 0 && Fresh.on) render()
+    }
+
+    /** "More" of the new look: helpers that are not projects, then the settings and the service screens. */
+    private fun more() {
+        val c = Col(this)
+        c.h2(t("Помощники", "Helpers"))
+        val bots = Bots.list()
+        c.item("smart_toy", t("Telegram-боты", "Telegram bots"), if (bots.isEmpty()) t("ИИ напишет бота по описанию", "AI writes a bot from your description")
+            else t("Ботов: ${bots.size}, работают: ${bots.count { it.enabled }}", "Bots: ${bots.size}, running: ${bots.count { it.enabled }}")) { BotsActivity.open(this) }
+        c.item("language", t("Браузер", "Browser"), t("Чтение вслух и запись кликов", "Reading aloud and recording of taps")) { BrowserActivity.open(this) }
+        c.item("record_voice_over", t("Озвучить текст", "Read a text aloud"), t("Голосом, в файл или вслух", "With a voice, into a file or aloud")) { TtsActivity.open(this) }
+        c.item("content_cut", t("Вырезать отрезок", "Cut a piece"), t("Кусок видео или звука по ссылке", "A part of a video or a sound by a link")) { BiteActivity.open(this) }
+        c.h2(t("Настройки", "Settings"))
+        val icons = listOf("palette", "wand_stars", "cloud_upload", "info", "movie")
+        val subs = listOf(t("Язык, вид, уведомления, сбор", "Language, look, notifications, collection"),
+            Provider.active()?.title ?: t("Не подключён", "Not connected"),
+            if (AutoBackup.lastAt > 0) t("Копия: ", "Backup: ") + Fmt.dateTime(AutoBackup.lastAt) else t("Копии ещё нет", "No backup yet"),
+            t("Обновления, проверка YouTube, лицензии", "Updates, YouTube check, licences"),
+            t("Эффекты, вставки, качество", "Effects, inserts, quality"))
+        val names = listOf(t("Общие", "General"), t("ИИ и промпты", "AI and prompts"), t("Данные и копии", "Data and backups"), t("О приложении", "About"), t("Студия", "Studio"))
+        for (id in listOf(0, 1, 4, 2, 3)) c.item(icons[id], names[id], subs[id]) {
+            section = id
+            render()
+        }
+        c.h2(t("Служебное", "Service"))
+        val busy = TaskHub.count(this)
+        c.item("task_alt", t("Задачи в работе", "Running tasks"), if (busy > 0) t("Сейчас: $busy", "Now: $busy") else t("Сейчас ничего не выполняется", "Nothing is running now")) { TasksActivity.open(this) }
+        c.item("history", t("Ответы ИИ", "AI answers"), t("Все запросы и ответы", "All requests and answers")) { AiJournalActivity.open(this) }
+        c.item("help", t("Справка", "Help"), t("Как что сделать", "How to do things")) { HelpActivity.open(this, "about") }
+        page(t("Ещё", "More"), c.root, back = false, actions = listOf("🔍" to { SearchActivity.open(this) }), footer = Root.nav(this, Root.MORE), keepScroll = true)
     }
 
     override fun navigateUp() {
@@ -61,6 +103,7 @@ class SettingsActivity : LumenBase() {
 
     private fun render() {
         val c = Col(this)
+        if (section < 0 && Fresh.on) return more()
         if (section < 0) {
             for ((name, summary, id) in sections) {
                 val card = c.card {
@@ -166,6 +209,14 @@ class SettingsActivity : LumenBase() {
             }
         }
         c.h2(t("Оформление", "Appearance"))
+        c.spinner(t("Дизайн приложения", "App design"), listOf(Fresh.NEW to t("Новый", "New"), Fresh.CLASSIC to t("Прежний", "Previous")), Settings.design) {
+            if (it != Settings.design) {
+                Settings.design = it
+                recreate()
+            }
+        }
+        c.muted(t("«Прежний» возвращает старый вид и старое меню целиком. Проекты и настройки не меняются.",
+            "\"Previous\" brings back the old look and the old menu completely. Projects and settings stay the same."))
         c.spinner(t("Тема", "Theme"), listOf("light" to t("Белая", "White"), "dark" to t("Тёмная", "Dark"), "black" to t("Чёрная (AMOLED)", "Black (AMOLED)"),
             "system" to t("Как в системе: белая или тёмная", "Follow system: white or dark")), Settings.theme) {
             if (it != Settings.theme) {

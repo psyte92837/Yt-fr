@@ -47,7 +47,7 @@ class SongPlayer(private val a: LumenBase) {
         contentDescription = t("Пауза или продолжить", "Pause or go on")
         setOnClickListener { toggle() }
     }
-    private val title = text(a, "", 14f, bold = true).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END }
+    private val title = label(a, "", 14f, bold = true).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END }
     private val state = text(a, "", 12f, color = Palette.MUTED).apply { isSingleLine = true }
     private val play = btn(a, "▶", style = BtnStyle.TONAL) { toggle() }
     private val seek = SeekBar(a).apply {

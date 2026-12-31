@@ -126,7 +126,7 @@ class ProjectActivity : LumenBase() {
     private val tabNames get() = mapOf(
         "overview" to t("Обзор", "Overview"), "videos" to t("Видео", "Videos"), "collect" to t("Сбор", "Collect"),
         "channels" to t("Каналы", "Channels"), "analytics" to t("Анализ", "Analytics"), "recs" to t("Алгоритм", "Algorithm"),
-        "audience" to t("Аудитория", "Audience"), "seo" to "SEO", "ai" to "AI", "predict" to t("Предсказания", "Predictions"),
+        "audience" to t("Аудитория", "Audience"), "seo" to "SEO", "ai" to if (Fresh.on) t("ИИ", "AI") else "AI", "predict" to t("Предсказания", "Predictions"),
         "export" to t("Экспорт", "Export"), "schemes" to t("Схемы", "Diagrams"), "settings" to t("Настройки", "Settings")
     )
 
@@ -135,7 +135,7 @@ class ProjectActivity : LumenBase() {
         if (project.source.isNotBlank()) NavGroup(Ic.HOME, t("Обзор", "Overview"), listOf("overview")) else null,
         NavGroup(Ic.LIST, t("Данные", "Data"), listOf("videos", "collect", "channels")),
         NavGroup(Ic.CHART, t("Анализ", "Analysis"), listOf("analytics", "recs", "audience", "seo")),
-        NavGroup(Ic.SPARK, "AI", listOf("ai", "predict")),
+        NavGroup(Ic.SPARK, if (Fresh.on) t("ИИ", "AI") else "AI", listOf("ai", "predict")),
         NavGroup(Ic.MORE, t("Ещё", "More"), listOf("export", "schemes", "settings"))
     )
     private val groupTab = HashMap<Int, String>()
@@ -189,7 +189,12 @@ class ProjectActivity : LumenBase() {
         val gi = maxOf(0, gl.indexOfFirst { tab in it.tabs })
         val group = gl[gi]
         groupTab[gi] = tab
-        val header: View? = if (group.tabs.size > 1) {
+        val header: View? = if (Fresh.on && group.tabs.size > 1) {
+            tabBar(this, group.tabs.map { tabNames[it] ?: it }, group.tabs.indexOf(tab)) {
+                tab = group.tabs[it]
+                render()
+            }
+        } else if (group.tabs.size > 1) {
             LinearLayout(this).apply {
                 setPadding(dp(16), dp(4), dp(16), dp(8))
                 addView(segBar(this@ProjectActivity, group.tabs.map { tabNames[it] ?: it }, group.tabs.indexOf(tab)) {
@@ -198,35 +203,37 @@ class ProjectActivity : LumenBase() {
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
         } else null
+        val scope = { videos.values.filter { it.marked }.ifEmpty { videos.values.toList() } }
+        val askTab = when {
+            tab != "overview" -> tab
+            project.quickMode == CommentDigest.MODE -> CommentDigest.TAB
+            project.quickMode == Complaints.MODE -> Complaints.MODE
+            else -> tab
+        }
         val keep = keepScrollOnce
         keepScrollOnce = false
         page(
             project.name, c.root,
             header = header,
-            actions = listOf("🗺" to { KnowledgeMapActivity.open(this, project.id) }, "⋮" to { projectMenu() }),
+            actions = if (Fresh.on) listOf("✨" to { askAiSheet(project, scope(), askTab) }, "⋮" to { projectMenu() })
+                else listOf("🗺" to { KnowledgeMapActivity.open(this, project.id) }, "⋮" to { projectMenu() }),
             fab = fab,
             footer = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                val scope = { videos.values.filter { it.marked }.ifEmpty { videos.values.toList() } }
-                val askTab = when {
-                    tab != "overview" -> tab
-                    project.quickMode == CommentDigest.MODE -> CommentDigest.TAB
-                    project.quickMode == Complaints.MODE -> Complaints.MODE
-                    else -> tab
-                }
-                addView(askAiBar(this@ProjectActivity, AskAi.hint(askTab), { askAiSheet(project, scope(), askTab) }, { askAiSheet(project, scope(), askTab, startVoice = true) }))
+                if (!Fresh.on) addView(askAiBar(this@ProjectActivity, AskAi.hint(askTab), { askAiSheet(project, scope(), askTab) }, { askAiSheet(project, scope(), askTab, startVoice = true) }))
                 addView(bottomNav(this@ProjectActivity, gl.map { it.icon to it.name }, gi) {
                     tab = groupTab[it]?.takeIf { id -> id in gl[it].tabs } ?: gl[it].tabs[0]
                     render()
                 })
             },
-            footerExtra = dp(56),
+            footerExtra = if (Fresh.on) 0 else dp(56),
             keepScroll = keep
         )
     }
 
     private fun projectMenu() {
-        val acts = listOf<Pair<String, () -> Unit>>(
+        val acts = listOfNotNull<Pair<String, () -> Unit>>(
+            (t("🗺 Карта знаний", "🗺 Knowledge map") to { KnowledgeMapActivity.open(this, project.id) }).takeIf { Fresh.on },
             t("Импорт видео (канал, плейлист)", "Import videos (channel, playlist)") to { importDialog() },
             t("Переименовать", "Rename") to { renameProject() },
             t("Дублировать", "Duplicate") to {
@@ -245,7 +252,7 @@ class ProjectActivity : LumenBase() {
             },
             t("Удалить (в корзину)", "Delete (to trash)") to { deleteProject() }
         )
-        AlertDialog.Builder(this).setTitle(project.name).setItems(acts.map { it.first }.toTypedArray()) { _, i -> acts[i].second() }.show()
+        Dlg(this).setTitle(project.name).setItems(acts.map { it.first }.toTypedArray()) { _, i -> acts[i].second() }.show()
     }
 
     private fun renameProject() {
@@ -320,7 +327,7 @@ class ProjectActivity : LumenBase() {
             t("Файл TXT / CSV / JSON (транскрипт или комментарии)", "TXT / CSV / JSON file (transcript or comments)"),
             t("Быстрый анализ ссылки (отдельный проект)", "Instant analysis of a link (new project)")
         )
-        AlertDialog.Builder(this).setTitle(t("Импорт", "Import")).setItems(items) { _, which ->
+        Dlg(this).setTitle(t("Импорт", "Import")).setItems(items) { _, which ->
             if (which == 5) {
                 prompt(t("Ссылка на видео, канал или плейлист", "Video, channel or playlist link"), "https://youtube.com/…") { chooseLinkAction(it) }
             } else if (which == 3) {
@@ -358,9 +365,9 @@ class ProjectActivity : LumenBase() {
             busy = ""
             render()
             var onlyTopic = true
-            AlertDialog.Builder(this).setTitle(t("Тренды YouTube", "YouTube trending"))
+            Dlg(this).setTitle(t("Тренды YouTube", "YouTube trending"))
                 .setItems(kiosks.toTypedArray()) { _, w ->
-                    AlertDialog.Builder(this).setTitle(kiosks[w])
+                    Dlg(this).setTitle(kiosks[w])
                         .setMultiChoiceItems(arrayOf(t("Только по теме проекта (ключевые слова)", "Only on-topic (keywords)")), booleanArrayOf(true)) { _, _, on -> onlyTopic = on }
                         .setPositiveButton("OK") { _, _ ->
                             busy = t("Тренды…", "Trending…")
@@ -578,7 +585,7 @@ class ProjectActivity : LumenBase() {
                 }.also { if (k == "marked") markedChip = it }
             }
         )
-        val summary = text(this, "", 13f, bold = true, color = Palette.MUTED).apply {
+        val summary = label(this, "", 13f, bold = true, color = Palette.MUTED).apply {
             minimumHeight = dp(40)
             gravity = Gravity.CENTER_VERTICAL
             setOnClickListener { filtersSheet() }
@@ -590,7 +597,7 @@ class ProjectActivity : LumenBase() {
         fun fill() {
             box.removeAllViews()
             val list = filteredVideos()
-            summary.text = t("Сначала: ${sortName()} ▾ · ${list.size} видео", "Sorted by ${sortName()} ▾ · ${list.size} videos")
+            summary.text = if (Fresh.on) t("Сначала ${sortName()} · ${list.size} видео ▾", "${sortName()} first · ${list.size} videos ▾") else t("Сначала: ${sortName()} ▾ · ${list.size} видео", "Sorted by ${sortName()} ▾ · ${list.size} videos")
             if (list.isEmpty()) {
                 if (total == 0) {
                     val e = Col(this, 0)
@@ -628,7 +635,7 @@ class ProjectActivity : LumenBase() {
             t("Инвертировать выбор (в фильтре)", "Invert selection (in the filter)"),
             t("Удалить из проекта (${marked.size})", "Remove from project (${marked.size})")
         )
-        android.app.AlertDialog.Builder(this).setTitle(t("Выбрано: ", "Selected: ") + marked.size).setItems(items) { _, i ->
+        Dlg(this).setTitle(t("Выбрано: ", "Selected: ") + marked.size).setItems(items) { _, i ->
             when (i) {
                 0 -> {
                     val visible = filteredVideos().map { it.id }
@@ -658,8 +665,8 @@ class ProjectActivity : LumenBase() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = ripple(this@ProjectActivity, roundBg(Palette.CARD, 12f, this@ProjectActivity), Palette.ON_SURFACE)
-            setPadding(dp(4), dp(8), dp(12), dp(8))
+            background = ripple(this@ProjectActivity, roundBg(if (!Fresh.on) Palette.CARD else if (v.marked) Palette.ACCENT_SOFT else 0x00000000, if (Fresh.on) 16f else 12f, this@ProjectActivity), Palette.ON_SURFACE)
+            setPadding(dp(if (Fresh.on) 0 else 4), dp(8), dp(12), dp(8))
         }
         val cb = CheckBox(this).apply {
             isChecked = v.marked
@@ -671,13 +678,13 @@ class ProjectActivity : LumenBase() {
                 onMarkChanged?.invoke()
             }
         }
-        row.addView(cb, LinearLayout.LayoutParams(dp(48), dp(48)))
+        row.addView(cb, LinearLayout.LayoutParams(dp(if (Fresh.on) 40 else 48), dp(48)))
         val img = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = roundBg(Palette.ACCENT_SOFT, 8f, this@ProjectActivity)
             clipToOutline = true
         }
-        row.addView(img, LinearLayout.LayoutParams(dp(112), dp(63)).apply { marginEnd = dp(12) })
+        row.addView(img, LinearLayout.LayoutParams(dp(if (Fresh.on) 104 else 112), dp(if (Fresh.on) 59 else 63)).apply { marginEnd = dp(12) })
         Thumbs.load(img, ThumbUrl.mini(v.id, v.thumb))
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         info.addView(text(this, v.title, 14f, bold = true).apply {
@@ -685,7 +692,12 @@ class ProjectActivity : LumenBase() {
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
         info.addView(text(this, v.channel, 12f, color = Palette.MUTED).apply { isSingleLine = true })
-        val status = buildString {
+        val status = if (Fresh.on) listOfNotNull(Fmt.num(v.views), if (v.uploadMs > 0) Fmt.date(v.uploadMs) else v.uploadText, Fmt.duration(v.duration),
+            when {
+                v.collectError.isNotEmpty() -> t("ошибка сбора", "collection failed")
+                v.collected -> t("собрано", "collected")
+                else -> null
+            }, v.labels.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#$it" }).filter { it.isNotBlank() }.joinToString(" · ") else buildString {
             append(Fmt.num(v.views)).append(" · ").append(if (v.uploadMs > 0) Fmt.date(v.uploadMs) else v.uploadText)
             append(" · ").append(Fmt.duration(v.duration))
             if (v.collected) append("  ✓")
@@ -697,7 +709,7 @@ class ProjectActivity : LumenBase() {
         info.addView(text(this, status, 12f, color = if (v.collectError.isNotEmpty()) Palette.BAD else Palette.MUTED))
         row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
         if (v.url.isNotBlank()) {
-            row.setPadding(dp(4), dp(8), 0, dp(8))
+            row.setPadding(dp(if (Fresh.on) 0 else 4), dp(8), 0, dp(8))
             row.addView(mediaBtn(this, v.url, v.title), LinearLayout.LayoutParams(dp(48), dp(48)))
         }
         row.setOnClickListener {
@@ -840,7 +852,11 @@ class ProjectActivity : LumenBase() {
             return
         }
         val s = Analytics.stats(all)
-        c.card {
+        if (Fresh.on) {
+            c.stats(Fmt.num(s.totalViews.toLong()) to t("просмотров", "views"), Fmt.num(s.avgViews) to t("в среднем", "on average"), Fmt.num(s.comments.toLong()) to t("комментариев", "comments"))
+            c.muted(t("${s.total} видео с ${Fmt.date(s.firstMs)} по ${Fmt.date(s.lastMs)}, с расшифровкой ${s.withTranscript}", "${s.total} videos from ${Fmt.date(s.firstMs)} to ${Fmt.date(s.lastMs)}, with a transcript ${s.withTranscript}"))
+            c.button(t("⤴ Поделиться аналитикой", "⤴ Share the analytics")) { shareAnalytics(all, s) }
+        } else c.card {
             add(text(ctx, Fmt.num(s.totalViews.toLong()) + t(" просмотров", " views"), Type.TITLE_L, bold = true), 0)
             muted(t("Видео: ${s.total} · собрано: ${s.collected} · с расшифровкой: ${s.withTranscript} · комментариев: ${s.comments}",
                 "Videos: ${s.total} · collected: ${s.collected} · transcripts: ${s.withTranscript} · comments: ${s.comments}"))
@@ -1045,7 +1061,7 @@ class ProjectActivity : LumenBase() {
 
         c.h2(t("Чат с проектом", "Chat with project"))
         val q = c.edit(t("Вопрос по собранным данным…", "Ask about the collected data…"), multiline = true)
-        c.button(t("Спросить", "Ask"), style = BtnStyle.TONAL) {
+        c.button(t("Спросить", "Ask"), style = if (Fresh.on) BtnStyle.FILLED else BtnStyle.TONAL) {
             val question = q.text.toString().trim()
             if (question.isEmpty()) return@button
             aiRun(t("Ответ", "Answer"), AiTasks.estimateProject(project, scope)) { AiTasks.chat(project, scope, question) }
@@ -1086,7 +1102,7 @@ class ProjectActivity : LumenBase() {
         reportsBlock(c, base)
         c.h2(t("Файлы данных", "Data files"))
         c.card {
-            add(text(ctx, t("📦 Все артефакты одним файлом", "📦 All artifacts in one file"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("📦 Все артефакты одним файлом", "📦 All artifacts in one file"), Type.TITLE_M, bold = true), 0)
             muted(t("Каналы, видео с цифрами, тегами и описаниями, расшифровки и комментарии, а по желанию — выводы ИИ и данные анализа (граф рекомендаций, ниши, профиль темы, языковая игра…) — в PDF, картинки, HTML, Markdown, текст или JSON. Отправьте друзьям или в любой ИИ.",
                 "Channels, videos with numbers, tags and descriptions, transcripts and comments, and optionally AI results and analysis data (recommendation graph, niches, topic profile, language game…) — as PDF, images, HTML, Markdown, text or JSON. Send it to friends or any AI."))
             button(t("🤖 Всё собранное одним файлом для ИИ ↗", "🤖 Everything in one file for an AI ↗"), style = BtnStyle.FILLED) { artifactsAllForAi(project) }
@@ -1148,7 +1164,7 @@ class ProjectActivity : LumenBase() {
         val day = Fmt.isoDay(System.currentTimeMillis())
         val cfg = Dossier.Config.load()
         c.card {
-            add(text(ctx, t("🗂 AI-досье: каналы и видео", "🗂 AI dossier: channels & videos"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("🗂 AI-досье: каналы и видео", "🗂 AI dossier: channels & videos"), Type.TITLE_M, bold = true), 0)
             muted(t("О чём каждый канал и каждое видео, ключевые тезисы, о чём говорят в комментариях и их настроение, общая картина ниши.",
                 "What every channel and video is about, key points, what viewers say in the comments and their mood, the big picture of the niche."))
             val status = muted(t("Считаю…", "Counting…"))
@@ -1159,13 +1175,13 @@ class ProjectActivity : LumenBase() {
             shareRow(this, "dossier", "$base-dossier-$day")
         }
         c.card {
-            add(text(ctx, t("🗣 Языковая игра аудитории", "🗣 Language game of the audience"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("🗣 Языковая игра аудитории", "🗣 Language game of the audience"), Type.TITLE_M, bold = true), 0)
             muted(t("Как говорит ниша: слова «своих», обороты, формулы названий, обращение, психолингвистика. По этому протоколу AI пишет сценарий видео, подкаста или SEO — здесь или в ИИ-приложении на телефоне.",
                 "How the niche speaks: insider words, phrases, title formulas, address, psycholinguistics. Using this protocol the AI writes a video or podcast script or SEO — here or in an AI app on the phone."))
             button(t("Открыть", "Open"), style = BtnStyle.FILLED) { LangGameActivity.open(this@ProjectActivity, project.id) }
         }
         c.card {
-            add(text(ctx, t("✍️ Свой отчёт (AI)", "✍️ Custom report (AI)"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("✍️ Свой отчёт (AI)", "✍️ Custom report (AI)"), Type.TITLE_M, bold = true), 0)
             muted(t("Напишите, что должно быть в отчёте, и выберите формат: AI соберёт содержание по данным проекта, приложение оформит файл.",
                 "Describe what the report should contain and pick a format: the AI writes the content from the project data, the app lays out the file."))
             val req = edit(t("Например: сравни топ-5 каналов и дай 3 идеи для видео", "E.g. compare the top 5 channels and give 3 video ideas"),
@@ -1185,13 +1201,13 @@ class ProjectActivity : LumenBase() {
             }
         }
         if (RecGraph.load(project.id).nodes.isNotEmpty()) c.card {
-            add(text(ctx, t("🕸 Граф рекомендаций", "🕸 Recommendation graph"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("🕸 Граф рекомендаций", "🕸 Recommendation graph"), Type.TITLE_M, bold = true), 0)
             muted(t("Карта связей, выводы простым языком, графики по шагам и теме, центральные узлы и ключевые связи.",
                 "Map of links, plain-language findings, charts by step and topic, central nodes and key links."))
             shareRow(this, "graph", "$base-graph-$day")
         }
         if (RecGraph.load(project.id, RecGraph.CHANNELS_FILE).nodes.isNotEmpty()) c.card {
-            add(text(ctx, t("📡 Граф каналов", "📡 Channel graph"), Type.TITLE_M, bold = true), 0)
+            add(label(ctx, t("📡 Граф каналов", "📡 Channel graph"), Type.TITLE_M, bold = true), 0)
             muted(t("Какие каналы YouTube связывает между собой: карта, лидеры, взаимные связи, подписчики.",
                 "Which channels YouTube links together: map, leaders, mutual links, subscribers."))
             shareRow(this, "chgraph", "$base-channels-$day")
@@ -1224,7 +1240,7 @@ class ProjectActivity : LumenBase() {
             busy = ""
             render()
             val items = arrayOf(t("Поделиться ↗", "Share ↗"), t("Сохранить в файл", "Save to file"), t("Читать", "Read"))
-            android.app.AlertDialog.Builder(this).setTitle(t("Отчёт готов", "Report is ready")).setItems(items) { _, w ->
+            Dlg(this).setTitle(t("Отчёт готов", "Report is ready")).setItems(items) { _, w ->
                 when (w) {
                     0 -> shareCustom()
                     1 -> saveCustom()
@@ -1282,7 +1298,7 @@ class ProjectActivity : LumenBase() {
 
     private fun saveReport(kind: String, file: String) {
         val items = arrayOf("PDF", t("Картинка PNG", "PNG image"))
-        android.app.AlertDialog.Builder(this).setTitle(t("Сохранить как", "Save as")).setItems(items) { _, w ->
+        Dlg(this).setTitle(t("Сохранить как", "Save as")).setItems(items) { _, w ->
             val pdf = w == 0
             pendingExport = kind + if (pdf) "_pdf" else "_png"
             val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -1307,7 +1323,7 @@ class ProjectActivity : LumenBase() {
             Dossier.Config(25, 8) to t("Подробно: 25 каналов × 8 видео", "Detailed: 25 channels × 8 videos"),
             Dossier.Config(60, 10) to t("Максимум: 60 каналов × 10 видео", "Maximum: 60 channels × 10 videos")
         )
-        android.app.AlertDialog.Builder(this).setTitle(t("Объём досье", "Dossier scope"))
+        Dlg(this).setTitle(t("Объём досье", "Dossier scope"))
             .setItems(presets.map { it.second }.toTypedArray()) { _, w ->
                 val cfg = presets[w].first
                 Dossier.Config.save(cfg)

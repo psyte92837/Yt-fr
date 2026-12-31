@@ -147,7 +147,7 @@ class FreeAiActivity : LumenBase() {
             key.text.toString().trim().takeIf { it.isNotEmpty() }?.let { FreeAiStore.setKey(p.id, it) }
             FreeAiStore.off = if (off) FreeAiStore.off + p.id else FreeAiStore.off - p.id
         }
-        val dlg = AlertDialog.Builder(this).setTitle(p.title).setView(android.widget.ScrollView(this).apply { addView(c.root) })
+        val dlg = Dlg(this).setTitle(p.title).setView(android.widget.ScrollView(this).apply { addView(c.root) })
             .setPositiveButton(t("Сохранить и проверить", "Save & test")) { _, _ ->
                 save()
                 status = t("Проверяю ", "Testing ") + p.title + "…"

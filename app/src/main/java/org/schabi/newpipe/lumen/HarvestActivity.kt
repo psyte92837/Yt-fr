@@ -125,7 +125,7 @@ fun Activity.harvestSetup(text: String, mode: String, onDone: () -> Unit = {}) {
     c.chips(listOf(10, 20, 50, 100, 200).map { n -> chip(this, n.toString()) { count.setText(n.toString()) } })
 
     var started = false
-    val dlg = AlertDialog.Builder(this, dialogTheme()).setTitle(HarvestRules.label(mode))
+    val dlg = Dlg(this, dialogTheme()).setTitle(HarvestRules.label(mode))
         .setView(ScrollView(this).apply { addView(c.root) })
         .setPositiveButton(t("Собрать", "Collect"), null)
         .setNegativeButton(t("Отмена", "Cancel"), null)
@@ -323,7 +323,7 @@ class HarvestActivity : LumenBase() {
             Fmt.num(v.views) + t(" просм.", " views"),
             if (v.uploadMs > 0) Fmt.date(v.uploadMs) else v.uploadText,
             Fmt.duration(v.duration),
-            if (v.subs >= 0) "👥 " + Fmt.num(v.subs) else "",
+            if (v.subs >= 0) (if (Fresh.on) Fmt.num(v.subs) + t(" подп.", " subs") else "👥 " + Fmt.num(v.subs)) else "",
             v.note
         ).filter { it.isNotBlank() }.joinToString(" · "), url = v.url) { openVideo(v.url) }.apply {
         setOnLongClickListener {
@@ -345,7 +345,7 @@ class HarvestActivity : LumenBase() {
     private fun itemMenu(v: HarvestItem) {
         val items = arrayOf(t("Открыть видео", "Open video"), t("Что сделать с видео…", "What to do with the video…"), t("Канал", "Channel"), t("Копировать ссылку", "Copy link"),
             MediaLink.label(MediaAction.BACKGROUND), MediaLink.label(MediaAction.AUDIO), MediaLink.label(MediaAction.VIDEO))
-        AlertDialog.Builder(this).setTitle(v.title).setItems(items) { _, w ->
+        Dlg(this).setTitle(v.title).setItems(items) { _, w ->
             when (w) {
                 0 -> openVideo(v.url)
                 1 -> chooseLinkAction(v.url)
@@ -364,7 +364,7 @@ class HarvestActivity : LumenBase() {
 
     private fun menu(st: HarvestState) {
         val items = arrayOf(t("Открыть как проект", "Open as project"), t("Копировать список", "Copy list"), t("Все проекты", "All projects"))
-        AlertDialog.Builder(this).setItems(items) { _, w ->
+        Dlg(this).setItems(items) { _, w ->
             when (w) {
                 0 -> startActivity(Intent(this, ProjectActivity::class.java).putExtra("id", pid))
                 1 -> {

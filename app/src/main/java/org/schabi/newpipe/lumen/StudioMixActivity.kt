@@ -435,7 +435,11 @@ class StudioMixActivity : LumenBase() {
             finish()
         }, 0)
         if (Prefs.format.isEmpty()) {
-            formatCard(c)
+            if (Fresh.on) {
+                c.h2(t("Какой кадр нужен", "Which frame"))
+                c.item("mobile", t("Вертикальный, 9:16", "Vertical, 9:16"), t("Shorts и Stories", "Shorts and Stories")) { pickFormat(StudioAspect.PORTRAIT) }
+                c.item("tv", t("Горизонтальный, 16:9", "Horizontal, 16:9"), t("Обычное видео", "An ordinary video")) { pickFormat(StudioAspect.LANDSCAPE) }
+            } else formatCard(c)
             page(t("🔀 Микс", "🔀 Mix"), c.root)
             return
         }
@@ -462,6 +466,11 @@ class StudioMixActivity : LumenBase() {
         render()
         toast(if (aspect() == StudioAspect.PORTRAIT) t("Формат 9:16 (Shorts / Stories)", "Format 9:16 (Shorts / Stories)")
         else t("Формат 16:9 (обычное видео)", "Format 16:9 (regular video)"))
+    }
+
+    private fun pickFormat(a: StudioAspect) {
+        Prefs.format = a.id
+        render()
     }
 
     private fun formatCard(c: Col) = c.card {
@@ -589,7 +598,7 @@ class StudioMixActivity : LumenBase() {
                     "Pieces are thinned out or stretched to exactly ${StudioCuts.stamp(target)}; when short, they repeat."))
                 val lack = StudioMix.lackMs(items, target)
                 if (busy.isEmpty() && items.isNotEmpty() && lack > FIT_TOL_MS) {
-                    add(text(ctx, t("⚠ Не хватает ${StudioCuts.stamp(lack)} до ${StudioCuts.stamp(target)}", "⚠ ${StudioCuts.stamp(lack)} short of ${StudioCuts.stamp(target)}"),
+                    add(label(ctx, t("⚠ Не хватает ${StudioCuts.stamp(lack)} до ${StudioCuts.stamp(target)}", "⚠ ${StudioCuts.stamp(lack)} short of ${StudioCuts.stamp(target)}"),
                         14f, bold = true, color = Palette.ACCENT), 6)
                     button(t("🧩 Добрать кусков из видео", "🧩 Take more pieces of the videos"), style = BtnStyle.TONAL) { topUp(target) }
                 }
@@ -1288,7 +1297,7 @@ class StudioMixActivity : LumenBase() {
         val voice = voiceFile.exists()
         if (voice) {
             val ms = voiceMs()
-            add(text(ctx, t("🎙 Своя озвучка ", "🎙 Own voice-over ") + StudioCuts.stamp(ms), 14f, bold = true), 8)
+            add(label(ctx, t("🎙 Своя озвучка ", "🎙 Own voice-over ") + StudioCuts.stamp(ms), 14f, bold = true), 8)
             if (busy.isEmpty() && !rendering()) fitVoiceBlock(this, ms)
             if (busy.isEmpty() && !rendering()) row(
                 btn(ctx, t("🎙 Перезаписать", "🎙 Record again"), style = BtnStyle.TEXT) { startVoice() },
@@ -1451,7 +1460,7 @@ class StudioMixActivity : LumenBase() {
         val total = StudioMix.totalMs(items)
         val diff = voice - total
         if (kotlin.math.abs(diff) > FIT_TOL_MS) {
-            add(text(ctx, t("⚠ Ролик ", "⚠ Video ") + StudioCuts.stamp(total) + t(", озвучка ", ", voice-over ") + StudioCuts.stamp(voice), 14f, bold = true,
+            add(label(ctx, t("⚠ Ролик ", "⚠ Video ") + StudioCuts.stamp(total) + t(", озвучка ", ", voice-over ") + StudioCuts.stamp(voice), 14f, bold = true,
                 color = Palette.ACCENT), 8)
             muted(if (diff < 0) t("Ролик длиннее: в конце будет картинка без голоса. Подогнать под озвучку:", "The video is longer: the end has no voice. Fit to the voice-over:")
             else t("Озвучка длиннее: её конец обрежется. Подогнать под озвучку:", "The voice-over is longer: its end is cut. Fit to the voice-over:"))
@@ -1675,7 +1684,7 @@ class StudioMixActivity : LumenBase() {
 
     /** "📝 Voice-over text": write it or let the AI compose it by the storyboard; it is on the teleprompter while recording. */
     private fun scriptBlock(c: Col) = with(c) {
-        add(text(ctx, t("📝 Текст озвучки", "📝 Voice-over text"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+        add(label(ctx, t("📝 Текст озвучки", "📝 Voice-over text"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
         val sc = script()
         if (sc.isEmpty()) {
             muted(t("Напишите, что скажете, или пусть ИИ составит текст по раскадровке — при записи он будет на суфлёре.",
@@ -2208,7 +2217,7 @@ class StudioMixActivity : LumenBase() {
             }
             val linksE = edit(t("Ещё ссылки на YouTube, по одной в строке", "More YouTube links, one per line"), multiline = true)
             var auto = Prefs.autoVideos
-            add(text(ctx, t("🔎 Сам найти ролики на YouTube — на каждый пункт", "🔎 Find videos on YouTube itself — per point"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
+            add(label(ctx, t("🔎 Сам найти ролики на YouTube — на каждый пункт", "🔎 Find videos on YouTube itself — per point"), Type.LABEL, bold = true, color = Palette.MUTED), 12)
             add(choiceChips(ctx, listOf(0 to t("Нет", "No"), 1 to "1", 3 to "3", 5 to "5"), auto) { auto = it; Prefs.autoVideos = it }, 4)
             muted(t("ИИ составит запрос по каждому пункту, Lumen найдёт видео (до ${Prefs.autoMaxMin} мин) и отдаст их на поиск кадров вместе с выбранными.",
                 "The AI writes a query for each point, Lumen finds videos (up to ${Prefs.autoMaxMin} min) and passes them to the shot search with the chosen ones."))
@@ -2654,7 +2663,7 @@ class StudioMixActivity : LumenBase() {
             setPadding(dp(24), dp(8), dp(24), 0)
             listOf(fromE, lenE).forEach { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         }
-        android.app.AlertDialog.Builder(this).setTitle(t("Отрезок для ${marked.size} клип(ов)", "Piece for ${marked.size} clip(s)")).setView(box)
+        Dlg(this).setTitle(t("Отрезок для ${marked.size} клип(ов)", "Piece for ${marked.size} clip(s)")).setView(box)
             .setPositiveButton("OK") { _, _ ->
                 val from = StudioCuts.parseTime(fromE.text.toString()) ?: 0L
                 val len = (lenE.text.toString().trim().toLongOrNull() ?: 5L).coerceIn(1, StudioCuts.MAX_CLIP_MS / 1000) * 1000

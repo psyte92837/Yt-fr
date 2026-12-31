@@ -335,7 +335,7 @@ class AuditActivity : LumenBase() {
         val others = AuditStore.runs(pid).filter { it.id != run.id }
         if (others.isEmpty()) return toast(t("Нужен ещё один прогон", "Another run is needed"))
         val names = others.map { Fmt.dateTime(it.at) + " · " + AuditConfig.strategyName(it.cfg.strategy) }.toTypedArray()
-        AlertDialog.Builder(this).setTitle(t("Сравнить с", "Compare with")).setItems(names) { _, i ->
+        Dlg(this).setTitle(t("Сравнить с", "Compare with")).setItems(names) { _, i ->
             val o = others[i]
             showText(t("Сравнение прогонов", "Run comparison"), AuditMath.compare(r, AuditMath.report(o), "A: " + run.cfg.strategy, "B: " + o.cfg.strategy) +
                 "\n\nA: " + Fmt.dateTime(run.at) + "\nB: " + Fmt.dateTime(o.at))

@@ -108,7 +108,7 @@ internal fun LumenBase.myVoices(done: () -> Unit): Unit = bottomSheet(t("🎤 М
     for (v in MyVoices.list) {
         p((if (v.kind == MyVoices.COPY) "🎤 " else "🪄 ") + v.name + if (v.about.isBlank()) "" else " — " + v.about.take(120), 15f)
         button(t("🗑 Удалить", "🗑 Delete"), style = BtnStyle.TEXT) {
-            android.app.AlertDialog.Builder(ctx).setTitle(t("Удалить голос «${v.name}»?", "Delete the voice \"${v.name}\"?"))
+            Dlg(ctx).setTitle(t("Удалить голос «${v.name}»?", "Delete the voice \"${v.name}\"?"))
                 .setMessage(t("Он удалится и у Google. Готовые ролики останутся.", "It is deleted at Google too. The videos already made stay."))
                 .setPositiveButton(t("Удалить", "Delete")) { _, _ -> Lumen.async({ MyVoices.delete(v) }, ::err) { toast(t("Удалён", "Deleted")); dismiss(); myVoices(done) } }
                 .setNegativeButton(t("Отмена", "Cancel"), null).show()

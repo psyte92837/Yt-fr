@@ -178,7 +178,7 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
 
     /** Another AI by hand: no key, every request is copied out and the answer pasted back. */
     private fun manualProvider() { with(a) {
-        AlertDialog.Builder(this).setTitle(Provider.MANUAL.title)
+        Dlg(this).setTitle(Provider.MANUAL.title)
             .setMessage(t("Без ключа API. Когда Lumen нужен ИИ, откроется экран запроса: скопируйте его в Gemini, ChatGPT, Claude или любой другой чат, " +
                 "при желании допишите свою просьбу, а ответ скопируйте обратно — Lumen подхватит его из буфера. Можно и «Поделиться → Lumen: ответ ИИ» прямо в приложении ИИ. " +
                 "Ответ проходит те же проверки и исправления, что и ответ по API.",
@@ -265,8 +265,8 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
             Lumen.async({ Llm.listModels(p) }, { err(it) }) { models ->
                 if (models.isEmpty()) return@async toast(t("Список пуст", "Empty list"))
                 val arr = models.toTypedArray()
-                AlertDialog.Builder(this).setTitle(t("Модель", "Model")).setItems(arr) { _, i ->
-                    AlertDialog.Builder(this).setTitle(arr[i])
+                Dlg(this).setTitle(t("Модель", "Model")).setItems(arr) { _, i ->
+                    Dlg(this).setTitle(arr[i])
                         .setPositiveButton(t("Быстрая", "Fast")) { _, _ -> fast.setText(arr[i]) }
                         .setNegativeButton(t("Умная", "Smart")) { _, _ -> smart.setText(arr[i]) }
                         .setNeutralButton(t("Обе", "Both")) { _, _ ->
@@ -277,7 +277,7 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
             }
         }
         val scroll = android.widget.ScrollView(this).apply { addView(c.root) }
-        val dlg = AlertDialog.Builder(this).setTitle(p.title).setView(scroll)
+        val dlg = Dlg(this).setTitle(p.title).setView(scroll)
             .setPositiveButton(t("Сохранить и сделать активным", "Save & make active")) { _, _ ->
                 saveFields()
                 Settings.activeProvider = p.name
@@ -335,7 +335,7 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
                             setPadding(dp(24), dp(8), dp(24), 0)
                             addView(e, LinearLayout.LayoutParams(-1, -2))
                         }
-                        AlertDialog.Builder(this@with).setTitle(t("Имя ключа ", "Name of the key ") + GeminiKeys.mask(k)).setView(box)
+                        Dlg(this@with).setTitle(t("Имя ключа ", "Name of the key ") + GeminiKeys.mask(k)).setView(box)
                             .setPositiveButton(t("Сохранить", "Save")) { _, _ -> GeminiPool.setName(k, e.text.toString()); reopen() }
                             .setNegativeButton(t("Отмена", "Cancel"), null).show()
                     }
@@ -383,7 +383,7 @@ class AiSettings(private val a: LumenBase, private val rerender: () -> Unit) {
                         }
                     }.joinToString("\n")
                 }, { err(it) }) { report ->
-                    AlertDialog.Builder(this@with).setTitle(t("Ключи Gemini", "Gemini keys")).setMessage(report)
+                    Dlg(this@with).setTitle(t("Ключи Gemini", "Gemini keys")).setMessage(report)
                         .setPositiveButton("OK", null).show()
                 }
             }

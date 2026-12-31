@@ -254,7 +254,8 @@ class TtsActivity : LumenBase() {
         val arrow = text(this, "", 18f, color = Palette.MUTED)
         fun show(o: Boolean) {
             body.root.visibility = if (o) View.VISIBLE else View.GONE
-            arrow.text = if (o) "▴" else "▾"
+            if (!Fresh.on) arrow.text = if (o) "▴" else "▾"
+            else arrow.setCompoundDrawablesRelativeWithIntrinsicBounds(SymDrawable(this, if (o) "keyboard_arrow_up" else "keyboard_arrow_down", Palette.MUTED, 22), null, null, null)
         }
         var opened = open
         val head = LinearLayout(this).apply {

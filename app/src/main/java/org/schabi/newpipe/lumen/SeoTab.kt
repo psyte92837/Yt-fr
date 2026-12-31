@@ -18,7 +18,7 @@ fun ProjectActivity.seoTab(c: Col) {
     // ---------------- context
     c.h2(t("Контекст", "Context"))
     fun field(hint: String, value: String, multiline: Boolean = false, set: (String) -> Unit) {
-        c.add(text(this, hint, Type.LABEL, bold = true, color = Palette.MUTED), 12)
+        if (!Fresh.on) c.add(text(this, hint, Type.LABEL, bold = true, color = Palette.MUTED), 12)
         c.edit(hint, value, multiline).addTextChangedListener(SimpleWatcher {
             set(it)
             save()
@@ -87,7 +87,7 @@ fun ProjectActivity.seoTab(c: Col) {
             btn(this, t("Добавить в запросы проекта", "Add to project queries"), style = BtnStyle.OUTLINED) {
                 val options = kws.map { it.optString("q") }.distinct()
                 val checked = BooleanArray(options.size)
-                android.app.AlertDialog.Builder(this).setTitle(t("Какие добавить?", "Which to add?"))
+                Dlg(this).setTitle(t("Какие добавить?", "Which to add?"))
                     .setMultiChoiceItems(options.toTypedArray(), checked) { _, w, on -> checked[w] = on }
                     .setPositiveButton("OK") { _, _ ->
                         options.filterIndexed { i, _ -> checked[i] }.forEach { if (it !in project.queries) project.queries.add(it) }

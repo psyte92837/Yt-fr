@@ -248,7 +248,7 @@ class RetellTest {
             val jump = l.toList().zipWithNext().maxOf { (a, b) -> Math.abs(a - b) }
             assertTrue("${m.id} seam", Math.abs(l.first() - l.last()) <= jump)
             if (m.id == m.group) assertEquals(rate * 3, RetellMusic.render(m, 3000, rate).size)
-            System.getenv("LUMEN_TUNES")?.let { d -> RemakeRetell.wav(java.io.File(d, m.id + ".wav"), l, rate) }
+            System.getenv("LUMEN_TUNES")?.let { d -> MusicMix.wav(java.io.File(d, m.id + ".wav"), l, rate) }
             "music ${m.id}: rms ${rms.average().toInt()} of ${rms.min().toInt()}..${rms.max().toInt()}"
         }.toList()
         System.getenv("LUMEN_RETELL_PAGE")?.let { println(said.joinToString("\n")) }

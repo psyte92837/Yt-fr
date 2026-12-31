@@ -713,7 +713,7 @@ fun <T> spin(ctx: Context, options: List<Pair<T, String>>, selected: T, onSelect
 }
 
 /** M3 filter/assist chip. */
-fun chip(ctx: Context, s: String, selected: Boolean = false, onClick: (() -> Unit)? = null): TextView = (if (Fresh.on) LumenLabel(ctx, 18, lone = true,
+fun chip(ctx: Context, s: String, selected: Boolean = false, onClick: (() -> Unit)? = null): TextView = (if (Fresh.on) LumenLabel(ctx, 18, lone = s != "🔁" && s != "⟦⟧",
     forced = if (selected && onClick != null && !A11yText.glyphOnly(s) && s[0] != '+') "check" else null) else TextView(ctx)).apply {
     text = s
     textSize = sp(14f)

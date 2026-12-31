@@ -59,7 +59,7 @@ object Fresh {
 
     /** Characters that lead a label as decoration: arrows, technical signs, shapes, dingbats, emoji — not punctuation, maths or money. */
     private fun deco(cp: Int) = cp == 0xFE0F || cp == 0x200D || cp == 0x20E3 || cp == 0xFF0B || cp in 0x2190..0x21FF ||
-        cp in 0x2300..0x23FF || cp in 0x2500..0x2604 || cp in 0x2606..0x27BF || cp in 0x2900..0x2BFF || cp in 0x1F000..0x1FAFF
+        cp in 0x2300..0x23FF || cp in 0x2500..0x2604 || cp in 0x2606..0x27BF || cp in 0x27E6..0x27FF || cp in 0x2295..0x229F || cp == 0x2261 || cp == 0x2039 || cp == 0x203A || cp in 0x2900..0x2BFF || cp in 0x1F000..0x1FAFF
 
     /** "🔎 Найти  →" → ("🔎", "Найти"): the leading sign and the words; the sign is null when there is none. */
     fun split(s: String): Pair<String?, String> {
@@ -233,6 +233,16 @@ fun label(ctx: Context, s: String, size: Float = Type.BODY, bold: Boolean = fals
         textSize = sp(size)
         setTextColor(color)
         setLineSpacing(0f, 1.15f)
+        if (bold) typeface = Type.medium
+        A11yText.label(s)?.let { contentDescription = it }
+    }
+
+/** A lone sign of a tool ("✂", "⏸"): the symbol in the new look, the sign itself in the classic one; follows later changes of the text. */
+fun glyph(ctx: Context, s: String, size: Float, bold: Boolean = false, color: Int = Palette.ON_SURFACE): TextView =
+    if (!Fresh.on) text(ctx, s, size, bold, color) else LumenLabel(ctx, size.toInt() + 4, lone = false).apply {
+        textSize = sp(size)
+        setTextColor(color)
+        text = s
         if (bold) typeface = Type.medium
         A11yText.label(s)?.let { contentDescription = it }
     }

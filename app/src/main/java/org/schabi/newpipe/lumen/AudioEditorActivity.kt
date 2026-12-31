@@ -398,7 +398,7 @@ class AudioEditorActivity : LumenBase() {
             setPadding(dp(8), dp(4), dp(8), 0)
         }
         row.addView(iconBtn(this, "⏮") { cursor = 0; wave?.scrollTo(0); wave?.invalidate(); if (player.playing) play(0, player.loop) else updateTime() }, LinearLayout.LayoutParams(dp(44), dp(44)))
-        playBtn = text(this, if (player.playing) "⏸" else "▶", 22f, bold = true, color = Palette.ON_ACCENT).apply {
+        playBtn = glyph(this, if (player.playing) "⏸" else "▶", 22f, bold = true, color = Palette.ON_ACCENT).apply {
             gravity = Gravity.CENTER
             background = ripple(this@AudioEditorActivity, roundBg(Palette.ACCENT, 24f, this@AudioEditorActivity), Palette.ON_ACCENT)
             contentDescription = t("Играть или пауза", "Play or pause")
@@ -493,7 +493,7 @@ class AudioEditorActivity : LumenBase() {
                     gravity = Gravity.CENTER
                     setPadding(dp(4), dp(8), dp(4), dp(8))
                     background = ripple(this@AudioEditorActivity, roundBg(Palette.CARD, 14f, this@AudioEditorActivity), Palette.ON_SURFACE)
-                    addView(text(this@AudioEditorActivity, emoji, 20f).apply { gravity = Gravity.CENTER })
+                    addView(glyph(this@AudioEditorActivity, emoji, 20f).apply { gravity = Gravity.CENTER })
                     addView(text(this@AudioEditorActivity, label, 12f, bold = true).apply { gravity = Gravity.CENTER; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
                     contentDescription = label
                     setOnClickListener { act() }

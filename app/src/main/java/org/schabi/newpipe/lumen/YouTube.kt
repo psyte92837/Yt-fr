@@ -28,7 +28,7 @@ object YouTube {
 
     private fun pause() = Par.gate()
 
-    private fun toVideo(it: StreamInfoItem, query: String): Video? {
+    internal fun toVideo(it: StreamInfoItem, query: String): Video? {
         val id = YtQuery.videoIdFromUrl(it.url) ?: return null
         val thumb = it.thumbnails.maxByOrNull { img -> img.width }?.url ?: ""
         return Video(

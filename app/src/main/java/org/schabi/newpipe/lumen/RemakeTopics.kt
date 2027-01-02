@@ -133,6 +133,7 @@ object TopicLogic {
         val names = ArrayList<String>()
         for (x in s.lines().map { it.trim().trimEnd('/') }.filter { it.isNotEmpty() }) when {
             x.startsWith("@") && ' ' !in x -> links += "https://www.youtube.com/$x"
+            "youtube.com/" in x && PlaylistText.playlistOf(if (x.startsWith("http")) x else "https://$x") != null -> links += PlaylistText.playlistOf(if (x.startsWith("http")) x else "https://$x")!!
             "youtube.com/" in x -> links += (if (x.startsWith("http")) x else "https://$x").substringBefore('?').removeSuffix("/shorts").removeSuffix("/videos").removeSuffix("/featured")
             else -> names += x
         }

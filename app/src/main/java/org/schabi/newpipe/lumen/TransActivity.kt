@@ -184,7 +184,7 @@ class TransActivity : LumenBase() {
     // ---------- new translation ----------
 
     private fun make(c: Col) {
-        edit = c.edit(t("Ссылка на видео YouTube", "Link of a YouTube video"), link)
+        edit = c.edit(t("Ссылка на видео, канал или плейлист YouTube", "Link of a YouTube video, channel or playlist"), link)
         c.button(t("Скачать с переводом", "Download with a translation"), primary = true) { start() }
         running(c)
         form.build(c)
@@ -206,7 +206,7 @@ class TransActivity : LumenBase() {
 
     private fun start() {
         keep()
-        val u = MediaLink.playable(link.trim()) ?: return toast(t("Вставьте ссылку на видео YouTube", "Paste a link of a YouTube video"))
+        val u = MediaLink.playable(link.trim()) ?: return TransLink.of(link)?.let { TransLink.sheet(this, it) } ?: toast(t("Вставьте ссылку на видео YouTube", "Paste a link of a YouTube video"))
         askNotifications(this)
         DubJob.start(this, u, "")
         link = ""
@@ -220,6 +220,11 @@ class TransActivity : LumenBase() {
         c.muted(t("Lumen сам соберёт ролики по вашим условиям, переведёт их в фоне и сложит в галерею. Например: 30 шортсов Joe Dispenza от 1 млн просмотров, с субтитрами.",
             "Lumen gathers videos by your conditions, translates them in the background and puts them in the gallery. For example: 30 Shorts of Joe Dispenza with over 1M views, with subtitles."))
         c.button(t("Новое задание", "New job"), primary = true) { startActivity(TransJobActivity.intent(this)) }
+        c.button(t("Из канала или плейлиста", "From a channel or a playlist"), style = BtnStyle.TONAL) {
+            prompt(t("Канал или плейлист", "A channel or a playlist"), t("Ссылка или @имя", "A link or @name"), TransLink.of(TransUi.pasted(this)).orEmpty()) { s ->
+                TransLink.of(s)?.let { TransLink.sheet(this, it) } ?: toast(t("Это не ссылка на канал или плейлист", "Not a link of a channel or a playlist"))
+            }
+        }
         if (loaded && jobs.isEmpty()) c.empty(t("Заданий пока нет", "No jobs yet"), t("Создайте первое: что искать, сколько и с какими условиями", "Make the first one: what to look for, how many and with what conditions"))
         for (x in jobs) c.item(if (x.finding || x.waiting + x.running > 0) "autorenew" else if (x.bad > 0) "error" else "view_list", x.j.name, TransJobActivity.about(x) +
             when (x.j.repeat) { "h6" -> t("\nкаждые 6 часов", "\nevery 6 hours"); "day" -> t("\nкаждый день", "\nevery day"); "week" -> t("\nкаждую неделю", "\nevery week"); else -> "" }) { startActivity(TransJobActivity.intent(this, x.id)) }

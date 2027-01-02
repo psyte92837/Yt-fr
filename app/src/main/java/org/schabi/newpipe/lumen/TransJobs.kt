@@ -39,7 +39,11 @@ data class TJob(
     val repeat: String = "",
     /** Gemini words the queries in the languages of the videos. */
     val ai: Boolean = true, val queries: List<String> = emptyList(), val queriesFor: String = "",
-    val opt: Dub.Opt = Dub.Opt()
+    val opt: Dub.Opt = Dub.Opt(),
+    /** More limits, 0 — none: views at most, subscribers of the channel, minutes of all videos of one run together. */
+    val maxViews: Long = 0, val minSubs: Long = 0, val maxSubs: Long = 0, val totalMin: Int = 0,
+    /** The same video uploaded again. */
+    val noCopies: Boolean = true
 ) {
     val name: String get() = title.ifBlank { query }.ifBlank { channels.lines().firstOrNull { it.isNotBlank() }.orEmpty().trim().trimEnd('/').substringAfterLast('/') }.ifBlank { t("Задание", "Job") }
     val queryKey: String get() = "$query|$lang|${opt.target}"
@@ -47,14 +51,15 @@ data class TJob(
     fun json(): String = JSONObject().put("title", title).put("query", query).put("channels", channels).put("kind", kind).put("count", count).put("minViews", minViews)
         .put("period", period).put("from", from).put("to", to).put("minSec", minSec).put("maxSec", maxSec).put("lang", lang).put("must", must).put("stop", stop).put("sort", sort)
         .put("minSpeed", minSpeed).put("perChannel", perChannel).put("skipKnown", skipKnown).put("auto", auto).put("repeat", repeat).put("ai", ai).put("queries", JSONArray(queries)).put("queriesFor", queriesFor)
-        .put("opt", Dub.optJson(opt)).toString()
+        .put("opt", Dub.optJson(opt)).put("maxViews", maxViews).put("minSubs", minSubs).put("maxSubs", maxSubs).put("totalMin", totalMin).put("noCopies", noCopies).toString()
 
     companion object {
         fun from(s: String): TJob = runCatching { JSONObject(s) }.getOrDefault(JSONObject()).let { o ->
             TJob(o.optString("title"), o.optString("query"), o.optString("channels"), o.optString("kind", JobLogic.SHORTS), o.optInt("count", 30).coerceIn(1, JobLogic.MAX_COUNT), o.optLong("minViews"),
                 o.optString("period", "any"), o.optString("from"), o.optString("to"), o.optInt("minSec"), o.optInt("maxSec"), o.optString("lang"), o.optString("must"), o.optString("stop"),
                 o.optString("sort", "views"), o.optLong("minSpeed"), o.optInt("perChannel"), o.optBoolean("skipKnown", true), o.optBoolean("auto", true), o.optString("repeat"), o.optBoolean("ai", true),
-                o.optJSONArray("queries")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(), o.optString("queriesFor"), Dub.optOf(o.optString("opt")))
+                o.optJSONArray("queries")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(), o.optString("queriesFor"), Dub.optOf(o.optString("opt")),
+                o.optLong("maxViews"), o.optLong("minSubs"), o.optLong("maxSubs"), o.optInt("totalMin"), o.optBoolean("noCopies", true))
         }
     }
 }
@@ -68,8 +73,10 @@ object JobLogic {
     const val SHORTS = "shorts"
     const val VIDEO = "video"
     const val ANY = "any"
-    const val MAX_COUNT = 200
+    const val MAX_COUNT = 500
     const val RISE = "rise"
+    /** Yandex takes nothing longer. */
+    const val LONGEST = 4 * 3600
     private const val HOUR = 3_600_000L
     private const val DAY = 24 * HOUR
 
@@ -126,11 +133,13 @@ object JobLogic {
         val must = TopicLogic.words(j.must)
         return when {
             v.views in 0 until j.minViews -> "views"
+            j.maxViews > 0 && v.views > j.maxViews -> "famous"
+            v.subs >= 0 && (v.subs < j.minSubs || j.maxSubs > 0 && v.subs > j.maxSubs) -> "subs"
             j.sort == RISE && v.speed in 0 until j.minSpeed -> "speed"
             v.upMs > 0 && (v.upMs < from || to in 1..v.upMs) -> "date"
             // YouTube counts vertical videos up to three minutes as Shorts
             j.kind == SHORTS && !v.short && v.sec > TopicLogic.SHORTS_SEC || j.kind == VIDEO && v.short -> "kind"
-            v.sec > 0 && (v.sec < j.minSec || j.maxSec > 0 && v.sec > j.maxSec) -> "length"
+            v.sec > 0 && (v.sec < j.minSec || j.maxSec > 0 && v.sec > j.maxSec || v.sec > LONGEST) -> "length"
             must.isNotEmpty() && must.none { it in text } || TopicLogic.words(j.stop).any { it in text } -> "words"
             speech.isNotEmpty() && (if (j.lang.isNotEmpty()) speech != j.lang else speech == j.opt.target && j.opt.source == Dub.AUTO) -> "lang"
             else -> ""
@@ -139,6 +148,10 @@ object JobLogic {
 
     fun whyName(w: String): String = when (w) {
         "views" -> t("мало просмотров", "too few views")
+        "famous" -> t("слишком много просмотров", "too many views")
+        "subs" -> t("не тот размер канала", "another size of the channel")
+        "copy" -> t("повторы", "repeated uploads")
+        "total" -> t("сверх общей длительности", "over the total length")
         "speed" -> t("растут медленно", "growing slowly")
         "date" -> t("не тот период", "another period")
         "kind" -> t("не тот формат", "another format")
@@ -147,6 +160,31 @@ object JobLogic {
         "lang" -> t("не тот язык", "another language")
         "channel" -> t("много с одного канала", "too many of one channel")
         else -> t("не открылись", "did not open")
+    }
+
+    /** The same title and, to a couple of seconds, the same length: one video uploaded again. */
+    fun isCopy(a: JobVideo, b: JobVideo): Boolean = a.sec > 0 && Math.abs(a.sec - b.sec) <= 2 && plain(a.title).let { it.length >= 8 && it == plain(b.title) }
+    private fun plain(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /** As many of [l] as fit into [TJob.totalMin], in its order; those too long for what is left are passed over. */
+    fun within(j: TJob, l: List<JobVideo>, need: Int): List<JobVideo> {
+        var left = if (j.totalMin > 0) j.totalMin * 60L else Long.MAX_VALUE
+        return l.filter { v -> (maxOf(0, v.sec) <= left).also { if (it) left -= maxOf(0, v.sec) } }.take(need)
+    }
+
+    /** The limits in force, in words. */
+    fun limits(j: TJob): List<String> = listOfNotNull(
+        if (j.minSec > 0 || j.maxSec > 0) t("длина ", "length ") + listOfNotNull(j.minSec.takeIf { it > 0 }?.let { t("от ", "from ") + secs(it) }, j.maxSec.takeIf { it > 0 }?.let { t("до ", "to ") + secs(it) }).joinToString(" ") else null,
+        if (j.maxViews > 0) t("просмотров до ", "views up to ") + Fmt.num(j.maxViews) else null,
+        if (j.minSubs > 0 || j.maxSubs > 0) t("подписчиков ", "subscribers ") + listOfNotNull(j.minSubs.takeIf { it > 0 }?.let { t("от ", "from ") + Fmt.num(it) }, j.maxSubs.takeIf { it > 0 }?.let { t("до ", "to ") + Fmt.num(it) }).joinToString(" ") else null,
+        if (j.lang.isNotEmpty()) t("язык: ", "language: ") + Dub.langName(j.lang) else null,
+        if (j.must.isNotBlank()) t("есть слова: ", "with words: ") + j.must else null, if (j.stop.isNotBlank()) t("без слов: ", "without words: ") + j.stop else null,
+        if (j.perChannel > 0) t("с канала до ${j.perChannel}", "up to ${j.perChannel} of a channel") else null, if (j.totalMin > 0) t("всего до ", "up to ") + secs(j.totalMin * 60) + t("", " in total") else null)
+
+    fun secs(s: Int): String = when {
+        s < 60 || s % 60 != 0 && s < 300 -> "$s " + t("с", "s")
+        s >= 3600 && s % 3600 == 0 -> "${s / 3600} " + t("ч", "h")
+        else -> "${s / 60} " + t("мин", "min")
     }
 
     /** When a repeated job runs next, 0 — never by itself. */
@@ -257,8 +295,30 @@ object TransJobs {
             TransDb.log(n + " → " + (c?.first?.let { it.name + " " + it.url } ?: t("канал не найден", "no channel found")), bad = c == null)
             c?.first?.url
         }
-        fun channel(u: String): List<Video> = (when (j.kind) { JobLogic.SHORTS -> listOf(true); JobLogic.VIDEO -> listOf(false); else -> listOf(true, false) }).flatMap { shorts ->
-            val l = YouTube.importList(u, deep, JobLogic.filters(j, now, deep), stop, shorts = shorts) { n -> cancelled(); say(t("Смотрю канал: $n видео", "Reading the channel: $n videos")) }
+        /** The list as YouTube itself orders it; the popular ones are read only as far as needed. */
+        fun feed(u: String, shorts: Boolean, top: Boolean): List<Video> {
+            val f = ListFeed(u, shorts, top)
+            val l = ArrayList<Video>()
+            while (!f.ended && l.size < deep) {
+                BgTasks.checkpoint()
+                val p = NetWait.run(cancelled, say) { f.next() }
+                l += p
+                say((if (f.playlist) t("Смотрю плейлист: ", "Reading the playlist: ") else t("Смотрю канал: ", "Reading the channel: ")) + t("${l.size} видео", "${l.size} videos"))
+                // some of the found will not pass the check of their pages
+                if (f.popular && (l.count { fits(it) } >= need * 2 + 20 || p.isNotEmpty() && p.all { it.views in 0 until j.minViews })) break
+            }
+            if (j.title.isBlank() && j.query.isBlank() && f.title.isNotBlank()) TransDb.job(id)?.let { if (it.j.title.isBlank()) TransDb.saveJob(id, it.j.copy(title = f.title.take(80))) }
+            return l
+        }
+        fun channel(u: String): List<Video> = if (ListFeed.isPlaylist(u)) feed(u, false, false) else (when (j.kind) { JobLogic.SHORTS -> listOf(true); JobLogic.VIDEO -> listOf(false); else -> listOf(true, false) }).flatMap { shorts ->
+            fun old() = YouTube.importList(u, deep, JobLogic.filters(j, now, deep), stop, shorts = shorts) { n -> cancelled(); say(t("Смотрю канал: $n видео", "Reading the channel: $n videos")) }
+            val top = j.sort == "views" && from <= 0
+            // ordinary videos have their dates only in the list of the extractor
+            val l = if (!shorts && !top) old() else try { feed(u, shorts, top) } catch (e: Exception) {
+                if (e is CancellationException || e is InterruptedException || task.cancelled || NetWait.isDrop(e) || YtBlock.isBotCheck(e)) throw e
+                TransDb.log(u + ": " + e.message, bad = true)
+                old()
+            }
             // the lists of Shorts have no dates: the end of the period is found by a few pages, not by all of them
             if (from <= 0 || l.size < 8 || l.any { it.uploadMs > 0 }) l else l.take(JobLogic.older(l.size, from) { i -> BgTasks.checkpoint(); runCatching { WatchNext.get(l[i].id).uploadMs.takeIf { it > 0 } }.getOrNull() })
         }
@@ -306,7 +366,7 @@ object TransJobs {
         val good = ArrayList<JobVideo>()
         val of = HashMap<String, Int>()
         var cut: Throwable? = null
-        for (part in order.take(PAGES).chunked(8)) {
+        for (part in order.take(maxOf(PAGES, need * 2)).chunked(8)) {
             if (read >= minOf(blind.size, PAGES / 2) && good.size >= want || cut != null) break
             read += part.size
             say(t("Проверяю видео: подходит ${minOf(good.size, need)} из $need", "Checking the videos: ${minOf(good.size, need)} of $need fit"))
@@ -331,13 +391,16 @@ object TransJobs {
                 var why = JobLogic.why(j, v, VideoLang.code(p.speech), now)
                 val ch = v.channel.lowercase()
                 if (why.isEmpty() && j.perChannel > 0 && ch.isNotEmpty() && (of[ch] ?: 0) >= j.perChannel) why = "channel"
+                if (why.isEmpty() && j.noCopies && good.any { JobLogic.isCopy(it, v) }) why = "copy"
                 if (why.isNotEmpty()) { out[why] = (out[why] ?: 0) + 1; continue }
                 of[ch] = (of[ch] ?: 0) + 1
                 good += v
             }
             BgTasks.checkpoint()
         }
-        val list = JobLogic.sorted(j, good).take(need)
+        val fit = JobLogic.sorted(j, good)
+        val list = JobLogic.within(j, fit, need)
+        if (list.size < minOf(need, fit.size)) out["total"] = minOf(need, fit.size) - list.size
         val why = out.entries.sortedByDescending { it.value }.joinToString("") { " · " + JobLogic.whyName(it.key) + ": " + it.value }
         if (list.isEmpty()) {
             cut?.let { throw it }

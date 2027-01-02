@@ -518,7 +518,7 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
         t("💾 Сохранить ссылки плейлиста в файл", "💾 Save the playlist's links to a file") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.SAVE); onDone() },
         t("📝 Ссылки + расшифровки всех видео в файл", "📝 Links + transcripts of all videos to a file") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.TRANSCRIPTS); onDone() },
         t("↗ Поделиться файлом: ссылки, названия и расшифровки", "↗ Share a file: links, titles and transcripts") to { PlaylistLinksActivity.open(this, playlist, PlaylistLinksActivity.SHARE); onDone() }
-    )
+    ) + TransLink.actions(this, playlist).map { (s, f) -> s to { f(); onDone() } }
     val many = LinkList.videoIds(text)
     if (many.size >= 2 && playlist == null) {
         val actions = listOf<Pair<String, () -> Unit>>(
@@ -555,7 +555,7 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
         t("📕 Книга жалоб по теме канала", "📕 Book of complaints on the channel's topic") to { complaintsSetup(link.url, onDone) },
         t("😣 Боли и кейсы зрителей канала", "😣 Pains and cases of the channel's viewers") to { QuickAnalysis.start(this, link.url, "pains"); onDone() },
         t("📺 Только похожие каналы по теме", "📺 Only similar channels on the topic") to { harvestSetup(link.url, "channels", onDone) }
-    ) else listOf(
+    ) + TransLink.actions(this, link.url).map { (s, f) -> s to { f(); onDone() } } else listOf(
         t("▶ Смотреть в плеере Lumen", "▶ Watch in the Lumen player") to { PlayerActivity.open(this, link.url); onDone() },
         t("💬 Сводка комментариев + чат с AI", "💬 Comment digest + AI chat") to { QuickAnalysis.start(this, link.url, CommentDigest.MODE); onDone() },
         t("📕 Книга жалоб: на что жалуются люди по теме", "📕 Book of complaints: what people of this topic complain about") to { complaintsSetup(link.url, onDone) },

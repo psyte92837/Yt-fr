@@ -325,4 +325,46 @@ class TransTest {
         assertEquals("a & b\n<c> 'd'", TransFile.plain("a &amp; b<br/>&lt;c&gt; &#39;d&#x27;"))
         assertFalse("<" in TransFile.plain("<script>x</script>"))
     }
+
+    @Test
+    fun listsOfChannels() {
+        fun m(vararg p: Pair<String, Any?>) = mapOf(*p)
+        val card = m("lockupViewModel" to m("contentId" to "2nAC-3HqXCA", "contentImage" to m("overlays" to listOf(m("thumbnailBadgeViewModel" to m("text" to "8:08")))),
+            "metadata" to m("lockupMetadataViewModel" to m("title" to m("content" to "GOLOV-20"), "metadata" to m("contentMetadataViewModel" to m("metadataRows" to listOf(
+                m("metadataParts" to listOf(m("text" to m("content" to "4.1M views")), m("text" to m("content" to "6 years ago")))))))))))
+        val v = FeedCards.videos(listOf(card, card)).single()
+        assertEquals("GOLOV-20", v.title)
+        assertEquals(4_100_000L, v.views)
+        assertEquals(488L, v.duration)
+        assertEquals(3723L, FeedCards.seconds("1:02:03"))
+        assertNull(FeedCards.seconds("LIVE"))
+        fun chip(s: String, k: String) = m("chipViewModel" to m("text" to s, "tapCommand" to m("innertubeCommand" to m("continuationCommand" to m("token" to k)))))
+        assertEquals("b", FeedCards.popular(listOf(chip("Latest", "a"), chip("Popular", "b"))))
+        assertNull(FeedCards.popular(listOf(chip("Latest", "a"))))
+        assertEquals("https://www.youtube.com/@drjoedispenza", TransLink.of("Канал https://youtube.com/@drjoedispenza?si=abc"))
+        assertEquals("https://www.youtube.com/@drjoedispenza", TransLink.of(" @drjoedispenza "))
+        assertEquals("https://www.youtube.com/playlist?list=PL123", TransLink.of("https://www.youtube.com/watch?v=2nAC-3HqXCA&list=PL123"))
+        assertNull(TransLink.of("https://youtu.be/2nAC-3HqXCA"))
+    }
+
+    @Test
+    fun limitsOfJobs() {
+        val now = 1_767_000_000_000L
+        fun v(sec: Long, title: String = "Ten steps to sleep", views: Long = 500, subs: Long = 100) = JobVideo("a$sec", title, views = views, sec = sec, subs = subs)
+        val j = TJob(kind = JobLogic.ANY, maxSec = 1200, maxViews = 1000, minSubs = 50, maxSubs = 200, totalMin = 30, noCopies = false)
+        assertEquals(j, TJob.from(j.json()))
+        assertEquals("", JobLogic.why(j, v(1200), "", now))
+        assertEquals("length", JobLogic.why(j, v(1201), "", now))
+        assertEquals("famous", JobLogic.why(j, v(60, views = 1001), "", now))
+        assertEquals("subs", JobLogic.why(j, v(60, subs = 201), "", now))
+        assertEquals("subs", JobLogic.why(j, v(60, subs = 49), "", now))
+        assertEquals("", JobLogic.why(j, v(60, subs = -1), "", now))
+        assertEquals("length", JobLogic.why(TJob(kind = JobLogic.ANY), v(5 * 3600L), "", now))
+        assertEquals(listOf(1000L, 600L), JobLogic.within(j, listOf(v(1000), v(1100), v(600), v(500)), 10).map { it.sec })
+        assertEquals(2, JobLogic.within(TJob(), listOf(v(1), v(2), v(3)), 2).size)
+        assertTrue(JobLogic.isCopy(v(60), v(61, "TEN steps — to sleep!")))
+        assertFalse(JobLogic.isCopy(v(60), v(90)))
+        assertFalse(JobLogic.isCopy(v(-1), v(-1)))
+        assertEquals(listOf("https://www.youtube.com/playlist?list=PL1", "https://www.youtube.com/@a"), TopicLogic.channels("https://www.youtube.com/playlist?list=PL1&si=x\nhttps://www.youtube.com/@a?si=x").first)
+    }
 }

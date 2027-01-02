@@ -158,8 +158,10 @@ class DubShareActivity : LumenBase() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         url = Regex("""https?://\S+""").findAll(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()).map { it.value }.firstOrNull { YtQuery.videoIdFromUrl(it) != null }.orEmpty()
+        val list = TransLink.of(intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+        if (url.isEmpty() && list != null) return TransLink.sheet(this, list) { finish() }
         if (url.isEmpty()) {
-            toast(t("Нет ссылки на видео YouTube", "No YouTube video link"))
+            toast(t("Нет ссылки на видео, канал или плейлист YouTube", "No link of a YouTube video, channel or playlist"))
             return finish()
         }
         title = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
@@ -177,6 +179,7 @@ class DubShareActivity : LumenBase() {
                 TransActivity.open(this@DubShareActivity, url)
                 dismiss()
             }
+            if (list != null) for ((s, f) in TransLink.actions(this@DubShareActivity, list)) button(s.substringAfter(' '), style = BtnStyle.TEXT) { f(); dismiss() }
         }
         Lumen.async({
             val i = org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(org.schabi.newpipe.extractor.ServiceList.YouTube, url)

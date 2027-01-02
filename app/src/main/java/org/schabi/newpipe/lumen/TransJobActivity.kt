@@ -17,6 +17,24 @@ class TransJobActivity : LumenBase() {
     companion object {
         fun intent(ctx: Context, id: Long = 0): Intent = Intent(ctx, TransJobActivity::class.java).putExtra("id", id)
 
+        /** A new job with the form already filled in. */
+        fun intent(ctx: Context, j: TJob): Intent = intent(ctx).putExtra("job", j.json())
+
+        val SUBS = listOf(0L, 1_000L, 10_000L, 100_000L, 1_000_000L)
+
+        /** A choice of a round number or one's own; 0 — any. */
+        fun amount(c: Col, title: String, l: List<Long>, now: Long, ask: (String, Long, Long, (Long) -> Unit) -> Unit, f: (Long) -> Unit) =
+            c.spinner(title, (l + now).distinct().sorted().map { it to if (it == 0L) t("Любое число", "Any number") else Fmt.num(it) } + (-1L to t("Другое число…", "Another number…")), now) { n -> if (n >= 0) f(n) else ask(title, now, Long.MAX_VALUE, f) }
+
+        /** Length and the most views: what the lists of channels tell at once. */
+        fun lengths(c: Col, j: TJob, ask: (String, Long, Long, (Long) -> Unit) -> Unit, set: ((TJob) -> TJob) -> Unit) {
+            fun one(title: String, now: Int, f: (Int) -> Unit) = c.spinner(title, (listOf(0, 15, 30, 60, 90, 180, 300, 600, 1200, 1800, 3600, 7200) + now).distinct().sorted().map { it to if (it == 0) t("Любая", "Any") else JobLogic.secs(it) } +
+                (-1 to t("Другая, в минутах…", "Another, in minutes…")), now) { s -> if (s >= 0) f(s) else ask(title + t(", минут", ", minutes"), (now / 60).toLong(), 240) { f((it * 60).toInt()) } }
+            one(t("Длительность от", "Length from"), j.minSec) { s -> set { it.copy(minSec = s) } }
+            one(t("Длительность до", "Length to"), j.maxSec) { s -> set { it.copy(maxSec = s) } }
+            amount(c, t("Просмотров не больше", "Views at most"), listOf(0L, 100_000L, 1_000_000L, 10_000_000L), j.maxViews, ask) { n -> set { it.copy(maxViews = n) } }
+        }
+
         /** "готово 12 из 30 · в работе 2". */
         fun about(x: TransDb.Job): String = when {
             x.finding || TransJobs.finding(x.id) != null -> t("Ищу видео…", "Looking for videos…")
@@ -51,17 +69,22 @@ class TransJobActivity : LumenBase() {
         super.onCreate(savedInstanceState)
         id = savedInstanceState?.getLong("id") ?: intent.getLongExtra("id", 0)
         editing = savedInstanceState?.getBoolean("editing") ?: (id == 0L)
-        j = savedInstanceState?.getString("job")?.let { TJob.from(it) } ?: TJob(opt = DubJob.opt.copy(video = true, burn = true), ai = Llm.geminiKey() != null)
+        j = savedInstanceState?.getString("job")?.let { TJob.from(it) } ?: fresh(intent)
         BgTasks.watchers += watcher
+        // a link opens the form filled in: the limits are seen before the start
+        more = intent.hasExtra("job")
         render()
     }
+
+    private fun fresh(i: Intent) = i.getStringExtra("job")?.let { TJob.from(it) } ?: TJob(opt = DubJob.opt.copy(video = true, burn = true), ai = Llm.geminiKey() != null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         id = intent.getLongExtra("id", 0)
         editing = id == 0L
         off.clear()
-        load()
+        fields.clear()
+        if (id == 0L) { j = fresh(intent); more = intent.hasExtra("job"); render() } else load()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -122,10 +145,15 @@ class TransJobActivity : LumenBase() {
         field(t("Кто или что: Joe Dispenza, медитация…", "Who or what: Joe Dispenza, meditation…"), j.query) { x, s -> x.copy(query = s) }
         if (Llm.geminiKey() != null || Provider.active() != null) check(t("ИИ подберёт запросы на языке видео", "AI words the queries in the language of the videos"), j.ai) { v -> j = j.copy(ai = v) }
         else muted(t("Пишите на языке видео: «Joe Dispenza», а не «Джо Диспенза». С ключом Gemini Lumen подберёт запросы сам.", "Write in the language of the videos. With a Gemini key Lumen words the queries itself."))
-        field(t("Каналы, если нужны: ссылка, @имя или название, по одному в строке", "Channels, if needed: a link, @name or name, one per line"), j.channels, true) { x, s -> x.copy(channels = s) }
+        field(t("Каналы и плейлисты, если нужны: ссылка, @имя или название, по одному в строке", "Channels and playlists, if needed: a link, @name or name, one per line"), j.channels, true) { x, s -> x.copy(channels = s) }
+        button(t("Отобрать из списка вручную", "Choose from the list by hand"), style = BtnStyle.TEXT) {
+            keep()
+            render()
+            j.channels.lines().firstNotNullOfOrNull { TransLink.of(it) }?.let { startActivity(TransPickActivity.intent(this@TransJobActivity, it)) } ?: toast(t("Сначала вставьте ссылку на канал или плейлист", "Paste a link of a channel or a playlist first"))
+        }
         val kinds = listOf(JobLogic.SHORTS to t("Шортсы", "Shorts"), JobLogic.VIDEO to t("Видео", "Videos"), JobLogic.ANY to t("Всё", "All"))
         add(segBar(ctx, kinds.map { it.second }, kinds.indexOfFirst { it.first == j.kind }.coerceAtLeast(0)) { i -> set { it.copy(kind = kinds[i].first) } }, 8)
-        spinner(t("Сколько роликов", "How many videos"), near(listOf(5, 10, 20, 30, 50, 100), j.count).map { it to "$it" } + (0 to t("Другое число…", "Another number…")), j.count) { n ->
+        spinner(t("Сколько роликов", "How many videos"), near(listOf(10, 30, 50, 100, 200, JobLogic.MAX_COUNT), j.count).map { it to "$it" } + (0 to t("Другое число…", "Another number…")), j.count) { n ->
             if (n > 0) set { it.copy(count = n) } else number(t("Сколько роликов", "How many videos"), j.count.toLong(), JobLogic.MAX_COUNT.toLong()) { v -> set { it.copy(count = maxOf(1, v.toInt())) } }
         }
         spinner(t("Просмотров не меньше", "At least views"), (listOf(0L, 10_000L, 100_000L, 500_000L, 1_000_000L, 5_000_000L, 10_000_000L) + j.minViews).distinct().sorted().map { it to if (it == 0L) t("Любое число", "Any number") else Fmt.num(it) } +
@@ -138,21 +166,23 @@ class TransJobActivity : LumenBase() {
             btn(ctx, t("С: ", "From: ") + j.from.ifBlank { t("начала", "the start") }, style = BtnStyle.TONAL) { day(j.from) { s -> set { it.copy(from = s) } } },
             btn(ctx, t("По: ", "To: ") + j.to.ifBlank { t("сегодня", "today") }, style = BtnStyle.TONAL) { day(j.to) { s -> set { it.copy(to = s) } } }
         )
-        spinner(t("Сначала брать", "Take first"), listOf("views" to t("Самые популярные", "The most popular"), "date" to t("Самые новые", "The newest"), JobLogic.RISE to t("Растущие сейчас", "Growing now"), "match" to t("По порядку поиска", "As the search gives")), j.sort) { s -> set { it.copy(sort = s, minSpeed = if (s == JobLogic.RISE && it.minSpeed == 0L) 10_000 else it.minSpeed) } }
+        spinner(t("Сначала брать", "Take first"), listOf("views" to t("Самые популярные", "The most popular"), "date" to t("Самые новые", "The newest"), JobLogic.RISE to t("Растущие сейчас", "Growing now"), "match" to t("По порядку списка", "In the order of the list")), j.sort) { s -> set { it.copy(sort = s, minSpeed = if (s == JobLogic.RISE && it.minSpeed == 0L) 10_000 else it.minSpeed) } }
         if (j.sort == JobLogic.RISE) {
             muted(t("Lumen сравнит, сколько просмотров в день набирают свежие ролики и вышли ли они за пределы подписчиков канала. При повторных запусках он видит настоящий прирост с прошлого раза, поэтому поставьте повтор.",
                 "Lumen compares how many views a day fresh videos gain and whether they went beyond the subscribers of the channel. Repeated runs see the real gain since the last time, so turn the repeat on."))
             spinner(t("Прирост в день не меньше", "Gain a day at least"), (listOf(0L, 10_000L, 50_000L, 100_000L, 300_000L, 1_000_000L) + j.minSpeed).distinct().sorted().map { it to if (it == 0L) t("Любой", "Any") else Fmt.num(it) }, j.minSpeed) { n -> set { it.copy(minSpeed = n) } }
         }
-        section(t("Ещё условия", "More conditions"), t("Длина, язык, слова, каналы", "Length, language, words, channels"), more, { more = it; render() }) {
-            val secs = listOf(0, 15, 30, 60, 90, 180, 300, 600, 1200, 3600)
-            fun name(s: Int) = if (s == 0) t("Любая", "Any") else if (s % 60 == 0) "${s / 60} " + t("мин", "min") else "$s " + t("с", "s")
-            spinner(t("Длина от", "Length from"), secs.map { it to name(it) }, j.minSec) { s -> set { it.copy(minSec = s) } }
-            spinner(t("Длина до", "Length to"), secs.map { it to name(it) }, j.maxSec) { s -> set { it.copy(maxSec = s) } }
+        section(t("Ограничения", "Limits"), JobLogic.limits(j).joinToString(" · ").ifEmpty { t("Длительность, просмотры, подписчики, язык, слова, общий объём", "Length, views, subscribers, language, words, total") }, more, { more = it; render() }) {
+            lengths(this, j, ::number) { f -> set(f) }
             spinner(t("Язык речи", "Language of the speech"), listOf("" to t("Любой, кроме языка перевода", "Any but the one translated to")) + Dub.SOURCES.filter { it != Dub.AUTO }.map { it to Dub.langName(it) }, j.lang) { s -> set { it.copy(lang = s) } }
             c.field(t("В названии или канале есть (через запятую)", "The title or channel has (by commas)"), j.must) { x, s -> x.copy(must = s) }
             c.field(t("Не брать со словами (через запятую)", "Skip those with the words (by commas)"), j.stop) { x, s -> x.copy(stop = s) }
             spinner(t("С одного канала не больше", "At most of one channel"), listOf(0, 1, 3, 5, 10).map { it to if (it == 0) t("Сколько угодно", "As many as there are") else "$it" }, j.perChannel) { n -> set { it.copy(perChannel = n) } }
+            amount(this, t("Подписчиков у канала от", "Subscribers of the channel from"), SUBS, j.minSubs, ::number) { n -> set { it.copy(minSubs = n) } }
+            amount(this, t("Подписчиков у канала до", "Subscribers of the channel up to"), SUBS, j.maxSubs, ::number) { n -> set { it.copy(maxSubs = n) } }
+            spinner(t("Всего за один запуск не больше", "At most in one run together"), (listOf(0, 30, 60, 120, 180, 300, 600) + j.totalMin).distinct().sorted().map { it to if (it == 0) t("Сколько угодно", "No limit") else JobLogic.secs(it * 60) } +
+                (-1 to t("Другое, в минутах…", "Another, in minutes…")), j.totalMin) { n -> if (n >= 0) set { it.copy(totalMin = n) } else number(t("Всего минут", "Minutes together"), j.totalMin.toLong(), 6_000) { v -> set { it.copy(totalMin = v.toInt()) } } }
+            check(t("Без повторных загрузок одного ролика", "No repeated uploads of one video"), j.noCopies) { v -> j = j.copy(noCopies = v) }
             check(t("Пропускать уже переведённые", "Skip those already translated"), j.skipKnown) { v -> j = j.copy(skipKnown = v) }
         }
         val o = j.opt
@@ -182,9 +212,11 @@ class TransJobActivity : LumenBase() {
     private fun save(start: Boolean) {
         keep()
         render()
-        if (j.query.isBlank() && j.channels.isBlank()) return toast(t("Напишите, что искать, или укажите канал", "Write what to look for or give a channel"))
+        if (j.query.isBlank() && j.channels.isBlank()) return toast(t("Напишите, что искать, или укажите канал или плейлист", "Write what to look for or give a channel or a playlist"))
         if (j.period == "custom" && j.from.isNotBlank() && j.to.isNotBlank() && j.from > j.to) return toast(t("Дата «С» позже даты «По»", "The first date is after the last one"))
         if (j.maxSec in 1 until j.minSec) return toast(t("Длина «от» больше длины «до»", "The shortest length is over the longest"))
+        if (j.maxViews in 1 until j.minViews) return toast(t("Просмотров «не больше» меньше, чем «не меньше»", "The most views are fewer than the least"))
+        if (j.maxSubs in 1 until j.minSubs) return toast(t("Подписчиков «от» больше, чем «до»", "The least subscribers are over the most"))
         if (start) TransActivity.askNotifications(this)
         val was = id
         val x = j
@@ -207,6 +239,7 @@ class TransJobActivity : LumenBase() {
             p(about(x))
             if (x.total > 0 && x.message.isNotBlank()) muted(x.message)
             JobLogic.nextAt(x.j, x.last).takeIf { it > 0 }?.let { muted(t("Следующий запуск: около ", "Next start: about ") + Fmt.dateTime(maxOf(it, System.currentTimeMillis()))) }
+            JobLogic.limits(x.j).takeIf { it.isNotEmpty() }?.let { muted(t("Ограничения: ", "Limits: ") + it.joinToString(" · ")) }
         }
         val busy = task != null || x.waiting + x.running > 0
         if (busy) button(t("■ Остановить", "■ Stop"), style = BtnStyle.TONAL) { TransJobs.stop(id) { if (!isDestroyed) load() } }

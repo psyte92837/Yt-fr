@@ -67,7 +67,7 @@ object ShortsCards {
             unit == "b" || unit.startsWith("млрд") || unit == "billion" -> 1_000_000_000.0
             else -> return m.groupValues[1].filter { it.isDigit() }.toLongOrNull() ?: -1
         }
-        return m.groupValues[1].filterNot { it.isWhitespace() }.trimEnd('.', ',').replace(',', '.').toDoubleOrNull()?.let { (it * by).toLong() } ?: -1
+        return m.groupValues[1].filterNot { it.isWhitespace() }.trimEnd('.', ',').replace(',', '.').toDoubleOrNull()?.let { Math.round(it * by) } ?: -1
     }
 
     /** What an answer without Shorts consists of, for the log. */

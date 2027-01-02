@@ -2,7 +2,6 @@
 Name: graphifyy
 Version: 0.9.137
 Summary: AI coding assistant skill (Claude Code, CodeBuddy, Codex, OpenCode, Kilo Code, Cursor, Gemini CLI, Aider, OpenClaw, Factory Droid, Trae, Hermes, Kiro, Pi, Devin CLI, Google Antigravity) - turn any folder of code, docs, papers, images, or videos into a queryable knowledge graph
-ERROR: Pipe to stdout was broken
 Usage: graphify <command>
 
 Commands:
@@ -64,34 +63,34 @@ Commands:
     as-of/at-commit --store <db>   answer from the sqlite store, not the JSON blob
     ingest <graph.json>     fold a graph into history with a conflict policy
 [graphify extract] scanning /home/runner/work/_temp/src
-[graphify extract] found 407 code, 0 docs, 0 papers, 0 images
-[graphify extract] AST extraction on 407 code files...
-  AST cache: 0/407 files served from cache (0%); 407 to extract
-  AST extraction: 100/407 uncached files (24%) [4 workers]
-  AST extraction: 200/407 uncached files (49%) [4 workers]
-  AST extraction: 300/407 uncached files (73%) [4 workers]
-  AST extraction: 400/407 uncached files (98%) [4 workers]
-  AST extraction: 407/407 uncached files (100%) [4 workers]
+[graphify extract] found 416 code, 0 docs, 0 papers, 0 images
+[graphify extract] AST extraction on 416 code files...
+  AST cache: 0/416 files served from cache (0%); 416 to extract
+  AST extraction: 100/416 uncached files (24%) [4 workers]
+  AST extraction: 200/416 uncached files (48%) [4 workers]
+  AST extraction: 300/416 uncached files (72%) [4 workers]
+  AST extraction: 400/416 uncached files (96%) [4 workers]
+  AST extraction: 416/416 uncached files (100%) [4 workers]
   warning: 24 file(s) had syntax errors and may be partially extracted: app/src/main/java/org/schabi/newpipe/lumen/AudioEditorActivity.kt (error region at line 1, 64 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/AudioEngine.kt (error region at line 398, 48 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/Board.kt (error region at line 116, 36 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/BoardActivity.kt (error region at line 1, 63 symbol(s) extracted), app/src/main/java/org/schabi/newpipe/lumen/ChannelActivity.kt (error region at line 15, 6 symbol(s) extracted) (+19 more)
-[graphify extract] wrote /home/runner/work/_temp/src/graphify-out/graph.json: 11388 nodes, 40925 edges, 336 communities
+[graphify extract] wrote /home/runner/work/_temp/src/graphify-out/graph.json: 11722 nodes, 42129 edges, 321 communities
 [graphify extract] wrote /home/runner/work/_temp/src/graphify-out/.graphify_analysis.json
 [graphify extract] next: run `graphify cluster-only /home/runner/work/_temp/src` to generate GRAPH_REPORT.md and name communities
 exit=0
 Loading existing graph...
-Graph: 11388 nodes, 40925 edges
+Graph: 11722 nodes, 42129 edges
 Re-clustering...
-Done - 336 communities. GRAPH_REPORT.md and graph.json updated (--no-viz; graph.html removed).
+Done - 321 communities. GRAPH_REPORT.md and graph.json updated (--no-viz; graph.html removed).
 cluster exit=0
-graph_map: 336 communities named, 407 files mapped
+graph_map: 321 communities named, 416 files mapped
 map exit=0
-total 24728
-drwxr-xr-x 3 runner runner     4096 Jan  2 07:40 .
-drwxr-xr-x 4 runner runner     4096 Jan  2 07:40 ..
--rw-r--r-- 1 runner runner   949539 Jan  2 07:40 .graphify_analysis.json
--rw-r--r-- 1 runner runner   861055 Jan  2 07:40 .graphify_partition_cache.json
--rw-r--r-- 1 runner runner       27 Jan  2 07:40 .graphify_root
--rw-r--r-- 1 runner runner     6720 Jan  2 07:41 BUILD_LOG.txt
--rw-r--r-- 1 runner runner   114500 Jan  2 07:41 GRAPH_REPORT.md
-drwxr-xr-x 3 runner runner     4096 Jan  2 07:40 cache
--rw-r--r-- 1 runner runner 23261901 Jan  2 07:41 graph.json
--rw-r--r-- 1 runner runner    98819 Jan  2 07:40 manifest.json
+total 25468
+drwxr-xr-x 3 runner runner     4096 Jan  2 07:43 .
+drwxr-xr-x 4 runner runner     4096 Jan  2 07:43 ..
+-rw-r--r-- 1 runner runner   975903 Jan  2 07:43 .graphify_analysis.json
+-rw-r--r-- 1 runner runner   886090 Jan  2 07:43 .graphify_partition_cache.json
+-rw-r--r-- 1 runner runner       27 Jan  2 07:43 .graphify_root
+-rw-r--r-- 1 runner runner     6687 Jan  2 07:43 BUILD_LOG.txt
+-rw-r--r-- 1 runner runner   114627 Jan  2 07:43 GRAPH_REPORT.md
+drwxr-xr-x 3 runner runner     4096 Jan  2 07:43 cache
+-rw-r--r-- 1 runner runner 23966352 Jan  2 07:43 graph.json
+-rw-r--r-- 1 runner runner   100998 Jan  2 07:43 manifest.json

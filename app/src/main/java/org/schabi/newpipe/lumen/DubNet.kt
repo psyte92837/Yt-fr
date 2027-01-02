@@ -75,12 +75,14 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
     class Video(val id: String, val title: String, val durMs: Long, val source: String)
     class Track(val url: String, val live: Boolean)
 
-    class Refused(message: String, val login: Boolean = false, val final: Boolean = false) : IOException(message)
+    class Refused(message: String, val login: Boolean = false, val final: Boolean = false, val plainOnly: Boolean = false) : IOException(message)
     private class Http(val code: Int, path: String) : IOException("Yandex: HTTP $code $path")
 
     private var uuid = ""
     private var secret = ""
     private var until = 0L
+    /** YouTube has already refused the sound, after all the tries. */
+    private var soundless = false
 
     /** [sound] downloads the original sound of the video (called at most once). [note] tells why the plain voice is used. */
     fun track(v: Video, sound: () -> File, note: (String) -> Unit): Track {
@@ -93,7 +95,7 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
                 else t("без входа в Яндекс — обычный голос", "without the Yandex sign-in — the plain voice"))
             } else {
                 try {
-                    return ask(v, src, true, token)
+                    return anyLanguage(v, src, true, token)
                 } catch (e: Refused) {
                     if (e.final) throw e
                     if (e.login) {
@@ -104,7 +106,36 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
                 }
             }
         }
-        return ask(v, src, false, null)
+        return anyLanguage(v, src, false, null)
+    }
+
+    /**
+     * Yandex remembers a failed translation for the pair "video + language of the speech" and keeps repeating the refusal,
+     * while the same video may be ready under another code. So a refusal is asked once more with the language left to Yandex.
+     */
+    private fun anyLanguage(v: Video, sound: () -> File, live: Boolean, token: String?): Track {
+        val codes = Dub.sourcesToTry(v.source)
+        codes.forEachIndexed { i, code ->
+            try {
+                return ask(Video(v.id, v.title, v.durMs, code), sound, live, token)
+            } catch (e: Refused) {
+                if (e.final || e.login || e.plainOnly || i == codes.lastIndex) throw e
+                L.w("dub", "language $code: ${e.message}, next ${codes[i + 1]}")
+            }
+        }
+        error("no languages")
+    }
+
+    /** The sound, or null when YouTube does not give it: Yandex is then asked to do without it. */
+    private fun soundOrNull(sound: () -> File): File? = if (soundless) null else try {
+        sound()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        stopCheck()
+        L.w("dub", "no sound for Yandex: ${e.message}")
+        soundless = true
+        null
     }
 
     private fun ask(v: Video, sound: () -> File, live: Boolean, token: String?): Track {
@@ -115,8 +146,10 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
         // no answer about the cache is not a reason to stop: the sound is then downloaded just in case
         val ready = runCatching { YaProto.cached(signed("POST", YaProto.CACHE, YaProto.cache(url, sec, v.source, o.target), null), live) }
             .onFailure { if (it is CancellationException) throw it else L.w("dub", "cache: ${it.message}") }.getOrDefault(false)
-        if (!ready) sound()
+        if (!ready) soundOrNull(sound)
         var attempt = 0
+        var deaf = 0
+        var told = false
         var drops = 0
         var sent = false
         while (System.currentTimeMillis() < end) {
@@ -124,10 +157,13 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
             val a = try {
                 YaProto.answer(signed("POST", YaProto.TRANSLATE, YaProto.translate(url, v.title, sec, v.source, o.target, live, attempt == 0), token))
             } catch (e: IOException) {
+                // the request itself is wrong: the same one will not get another answer
+                if (e is Http && e.code in 400..499 && e.code != 408 && e.code != 429) throw e
                 // the phone may lose the network for a moment during these minutes
                 if (++drops > 4) throw e
                 L.w("dub", "ask again: ${e.message}")
-                pause(5 * drops, t("Нет связи с Яндексом, пробую ещё раз", "No connection to Yandex, trying again"))
+                pause(5 * drops, if (e is Http) t("Яндекс ответил ошибкой ${e.code}, пробую ещё раз", "Yandex answered with the error ${e.code}, trying again")
+                    else t("Нет связи с Яндексом, пробую ещё раз", "No connection to Yandex, trying again"))
                 continue
             }
             drops = 0
@@ -138,8 +174,16 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
                     t("Яндекс переводит", "Yandex is translating") + if (a.seconds > 0) t(" · ещё около ${StudioCuts.stamp(a.seconds * 1000L)}", " · about ${StudioCuts.stamp(a.seconds * 1000L)} left") else "")
                 YaProto.State.NEED_AUDIO -> {
                     if (!sent) {
-                        send(url, a.id, sound())
+                        val f = soundOrNull(sound)
+                        if (f != null) send(url, a.id, f) else {
+                            noSound(url, v.id, a.id)
+                            told = true
+                        }
                         sent = true
+                    } else if (++deaf >= Dub.DEAF_ASKS && !told) {
+                        L.w("dub", "the sound was sent, Yandex still asks for it")
+                        noSound(url, v.id, a.id)
+                        told = true
                     }
                     pause(10, t("Яндекс слушает видео", "Yandex is listening to the video"))
                 }
@@ -147,12 +191,20 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
                 YaProto.State.FAILED -> {
                     val mute = a.message.contains("нет речи", ignoreCase = true)
                     throw Refused(if (mute) t("В видео нет речи", "There is no speech in the video")
-                    else t("Яндекс не перевёл видео", "Yandex did not translate the video") + if (a.message.isNotBlank()) ": ${a.message.take(200)}" else "", final = mute)
+                    else t("Яндекс не перевёл видео", "Yandex did not translate the video") + if (a.message.isNotBlank()) ": ${a.message.take(200)}" else "", final = mute, plainOnly = YaProto.plainOnly(a.message))
                 }
             }
             attempt++
         }
         throw Refused(t("Яндекс не закончил перевод за час. Попробуйте позже: готовое он помнит.", "Yandex did not finish in an hour. Try later: it remembers what is ready."), final = true)
+    }
+
+    /** Tells Yandex that there will be no sound, as vot.js does: it then tries to get the sound itself. */
+    private fun noSound(url: String, videoId: String, translationId: String) {
+        say(t("YouTube не отдал звук, прошу Яндекс взять его самому…", "YouTube gave no sound, asking Yandex to get it itself…"))
+        val body = JSONObject().put("video_url", url).toString().toByteArray()
+        http("PUT", YaProto.FAIL_AUDIO, body, linkedMapOf("User-Agent" to YaProto.USER_AGENT, "Accept" to "application/json", "Content-Type" to "application/json"))
+        signed("PUT", YaProto.AUDIO, YaProto.noAudio(url, translationId, videoId), null)
     }
 
     private fun send(url: String, translationId: String, f: File) {

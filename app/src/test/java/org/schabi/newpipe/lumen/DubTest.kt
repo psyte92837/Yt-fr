@@ -55,6 +55,23 @@ class DubTest {
     }
 
     @Test
+    fun refusalOfOneLanguageIsNotTheEnd() {
+        assertEquals(listOf("en", "auto"), Dub.sourcesToTry("en"))
+        assertEquals(listOf("auto"), Dub.sourcesToTry(Dub.AUTO))
+        assertTrue(YaProto.plainOnly("Доступна только Обычная озвучка"))
+        assertFalse(YaProto.plainOnly("Возникла ошибка при переводе, попробуйте позже"))
+    }
+
+    @Test
+    fun missingSoundIsAnEmptyFile() {
+        val m = YaProto.parse(YaProto.noAudio("u", "id", "vid"))
+        assertEquals("id", m.str(1))
+        assertFalse(m.has(4))
+        assertEquals("fallback-empty-audio:video-translation:vid", m.msg(6)!!.str(1))
+        assertFalse(m.msg(6)!!.has(2))
+    }
+
+    @Test
     fun answersOfTheServer() {
         fun a(status: Int) = YaProto.answer(YaProto.Writer().str(1, "https://a/b.mp3").int(4, status).int(5, 90).str(7, "t").str(9, "m").bool(10, true).bytes())
         assertEquals(

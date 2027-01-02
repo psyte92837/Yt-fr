@@ -26,6 +26,8 @@ object Dub {
     const val MAX_MS = 4L * 3600_000
     /** The whole wait for a translation. */
     const val MAX_WAIT_MS = 60L * 60_000
+    /** After so many repeated requests for the sound already sent, Yandex is told to do without it. */
+    const val DEAF_ASKS = 6
     /** MP4 written by Android keeps to 4 GB; a margin for a wrong guess of the size. */
     const val MAX_MB = 3_600.0
 
@@ -116,6 +118,9 @@ object Dub {
         return recognised.map { it.lowercase().substringBefore('-').substringBefore('_') }.distinct().singleOrNull()?.takeIf { it.isNotBlank() } ?: AUTO
     }
 
+    /** Codes of the speech to order a translation with, in turn. */
+    fun sourcesToTry(source: String): List<String> = listOf(source, AUTO).distinct()
+
     fun fileName(title: String, target: String, video: Boolean): String = "Lumen_${target.uppercase()}_${Bite.safeTitle(title, 60)}" + if (video) ".mp4" else ".m4a"
 
     /** Seconds until the next question to the server: a little before its own estimate. */
@@ -205,6 +210,7 @@ object YaProto {
     const val TRANSLATE = "/video-translation/translate"
     const val CACHE = "/video-translation/cache"
     const val AUDIO = "/video-translation/audio"
+    const val FAIL_AUDIO = "/video-translation/fail-audio-js"
     /** Size of a piece of sound in one request; only the last one may be smaller, otherwise the answer is HTTP 400. */
     const val PART = 5_295_308
 
@@ -291,6 +297,13 @@ object YaProto {
         val part = Writer().raw(1, piece).int(2, count).str(3, fileId).int(4, 1).bytes()
         return Writer().str(1, translationId).str(2, url).raw(4, part).bytes()
     }
+
+    /** An empty sound: the page could not get it. */
+    fun noAudio(url: String, translationId: String, videoId: String): ByteArray =
+        Writer().str(1, translationId).str(2, url).raw(6, Writer().str(1, "fallback-empty-audio:video-translation:$videoId").bytes()).bytes()
+
+    /** The refusal says that only the plain voice is possible. */
+    fun plainOnly(message: String): Boolean = message.contains("обычная озвучка", ignoreCase = true)
 
     enum class State { FAILED, READY, WAIT, PART, NEED_AUDIO, NEED_LOGIN }
 

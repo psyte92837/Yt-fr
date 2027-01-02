@@ -60,6 +60,8 @@ class TransJobActivity : LumenBase() {
     private var seen = emptySet<String>()
     /** Videos of others that go first. */
     private var ahead = 0
+    /** Opened from the notification of a job with failures: they are shown at once. */
+    private var errors = false
 
     private fun active() = BgTasks.running().map { it.key }.filter { it.startsWith(DubJob.PREFIX) || it == "transjob:$id" }.toSet()
     private val watcher: () -> Unit = {
@@ -76,6 +78,7 @@ class TransJobActivity : LumenBase() {
         BgTasks.watchers += watcher
         // a link opens the form filled in: the limits are seen before the start
         more = intent.hasExtra("job")
+        errors = savedInstanceState == null && intent.getBooleanExtra("errors", false)
         render()
     }
 
@@ -83,6 +86,8 @@ class TransJobActivity : LumenBase() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        errors = intent.getBooleanExtra("errors", false)
         id = intent.getLongExtra("id", 0)
         editing = id == 0L
         off.clear()
@@ -118,6 +123,7 @@ class TransJobActivity : LumenBase() {
             videos = l
             ahead = before
             if (!editing) { j = x.j; render() }
+            if (errors) { errors = false; if (x.bad > 0) errorsSheet() }
         }
     }
 
@@ -279,14 +285,35 @@ class TransJobActivity : LumenBase() {
             Lumen.async({ TransDb.retryJob(now, state) }, { err(it) }) { DubJob.pump(applicationContext); TransJobs.wake(applicationContext); load() }
         }
         if (x.stopped > 0) again(t("Продолжить остановленные: ${x.stopped}", "Go on with the stopped: ${x.stopped}"), TransDb.W_STOPPED)
+        if (x.bad > 0) item("error", t("Ошибки и отчёт: ${x.bad}", "Errors and report: ${x.bad}"), t("Почему не вышло и текст, который можно отправить", "What went wrong and a text to send")) { errorsSheet() }
         if (x.bad > 0) again(t("Повторить с ошибкой: ${x.bad}", "Retry the failed: ${x.bad}"), TransDb.W_ERROR)
         if (free.isNotEmpty()) muted(t("Нажмите на видео, чтобы убрать или вернуть его.", "Tap a video to take it off or put it back."))
-        for (r in videos.take(300)) line(this, r)
+        // the failed ones are not looked for in the middle of the list
+        for (r in videos.sortedBy { if (it.state == TransDb.W_ERROR) 0 else 1 }.take(300)) line(this, r)
         button(t("Удалить задание", "Delete the job"), style = BtnStyle.TEXT) {
             confirm(t("Удалить задание?", "Delete the job?"), t("Готовые ролики останутся в галерее, незаконченные переводы остановятся.", "Finished videos stay in the gallery, unfinished translations stop."), t("Удалить", "Delete"), danger = true) {
                 val now = id
                 TransJobs.stop(now) { Lumen.async({ TransDb.deleteJob(now) }, { err(it) }) { TransJobs.wake(applicationContext); finish() } }
             }
+        }
+    }
+
+    private fun errorsSheet() {
+        val now = id
+        val bad = videos.filter { it.state == TransDb.W_ERROR }
+        bottomSheet(t("Ошибки: ${bad.size}", "Errors: ${bad.size}")) { dismiss ->
+            fun report(f: (String) -> Unit) = Lumen.async({ TransReport.job(applicationContext, now) }, { err(it) }) { if (!isDestroyed) f(it) }
+            row(
+                btn(ctx, t("Копировать отчёт", "Copy the report"), primary = true) { report { TransUi.copy(this@TransJobActivity, it) } },
+                btn(ctx, t("Отправить", "Share"), style = BtnStyle.TONAL) { report { shareText("Lumen", it) } }
+            )
+            muted(t("В отчёте: версия Lumen, модель телефона, настройки задания, ссылки на эти видео и последние шаги каждого. Ключей и паролей в нём нет.",
+                "The report has the version of Lumen, the model of the phone, the settings of the job, links of these videos and the last steps of each. No keys or passwords."))
+            button(t("Повторить эти видео", "Retry these videos"), style = BtnStyle.TONAL) {
+                dismiss()
+                Lumen.async({ TransDb.retryJob(now, TransDb.W_ERROR) }, { err(it) }) { DubJob.pump(applicationContext); TransJobs.wake(applicationContext); load() }
+            }
+            for (r in bad) item("error", r.v.title.ifBlank { r.v.vid }, r.message, trail = Trail.Action("open_in_new", t("Открыть оригинал", "Open the original")) { PlayerActivity.open(this@TransJobActivity, "https://www.youtube.com/watch?v=${r.v.vid}") })
         }
     }
 
@@ -316,7 +343,7 @@ class TransJobActivity : LumenBase() {
             when {
                 pick -> { if (on) off += v.vid else off -= v.vid; render() }
                 r.state == TransDb.W_DONE -> startActivity(TransActivity.intent(this, TransActivity.GALLERY).putExtra("work", r.work))
-                r.state == TransDb.W_ERROR -> bottomSheet(v.title) { p(r.message) }
+                r.state == TransDb.W_ERROR -> errorsSheet()
             }
         }
     }

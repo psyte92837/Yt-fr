@@ -430,4 +430,17 @@ class TransTest {
         assertEquals(listOf("TH"), JobLogic.places(TJob(lang = "en", country = "TH")))
         assertTrue(JobLogic.places(TJob(lang = "en", country = Regions.WORLD)).size > 3)
     }
+
+    @Test
+    fun reportOfFailures() {
+        val e = java.io.IOException("outer", IllegalStateException("inner"))
+        assertTrue(TransReport.trace(e).let { "IOException: outer" in it && "IllegalStateException: inner" in it && "TransTest" in it })
+        fun row(m: String, state: Int = TransDb.W_ERROR) = TransDb.JobRow(JobVideo("aaaaaaaaaaa", "T", "C"), 1, state, m)
+        assertEquals(listOf("x" to 2, "y" to 1), TransReport.reasons(listOf(row("y"), row("x"), row("x"), row("z", TransDb.W_DONE))))
+        // the newest line comes first from the base and last in the text
+        val v = TransReport.video("T", "aaaaaaaaaaa", "x", listOf(TransDb.Line(2000, 1, true, "second"), TransDb.Line(1000, 1, false, "first")))
+        assertTrue(v.indexOf("first") < v.indexOf("second") && "watch?v=aaaaaaaaaaa" in v)
+        val long = TransReport.text("h", listOf("a"), listOf("x" to 50), List(50) { "v".repeat(2000) })
+        assertTrue(long.length <= TransReport.MAX + 200 && "• x — 50" in long)
+    }
 }

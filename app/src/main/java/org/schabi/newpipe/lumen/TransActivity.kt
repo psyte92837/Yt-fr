@@ -421,6 +421,13 @@ class TransActivity : LumenBase() {
 
     private fun details(w: TransDb.Work) = bottomSheet(w.head) { dismiss ->
         if (w.message.isNotBlank()) p(w.message)
+        if (w.state == TransDb.W_ERROR) {
+            fun report(f: (String) -> Unit) = Lumen.async({ TransReport.work(applicationContext, w) }, { err(it) }) { if (!isDestroyed) f(it) }
+            row(
+                btn(ctx, t("Копировать отчёт", "Copy the report"), style = BtnStyle.TONAL) { report { TransUi.copy(this@TransActivity, it) } },
+                btn(ctx, t("Отправить", "Share"), style = BtnStyle.TONAL) { report { shareText("Lumen", it) } }
+            )
+        }
         muted(w.title.ifBlank { w.url })
         facts(this, w)
         more(this, w, dismiss)
@@ -541,7 +548,7 @@ class TransActivity : LumenBase() {
 
     // ---------- journal ----------
 
-    private fun lineText(l: List<TransDb.Line>) = l.reversed().joinToString("\n") { Fmt.dateTime(it.at) + (if (it.bad) " ✗ " else " ") + it.text }
+    private fun lineText(l: List<TransDb.Line>) = TransReport.header(this) + "\n\n" + TransReport.steps(l)
 
     private fun journal(c: Col) {
         c.add(segBar(this, listOf(t("Все записи", "All records"), t("Только ошибки", "Errors only")), if (onlyBad) 1 else 0) { onlyBad = it == 1; load() }, 4)

@@ -123,7 +123,7 @@ object Nav {
 
     private fun keyOf(i: Intent?): String = key(i?.dataString, i?.extraString("id"), i?.extraString("pid"))
 
-    private fun Intent.extraString(name: String): String? = runCatching { getStringExtra(name) }.getOrNull()
+    private fun Intent.extraString(name: String): String? = runCatching { @Suppress("DEPRECATION") extras?.get(name)?.toString() }.getOrNull()
 
     @Suppress("DEPRECATION")
     private fun appTasks(ctx: Context): Map<Int, ActivityManager.AppTask> {

@@ -246,6 +246,7 @@ object TransJobs {
                 // the person may have started it again already
                 if (finding(id).let { it == null || it === task }) TransDb.jobState(id, false, msg, 0, System.currentTimeMillis())
                 TransDb.log("$label: $msg", bad = e !is CancellationException && !task.cancelled)
+                if (e !is CancellationException && !task.cancelled) TransDb.log("⚙ " + TransReport.trace(e))
                 throw e
             }
         }, { e -> if (e !is CancellationException) DubJob.failed(app, label, e); wake(app) }) { (n, note, j) ->
@@ -471,16 +472,18 @@ object TransJobs {
     }
 
     /** A translation of the job has ended; after the last one the person is told. */
-    fun step(app: Context, id: Long) = Lumen.async({ TransDb.job(id) }, { L.w("trans", "step: ${it.message}") }) { x ->
+    fun step(app: Context, id: Long) = Lumen.async({ TransDb.job(id) to TransReport.reasons(TransDb.jobRows(id)) }, { L.w("trans", "step: ${it.message}") }) { (x, why) ->
         if (x == null || x.waiting + x.running > 0 || finding(id) != null) return@async
-        note(app, id, t("✓ Задание готово: ", "✓ The job is done: ") + x.j.name, t("Переведено ${x.done} из ${x.total}", "${x.done} of ${x.total} translated") + (if (x.bad > 0) t(" · с ошибкой ${x.bad}", " · ${x.bad} failed") else "") + (if (x.stopped > 0) t(" · остановлено ${x.stopped}", " · ${x.stopped} stopped") else ""))
+        note(app, id, t("✓ Задание готово: ", "✓ The job is done: ") + x.j.name, t("Переведено ${x.done} из ${x.total}", "${x.done} of ${x.total} translated") + (if (x.bad > 0) t(" · с ошибкой ${x.bad}", " · ${x.bad} failed") else "") + (if (x.stopped > 0) t(" · остановлено ${x.stopped}", " · ${x.stopped} stopped") else "") +
+            why.take(3).joinToString("") { "\n• " + it.first.take(120) + " — " + it.second }, x.bad > 0)
     }
 
-    private fun note(ctx: Context, job: Long, title: String, body: String) {
+    private fun note(ctx: Context, job: Long, title: String, body: String, errors: Boolean = false) {
         Notify.channels(ctx)
         val id = NOTE + (job % 100).toInt()
         val b = Notify.builder(ctx, Notify.doneChannel()).setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(title).setContentText(body.substringBefore('\n'))
-            .setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(Nav.pending(ctx, id, TransJobActivity.intent(ctx, job)))
+            .setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(Nav.pending(ctx, id, TransJobActivity.intent(ctx, job).putExtra("errors", errors)))
+        if (errors) b.addAction(Notification.Action.Builder(0, t("Ошибки и отчёт", "Errors and report"), Nav.pending(ctx, id + 100, TransJobActivity.intent(ctx, job).putExtra("errors", true))).build())
         try {
             ctx.getSystemService(NotificationManager::class.java).notify(id, b.build())
         } catch (e: SecurityException) {

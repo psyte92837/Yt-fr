@@ -163,6 +163,7 @@ object DubJob {
                 val msg = if (stopped) t("Остановлено", "Stopped") else NetWait.message(e).take(300)
                 if (!stopped) TransDb.endBatch(w.batch, TransDb.W_ERROR, msg)
                 TransDb.log(msg, w.id, bad = !stopped)
+                if (!stopped) TransDb.log("⚙ " + TransReport.trace(e), w.id)
                 throw e
             } finally {
                 dir.deleteRecursively()

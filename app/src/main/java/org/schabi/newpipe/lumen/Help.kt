@@ -124,8 +124,8 @@ object Help {
                 t("Каждый ответ AI сохраняется в журнале «Ответы AI».", "Every AI answer is kept in the \"AI answers\" journal.")
             )),
         HelpTopic("home", t("Главный экран", "Home"),
-            if (Fresh.on) t("Внизу четыре раздела: «Проекты» — ваши темы и инструменты анализа; «Создать» — ролики, редактор, звук и задачи; «Смотреть» — YouTube; «Ещё» — боты, браузер, озвучка текста, вырезка отрезка и настройки.",
-                "Four sections at the bottom: Projects — your topics and analysis tools; Create — videos, the editor, sound and tasks; Watch — YouTube; More — bots, the browser, reading aloud, cutting a piece and settings.")
+            if (Fresh.on) t("Внизу четыре раздела: «Главная» — переводы, ваши проекты и инструменты; «Создать» — ролики, редактор, звук и задачи; «Смотреть» — YouTube; «Ещё» — боты, браузер, озвучка текста, вырезка отрезка и настройки.",
+                "Four sections at the bottom: Home — translations, your projects and the tools; Create — videos, the editor, sound and tasks; Watch — YouTube; More — bots, the browser, reading aloud, cutting a piece and settings.")
             else t("Список проектов-тем и переход к основным разделам через нижнюю панель: Проекты, Браузер, Озвучка, Студия, Ролики, Настройки.",
                 "The list of topic projects and the main sections in the bottom bar: Projects, Browser, Read aloud, Studio, Clips, Settings."),
             listOf(
@@ -504,8 +504,8 @@ object Help {
             t("Скачивает видео с YouTube или отдельные темы из него с закадровым переводом Яндекса, ищет нужные темы по таймкодам авторов и хранит всё готовое.",
                 "Downloads a YouTube video or single topics of it with the voice-over of Yandex, finds the topics by the authors' timecodes and keeps everything that is done."),
             listOf(
-                t("Из YouTube: «Поделиться» → «Скачать с переводом». В Lumen: «Переводы» в меню ⋮ на главной, в «Создать», в плеере и в действиях со ссылкой.",
-                    "From YouTube: \"Share\" → \"Download with a translation\". In Lumen: \"Translations\" in the ⋮ menu on Home, in Create, in the player and in the actions of a link."),
+                t("Из YouTube: «Поделиться» → «Скачать с переводом». В Lumen: «Переводы» на главном экране, в «Создать», в плеере и в действиях со ссылкой.",
+                    "From YouTube: \"Share\" → \"Download with a translation\". In Lumen: \"Translations\" on the Home screen, in Create, in the player and in the actions of a link."),
                 t("Живой голос звучит естественнее, но только по-русски и после входа в Яндекс. Обычный работает без входа: русский, английский, казахский. Если живого нет, Lumen возьмёт обычный.",
                     "The live voice sounds more natural, but speaks Russian only and needs a Yandex sign-in. The plain one needs none: Russian, English, Kazakh. When there is no live voice, Lumen takes the plain one."),
                 t("Проекты: загрузите файл со списком каналов. Нет файла — нажмите «Промпт», опишите темы, отправьте текст любому ИИ с поиском, а ответ загрузите файлом или из буфера.",

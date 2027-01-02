@@ -168,7 +168,7 @@ class LumenActivity : LumenBase() {
 
     private var allShown = false
 
-    /** New look: the projects first (that is what the app is opened for), the tools after, one line each. */
+    /** New look: translations as tiles, then the last projects, then the tools as tiles, like in "Create". */
     private fun renderFresh() {
         val c = Col(this)
         TaskHub.count(this).takeIf { it > 0 }?.let { n ->
@@ -180,6 +180,17 @@ class LumenActivity : LumenBase() {
         val list = ProjectOrder.sort(all.filter { it.archived == showArchived }
             .map { ProjectOrder.Row(it.id, it.name.ifBlank { it.phrase }, it.createdAt, it.lastRunAt, it.videoCount) },
             Lumen.prefs.getString("home_sort", "recent") ?: "recent", pins).mapNotNull { byId[it.id] }
+        if (!showArchived && !selecting) {
+            c.h2(t("Переводы", "Translations"))
+            val now = DubJob.running().size
+            fun tab(n: Int) { startActivity(TransActivity.intent(this, n)) }
+            c.tiles(listOf(
+                Tile("translate", t("Перевести видео", "Translate a video"), if (now > 0) t("Сейчас в работе: $now", "In progress: $now") else t("С голосом Яндекса", "With the voice of Yandex")) { tab(TransActivity.MAKE) },
+                Tile("manage_search", t("Поиск по темам", "Search in topics"), t("Проекты с таймкодами авторов", "Projects with the authors' timecodes")) { tab(TransActivity.PROJECTS) },
+                Tile("movie", t("Галерея", "Gallery"), t("Готовое, редактор, отправка", "Finished files, editor, sharing")) { tab(TransActivity.GALLERY) },
+                Tile("schedule", t("История", "History"), t("Все переводы и повтор", "All translations, retry")) { tab(TransActivity.HISTORY) }
+            ))
+        }
         if (selecting) selectionBar(c, list)
         when {
             list.isEmpty() && showArchived -> c.empty(t("📦 В архиве пусто", "📦 The archive is empty"),
@@ -194,8 +205,8 @@ class LumenActivity : LumenBase() {
                 }
             }
             else -> {
-                c.h2(if (showArchived) t("Архив", "Archive") else t("Недавние", "Recent"))
-                val some = if (allShown || selecting || showArchived || list.size <= 6) list else list.take(5)
+                c.h2(if (showArchived) t("Архив", "Archive") else t("Проекты", "Projects"))
+                val some = if (allShown || selecting || showArchived || list.size <= 4) list else list.take(3)
                 some.forEach { projectRow(c, it, it.id in pins) }
                 if (some.size < list.size) c.item("view_list", t("Все проекты", "All projects"), trail = Trail.Text(list.size.toString())) {
                     allShown = true
@@ -209,19 +220,22 @@ class LumenActivity : LumenBase() {
             }
             c.h2(t("Инструменты", "Tools"))
             val ideas = Ideas.configs()
-            c.item("lightbulb", t("Идеи для бизнеса", "Ideas for business"), Ideas.latest()?.let { t("Новая сводка: ", "New digest: ") + IdeasLogic.headline(it.second.text) }
+            val bots = Bots.list()
+            c.tiles(listOf(
+            Tile("lightbulb", t("Идеи для бизнеса", "Ideas for business"), Ideas.latest()?.let { t("Новая сводка: ", "New digest: ") + IdeasLogic.headline(it.second.text) }
                 ?: if (ideas.isEmpty()) t("Свежие идеи с вашего рынка", "Fresh ideas from your market") else ideas[0].business.take(60)) {
                 IdeasActivity.open(this, ideas.singleOrNull()?.id.orEmpty())
-            }
-            c.item("subtitles", t("Расшифровки по ссылкам", "Transcripts by links"), t("Текст любых видео одним файлом", "The text of any videos in one file")) { VideoListActivity.open(this) }
-            c.item("manage_search", t("Расшифровки по слову", "Transcripts by a word"), t("Lumen сам найдёт видео и соберёт текст", "Lumen finds the videos and collects the text")) { SearchTranscriptsActivity.open(this) }
-            c.item("music_note", t("Чарт Shorts", "Shorts chart"), t("Топ треков по странам", "Top songs by country")) { ShortsChartActivity.open(this) }
-            val bots = Bots.list()
-            c.item("smart_toy", t("Telegram-боты", "Telegram bots"), if (bots.isEmpty()) t("ИИ напишет бота по описанию", "AI writes a bot from your description")
-                else t("Ботов: ${bots.size}, работают: ${bots.count { it.enabled }}", "Bots: ${bots.size}, running: ${bots.count { it.enabled }}")) { BotsActivity.open(this) }
+            },
+            Tile("subtitles", t("Расшифровки по ссылкам", "Transcripts by links"), t("Текст любых видео одним файлом", "The text of any videos in one file")) { VideoListActivity.open(this) },
+            Tile("manage_search", t("Расшифровки по слову", "Transcripts by a word"), t("Lumen сам найдёт видео и соберёт текст", "Lumen finds the videos and collects the text")) { SearchTranscriptsActivity.open(this) },
+            Tile("music_note", t("Чарт Shorts", "Shorts chart"), t("Топ треков по странам", "Top songs by country")) { ShortsChartActivity.open(this) },
+            Tile("smart_toy", t("Telegram-боты", "Telegram bots"), if (bots.isEmpty()) t("ИИ напишет бота по описанию", "AI writes a bot from your description")
+                else t("Ботов: ${bots.size}, работают: ${bots.count { it.enabled }}", "Bots: ${bots.size}, running: ${bots.count { it.enabled }}")) { BotsActivity.open(this) },
+            Tile("autorenew", t("Ролик из ролика", "Video from a video"), t("Пересказ, перевод, новости", "Retelling, translation, news")) { RemakeActivity.open(this) }
+            ))
         }
         val archived = all.count { it.archived }
-        page(if (showArchived) t("Архив", "Archive") else t("Проекты", "Projects"), c.root, back = false,
+        page(if (showArchived) t("Архив", "Archive") else t("Главная", "Home"), c.root, back = false,
             actions = listOf("🔍" to { SearchActivity.open(this) }, "⋮" to { homeMenu(archived) }),
             fab = if (selecting || showArchived) null else t("＋ Новый проект", "＋ New project") to { startActivity(Intent(this, NewProjectActivity::class.java)) },
             footer = Root.nav(this, Root.PROJECTS), keepScroll = true)
@@ -285,6 +299,7 @@ class LumenActivity : LumenBase() {
         }
         if (!showArchived) ideasCard(c)
         if (!showArchived) botsCard(c)
+        if (!showArchived) c.button(t("🌐 Переводы видео", "🌐 Translations of videos"), style = BtnStyle.TONAL) { TransActivity.open(this) }
         if (!showArchived) c.button(t("📝 Расшифровки видео по списку ссылок", "📝 Video transcripts by a list of links"), style = BtnStyle.TONAL) { VideoListActivity.open(this) }
         if (!showArchived) c.button(t("🔎 Поиск по слову → расшифровки в файл", "🔎 Search by word → transcripts to a file"), style = BtnStyle.TONAL) { SearchTranscriptsActivity.open(this) }
         if (!showArchived) c.button(t("🎵 Чарт Shorts: топ треков по странам", "🎵 Shorts chart: top songs by country"), style = BtnStyle.TONAL) { ShortsChartActivity.open(this) }

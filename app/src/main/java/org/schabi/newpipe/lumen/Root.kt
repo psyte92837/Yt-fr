@@ -16,7 +16,7 @@ object Root {
     const val MORE = 3
 
     fun nav(act: LumenBase, selected: Int): View = bottomNav(act, listOf(
-        Ic.OPEN to t("Проекты", "Projects"), Ic.ADD to t("Создать", "Create"),
+        Ic.HOME to t("Главная", "Home"), Ic.ADD to t("Создать", "Create"),
         Ic.PLAY to t("Смотреть", "Watch"), Ic.MORE to t("Ещё", "More")
     ), selected) { if (it != selected) go(act, it) }
 

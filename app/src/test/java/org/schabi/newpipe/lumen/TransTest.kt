@@ -219,6 +219,13 @@ class TransTest {
     }
 
     @Test
+    fun styleAloneKeepsPlaceAndSize() {
+        val was = TLook("", "pod_clean", 0.5f, 1.4f)
+        assertEquals(TLook("", "viral_yellow", 0.5f, 1.4f), lookOver(was, TLook("Имя", "viral_yellow", Float.NaN)))
+        assertEquals(0.9f, lookOver(was, TLook("Кино", "cine_subs", 0.9f)).y)
+    }
+
+    @Test
     fun plainTextOfHtml() {
         assertEquals("a & b\n<c> 'd'", TransFile.plain("a &amp; b<br/>&lt;c&gt; &#39;d&#x27;"))
         assertFalse("<" in TransFile.plain("<script>x</script>"))

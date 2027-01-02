@@ -216,7 +216,7 @@ object DubJob {
             runCatching {
                 TransStems.drop(ctx, w.id)
                 if (sounds != null) TransStems.keepSounds(ctx, w.id, sounds, spans.map { it.atMs }, part, cancelled)
-                clean?.let { TransStems.keepPicture(ctx, w.id, it) }
+                clean?.let { TransStems.keepPicture(ctx, w.id, it, translated = true) }
                 TransStems.prune(ctx, TransDb.bases(), w.id)
             }.onFailure { if (it is CancellationException) throw it else L.w("dub", "stems: ${it.message}") }
             TransDb.work(w.id)?.let { done += it }
@@ -304,7 +304,7 @@ object DubJob {
                 StudioCutsLoad.patient(w.url, cancelled, say) { n -> BiteLoad.bite(w.url, from, s.toMs, false, o.quality, Bite.AUDIO_BEST, File(dir, "p$i"), cancelled, spare = n > 0, progress = say) }.file
             }
             val out = if (files.size == 1) files[0] else File(dir, "clean.mp4").also { DubMix.join(files, it, cancelled, at) }
-            TransStems.keepPicture(ctx, w.id, out)
+            TransStems.keepPicture(ctx, w.id, out, translated = false)
         }
         TransStems.prune(ctx, TransDb.bases(), w.id)
     }
@@ -376,14 +376,15 @@ object DubJob {
 
     // ---------- notifications ----------
 
-    private fun done(ctx: Context, l: List<TransDb.Work>, notes: List<String>) {
+    /** Shown even while Lumen is open: the person may be on another screen of it. */
+    fun done(ctx: Context, l: List<TransDb.Work>, notes: List<String>) {
         val d = l.firstOrNull() ?: return
         val body = (if (l.size > 1) t("Файлов: ${l.size} · ", "Files: ${l.size} · ") else "") + (if (d.live) t("Живой голос", "Live voice") else t("Обычный голос", "Plain voice")) + " · " + "%.1f".format(l.sumOf { it.bytes } / 1_048_576.0) + t(" МБ", " MB") + " · " +
             (if (d.video) "Movies/Lumen" else "Music/Lumen") + notes.joinToString("") { "\n" + it.replaceFirstChar(Char::uppercase) }
         val id = 9900 + 3 * (d.uri.hashCode() and 0xFF)
         val b = Notify.builder(ctx, Notify.doneChannel())
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(t("✓ С переводом: ", "✓ Translated: ") + d.head)
+            .setContentTitle((if (d.made.isEmpty()) t("✓ С переводом: ", "✓ Translated: ") else t("✓ Новый файл готов: ", "✓ The new file is ready: ")) + d.head)
             .setContentText(body.substringBefore('\n'))
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true)
@@ -400,7 +401,7 @@ object DubJob {
         post(ctx, id, b)
     }
 
-    private fun failed(ctx: Context, label: String, e: Throwable) {
+    fun failed(ctx: Context, label: String, e: Throwable) {
         L.w("dub", "failed: ${e.message}")
         val body = NetWait.message(e).take(300)
         val id = 9890

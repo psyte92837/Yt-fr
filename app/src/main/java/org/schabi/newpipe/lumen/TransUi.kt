@@ -275,13 +275,17 @@ class TransPlayer(private val ctx: Context, heightDp: Int = 220) {
         for (v in listOfNotNull(surface, over, layer)) v.layoutParams = FrameLayout.LayoutParams((size.width * k).toInt(), (vh * k).toInt(), Gravity.CENTER)
     }
 
-    /** [pair] — separate sounds to play instead of the sound of the file, see [volumes]; [picture] false — they alone. */
-    fun open(uri: Uri, start: Boolean = false, pair: File? = null, picture: Boolean = true, atMs: Long = 0) {
+    /**
+     * [pair] — separate sounds to play instead of the sound of the file, see [volumes]; [picture] false — they alone.
+     * [other] — a file whose sound is played when there is no pair.
+     */
+    fun open(uri: Uri, start: Boolean = false, pair: File? = null, picture: Boolean = true, atMs: Long = 0, other: Uri? = null) {
         mixer.on = pair != null
-        if (pair == null) exo.setMediaItem(MediaItem.fromUri(uri), atMs)
+        if (pair == null && other == null) exo.setMediaItem(MediaItem.fromUri(uri), atMs)
         else {
             val f = com.google.android.exoplayer2.source.ProgressiveMediaSource.Factory(com.google.android.exoplayer2.upstream.DefaultDataSource.Factory(ctx))
-            val sound = f.createMediaSource(MediaItem.fromUri(Uri.fromFile(pair)))
+            val sound = if (pair != null) f.createMediaSource(MediaItem.fromUri(Uri.fromFile(pair)))
+                else com.google.android.exoplayer2.source.FilteringMediaSource(f.createMediaSource(MediaItem.fromUri(other!!)), com.google.android.exoplayer2.C.TRACK_TYPE_AUDIO)
             exo.setMediaSource(if (!picture) sound else com.google.android.exoplayer2.source.MergingMediaSource(
                 com.google.android.exoplayer2.source.FilteringMediaSource(f.createMediaSource(MediaItem.fromUri(uri)), com.google.android.exoplayer2.C.TRACK_TYPE_VIDEO), sound), atMs)
         }

@@ -35,7 +35,9 @@ class TransEditActivity : LumenBase() {
     }
 
     /** What is on the phone for the preview: the picture ([clean] — nothing is drawn into it) and the separate sounds. */
-    private class Ready(val work: TransDb.Work, val uri: android.net.Uri, val clean: Boolean, val pair: File?, val project: EProject)
+    private class Ready(val work: TransDb.Work, val uri: android.net.Uri, val clean: Boolean, val pair: File?, val project: EProject,
+                        /** The file whose sound is heard when that of the picture is not translated. */
+                        val sound: android.net.Uri?)
 
     private var work: TransDb.Work? = null
     private var ready: Ready? = null
@@ -80,7 +82,7 @@ class TransEditActivity : LumenBase() {
             val pic = if (w.video) TransEditJob.picture(applicationContext, w) else null
             val uri = pic?.uri ?: TransUi.uri(w)
             val (vw, vh, ms) = size(w, uri)
-            Ready(w, uri, pic != null, TransStems.pair(applicationContext, w.edit.base), EProject("quick", "", vw, vh, ms))
+            Ready(w, uri, pic != null, TransStems.pair(applicationContext, w.edit.base), EProject("quick", "", vw, vh, ms), if (pic != null && pic.sound == null) TransUi.uri(w) else null)
         }, { err(it) }) { r ->
             if (isDestroyed) return@async
             ready = r
@@ -145,7 +147,7 @@ class TransEditActivity : LumenBase() {
         val pl = TransPlayer(this, if (!w.video) 72 else if (tall) 230 else 140)
         player = pl
         pl.volumes(edit)
-        pl.open(r.uri, pair = r.pair, picture = w.video, atMs = at)
+        pl.open(r.uri, pair = r.pair, picture = w.video, atMs = at, other = r.sound)
         if (w.video) pl.draw { canvas, cw, ch, ms -> paint(canvas, cw, ch, ms) }
         pl.onTick = ::follow
         box.addView(pl.view, LinearLayout.LayoutParams(-1, -2))
@@ -235,9 +237,7 @@ class TransEditActivity : LumenBase() {
         drawnNote()
         check(t("Субтитры в видео", "Subtitles in the video"), edit.subs) { set(edit.copy(subs = it)) }
         if (subs.isEmpty()) button(t("Загрузить субтитры", "Load the subtitles"), style = BtnStyle.TONAL) { fetch() }
-        item("text_fields", t("Вид субтитров", "Look of the subtitles"), TextStyles.of(edit.look.style)?.let { if (I18n.ru) it.name else it.nameEn }.orEmpty()) {
-            looks(this@TransEditActivity, edit.look.style) { set(edit.copy(subs = true, look = it.clean())); fill() }
-        }
+        lookStrip(this@TransEditActivity, edit.look.style) { set(edit.copy(subs = true, look = lookOver(edit.look, it))); fill() }
         slider(t("Размер", "Size"), (edit.look.size * 100).toInt(), 180, ::makeBlocks) { live(edit.copy(look = edit.look.copy(size = it / 100f).clean())) }
         slider(t("Высота: 0 — верх, 92 — низ", "Height: 0 — top, 92 — bottom"), (edit.look.y * 100).toInt(), 92, ::makeBlocks) { live(edit.copy(look = edit.look.copy(y = it / 100f).clean())) }
         button(t("⭐ Сохранить вид как шаблон", "⭐ Save the look as a template"), style = BtnStyle.TEXT) { saveLook() }
@@ -333,13 +333,25 @@ class TransEditActivity : LumenBase() {
                 fill()
             }
         }
+        // with subtitles — a live sample, without them there is nothing to show
+        fun group(l: List<TTemplate>) {
+            val (shown, plain) = l.partition { it.edit.subs }
+            val dir = File(cacheDir, "looks").also { it.mkdirs() }
+            if (shown.isNotEmpty()) add(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }.also { box ->
+                TplPicker.grid(ctx, box, shown.map { x -> TplPicker.textCard(ctx, dir, StudioEditStore.styleDir(ctx), TextStyles.of(x.edit.look.style) ?: TextStyles.ALL.first(), x.name, about(x.edit), false) { put(x) } })
+            }, 0)
+            for (x in plain) item("graphic_eq", x.name, about(x.edit), trail = Trail.None) { put(x) }
+        }
         val own = ownTemplates()
-        if (own.isNotEmpty()) h2(t("Мои шаблоны", "My templates"))
-        for (x in own) item("star", x.name, about(x.edit), trail = Trail.Action("delete", t("Удалить шаблон ", "Delete the template ") + x.name) {
-            confirm(t("Удалить шаблон?", "Delete the template?"), x.name, t("Удалить", "Delete"), danger = true) { keepTemplates(ownTemplates() - x); fill() }
-        }) { put(x) }
+        if (own.isNotEmpty()) {
+            h2(t("Мои шаблоны", "My templates"))
+            group(own)
+            button(t("Удалить свой шаблон…", "Delete an own template…"), style = BtnStyle.TEXT) {
+                Dlg(this@TransEditActivity).setTitle(t("Какой удалить?", "Which one to delete?")).setItems(own.map { it.name }.toTypedArray()) { _, i -> keepTemplates(own - own[i]); fill() }.show()
+            }
+        }
         h2(t("Готовые", "Ready ones"))
-        for (x in TransTemplates.builtIn()) item("text_fields", x.name, about(x.edit), trail = Trail.None) { put(x) }
+        group(TransTemplates.builtIn())
     }
 
     // ---------- preview ----------
@@ -586,7 +598,10 @@ class TransEditActivity : LumenBase() {
                 if (x !is java.util.concurrent.CancellationException) TransDb.log("$name: ${x.message}", w.id, bad = true)
                 throw x
             }
-        }, { err(it) }) { if (!isDestroyed) snack(t("Новый файл готов", "The new file is ready"), t("Галерея", "Gallery")) { startActivity(TransActivity.intent(this, TransActivity.GALLERY)) } }
+        }, { x ->
+            if (x !is java.util.concurrent.CancellationException) DubJob.failed(app, name, x)
+            if (!isDestroyed) err(x)
+        }) { made -> DubJob.done(app, listOf(made), emptyList()); if (!isDestroyed) snack(t("Новый файл готов", "The new file is ready"), t("Галерея", "Gallery")) { startActivity(TransActivity.intent(this, TransActivity.GALLERY)) } }.ownReport = true
         toast(t("Собираю в фоне, ход виден в уведомлении", "Made in the background, the progress is in the notification"))
     }
 }

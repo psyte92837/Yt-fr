@@ -96,7 +96,7 @@ object TplPicker {
             scheme = SchemeTemplates.scheme(tpl, ru))
     }
 
-    private fun card(ctx: Context, preview: View, previewDp: Int, title: String, sub: String, selected: Boolean, onClick: () -> Unit): View =
+    internal fun card(ctx: Context, preview: View, previewDp: Int, title: String, sub: String, selected: Boolean, onClick: () -> Unit): View =
         LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             val p = ctx.dp(6)
@@ -110,7 +110,7 @@ object TplPicker {
         }
 
     /** [cards] two in a row. */
-    private fun grid(ctx: Context, box: LinearLayout, cards: List<View>) {
+    internal fun grid(ctx: Context, box: LinearLayout, cards: List<View>) {
         box.removeAllViews()
         cards.chunked(2).forEach { pair ->
             val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
@@ -123,6 +123,10 @@ object TplPicker {
         if (cards.isEmpty()) box.addView(text(ctx, t("Ничего не нашлось", "Nothing found"), 13f, color = Palette.MUTED))
     }
 
+    /** A card with the live sample of caption style [st]. */
+    internal fun textCard(ctx: Context, dir: File, styleDir: File, st: TextStyle, title: String, sub: String, selected: Boolean, onClick: () -> Unit): View =
+        card(ctx, TplPreview(ctx, dir, styleDir, TEXT_LOOP) { w, h -> textBlock(st, w, h) }, 84, title, sub, selected, onClick)
+
     private fun motionName(m: String): String = LumenFonts.motions().firstOrNull { it.first == m }?.second ?: m
 
     /**
@@ -130,12 +134,13 @@ object TplPicker {
      * sheet. [selected] — the id of the style now in use.
      */
     fun texts(host: LumenBase, dir: File, styleDir: File, selected: String, title: String = t("🎨 Готовые стили надписей", "🎨 Ready caption styles"),
-              onPick: (TextStyle) -> Unit) {
+              top: Col.(dismiss: () -> Unit) -> Unit = {}, onPick: (TextStyle) -> Unit) {
         val ctx: Context = host
         val prefs = Lumen.prefs
         var area = TextStyles.of(selected)?.area ?: prefs.getString("tpl_text_area", null)?.takeIf { a -> TextStyles.AREAS.any { it.id == a } }
             ?: TextStyles.AREAS.first().id
         host.bottomSheet(title) { dismiss ->
+            top(dismiss)
             muted(t("${TextStyles.ALL.size} стилей: шрифт, цвета, плашка и движение по словам. Превью — как будет в ролике; шрифт и акцент потом можно поменять.",
                 "${TextStyles.ALL.size} styles: font, colours, plate and motion by the words. The preview is how it looks in the video; font and accent can be changed later."))
             val q = edit(t("🔍 Поиск: неон, маркер, новости…", "🔍 Search: neon, marker, news…"))

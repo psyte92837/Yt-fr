@@ -58,7 +58,7 @@ class DubForm(private val a: LumenBase, private val redraw: () -> Unit) {
         if (o.video) {
             check(t("Субтитры в кадре", "Subtitles in the picture"), o.burn) { v -> set { it.copy(burn = v) } }
             if (o.burn) {
-                item("text_fields", t("Вид субтитров", "Look of the subtitles"), TextStyles.of(o.style)?.let { if (I18n.ru) it.name else it.nameEn }.orEmpty()) { looks(a, o.style) { l -> set { it.copy(style = l.style, subY = l.y) } } }
+                lookStrip(a, o.style) { l -> set { x -> lookOver(TLook("", x.style, x.subY), l).let { x.copy(style = it.style, subY = it.y) } } }
                 muted(t("Картинка пережимается, это дольше. Субтитры можно добавить и потом, в галерее.", "The picture is encoded again, it takes longer. Subtitles can also be added later, in the gallery."))
             }
         }
@@ -103,26 +103,46 @@ class DubForm(private val a: LumenBase, private val redraw: () -> Unit) {
     }
 }
 
-/** Templates of subtitles: ready ones, own ones and every style of the Studio. */
-fun looks(a: LumenBase, now: String, onPick: (TLook) -> Unit) = a.bottomSheet(t("Вид субтитров", "Look of the subtitles")) { dismiss ->
-    fun pick(l: TLook) { onPick(l); dismiss() }
-    val own = TransLooks.from(Lumen.prefs.getString("trans_looks", "").orEmpty())
-    if (own.isNotEmpty()) {
-        h2(t("Мои шаблоны", "My templates"))
-        for (l in own) item("star", l.name, TextStyles.of(l.style)?.let { if (I18n.ru) it.name else it.nameEn }.orEmpty(), trail = Trail.Action("delete", t("Удалить шаблон ", "Delete the template ") + l.name) {
-            Lumen.prefs.edit().putString("trans_looks", TransLooks.json(own - l)).apply()
-            dismiss()
-            a.toast(t("Шаблон удалён", "The template is deleted"))
-        }) { pick(l) }
-    }
-    h2(t("Готовые", "Ready ones"))
-    for (l in TransLooks.builtIn()) item(if (l.style == now) "check" else "text_fields", l.name, TextStyles.of(l.style)?.let { if (I18n.ru) it.name else it.nameEn }.orEmpty(), trail = Trail.None) { pick(l) }
-    button(t("Все стили с примерами", "All styles with samples"), style = BtnStyle.TONAL) {
-        val dir = java.io.File(a.cacheDir, "looks").also { it.mkdirs() }
-        TplPicker.texts(a, dir, StudioEditStore.styleDir(a), now) { st -> onPick(TLook(st.name, st.id, 0.85f)) }
-        dismiss()
-    }
+private fun ownLooks() = TransLooks.from(Lumen.prefs.getString("trans_looks", "").orEmpty())
+private fun lookName(l: TLook) = TextStyles.of(l.style)?.let { TextStyles.name(it, I18n.ru) }.orEmpty()
+
+private fun lookCard(a: LumenBase, l: TLook, now: String, onPick: (TLook) -> Unit) =
+    TplPicker.textCard(a, java.io.File(a.cacheDir, "looks").also { it.mkdirs() }, StudioEditStore.styleDir(a), TextStyles.of(l.style) ?: TextStyles.ALL.first(), l.name, lookName(l), l.style == now) { onPick(l) }
+
+/** What [onPick] of [looks] gave, put over the look [was]: a style alone keeps the place and the size chosen before. */
+fun lookOver(was: TLook, got: TLook): TLook = (if (got.y.isNaN()) was.copy(style = got.style) else got).clean()
+
+/** Live samples of the own and the ready looks in a row that scrolls sideways, and the way to all styles of Clips. */
+fun Col.lookStrip(a: LumenBase, now: String, onPick: (TLook) -> Unit) {
+    val list = ownLooks() + TransLooks.builtIn()
+    // the style used now is always among them, and first
+    val all = if (list.any { it.style == now }) list.sortedByDescending { it.style == now } else listOfNotNull(TextStyles.of(now)?.let { TLook(TextStyles.name(it, I18n.ru), it.id, Float.NaN) }) + list
+    val row = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
+    for (l in all) row.addView(lookCard(a, l, now, onPick), android.widget.LinearLayout.LayoutParams(ctx.dp(164), -2).apply { marginEnd = ctx.dp(8) })
+    add(android.widget.HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(row) }, 8)
+    button(t("Все ${TextStyles.ALL.size} стилей из «Роликов»", "All ${TextStyles.ALL.size} styles of Clips"), style = BtnStyle.TONAL) { looks(a, now, onPick) }
 }
+
+/** Looks of subtitles with live samples: own templates, ready ones and every style of Clips. A style alone comes with no height (NaN), see [lookOver]. */
+fun looks(a: LumenBase, now: String, onPick: (TLook) -> Unit) =
+    TplPicker.texts(a, java.io.File(a.cacheDir, "looks").also { it.mkdirs() }, StudioEditStore.styleDir(a), now, t("Вид субтитров", "Look of the subtitles"), top = { dismiss ->
+        fun cards(l: List<TLook>) = add(android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL }.also { box -> TplPicker.grid(ctx, box, l.map { lookCard(a, it, now) { x -> dismiss(); onPick(x) } }) }, 0)
+        val own = ownLooks()
+        if (own.isNotEmpty()) {
+            h2(t("Мои шаблоны", "My templates"))
+            cards(own)
+            button(t("Удалить свой шаблон…", "Delete an own template…"), style = BtnStyle.TEXT) {
+                dismiss()
+                Dlg(a).setTitle(t("Какой удалить?", "Which one to delete?")).setItems(own.map { it.name }.toTypedArray()) { _, i ->
+                    Lumen.prefs.edit().putString("trans_looks", TransLooks.json(own - own[i])).apply()
+                    a.toast(t("Шаблон удалён", "The template is deleted"))
+                }.show()
+            }
+        }
+        h2(t("Для переводов", "For translations"))
+        cards(TransLooks.builtIn())
+        h2(t("Все стили из «Роликов»", "All styles of Clips"))
+    }) { st -> onPick(TLook(TextStyles.name(st, I18n.ru), st.id, Float.NaN)) }
 
 /** "Download with a translation" in the Share menu of YouTube: options in a sheet, the work goes on in the background. */
 class DubShareActivity : LumenBase() {

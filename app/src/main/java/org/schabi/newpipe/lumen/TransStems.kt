@@ -28,7 +28,10 @@ object TransStems {
     /** The original is missing when the video had no sound or YouTube did not give it. */
     fun orig(ctx: Context, id: Long): File? = File(dir(ctx, id), "orig.m4a").takeIf { it.exists() }
     fun pair(ctx: Context, id: Long): File? = File(dir(ctx, id), "pair.m4a").takeIf { it.exists() }
-    fun picture(ctx: Context, id: Long): File? = File(dir(ctx, id), "clean.mp4").takeIf { it.exists() }
+    /** The clean picture with the translation in its sound. */
+    fun picture(ctx: Context, id: Long): File? = File(dir(ctx, id), "pic.mp4").takeIf { it.exists() }
+    /** The clean picture loaded from YouTube again: its sound is the original ("clean.mp4" of older versions may be one too). */
+    fun raw(ctx: Context, id: Long): File? = listOf("raw.mp4", "clean.mp4").map { File(dir(ctx, id), it) }.firstOrNull { it.exists() }
 
     private fun put(from: File, to: File) {
         to.parentFile?.mkdirs()
@@ -50,7 +53,7 @@ object TransStems {
         one(l.map { it.pair }, "pair.m4a")
     }
 
-    fun keepPicture(ctx: Context, id: Long, f: File) = put(f, File(dir(ctx, id), "clean.mp4"))
+    fun keepPicture(ctx: Context, id: Long, f: File, translated: Boolean) = put(f, File(dir(ctx, id), if (translated) "pic.mp4" else "raw.mp4"))
 
     /** Removes what no translation needs and the oldest over the limit; [now] stays. */
     fun prune(ctx: Context, needed: Set<Long>, now: Long) {
@@ -71,7 +74,7 @@ object TransStems {
 
 /** Makes a new file from a finished translation with the changes of the quick editor. */
 object TransEditJob {
-    /** The picture without anything drawn in, and the sound that file has (null — not known). */
+    /** The picture without anything drawn in, and the loudness in its sound (null — there may be no translation in it at all). */
     class Picture(val uri: Uri, val sound: TEdit?)
 
     /** The clean picture of [w] when it is on the phone. Worker thread. */
@@ -79,6 +82,7 @@ object TransEditJob {
         val id = w.edit.base
         val base = if (id == w.id) w else TransDb.work(id)
         TransStems.picture(ctx, id)?.let { f -> return Picture(Uri.fromFile(f), base?.edit) }
+        TransStems.raw(ctx, id)?.let { f -> return Picture(Uri.fromFile(f), null) }
         if (!w.drawn && DubJob.exists(ctx, w)) return Picture(TransUi.uri(w), w.edit)
         if (base != null && base.state == TransDb.W_DONE && !base.drawn && DubJob.exists(ctx, base)) return Picture(TransUi.uri(base), base.edit)
         return null
@@ -104,8 +108,8 @@ object TransEditJob {
         if (sound || picture) DubJob.stems(ctx, b, sound, picture, dir, cancelled, say)
     }
 
-    /** Returns the name of the new file. Worker thread. */
-    fun make(ctx: Context, w: TransDb.Work, e: TEdit, subs: List<TSub>, cancelled: () -> Boolean, say: (String) -> Unit): String = inDir(ctx, "edit_${w.id}") { dir ->
+    /** Returns the new file as a finished translation. Worker thread. */
+    fun make(ctx: Context, w: TransDb.Work, e: TEdit, subs: List<TSub>, cancelled: () -> Boolean, say: (String) -> Unit): TransDb.Work = inDir(ctx, "edit_${w.id}") { dir ->
         val stop = { if (cancelled()) throw CancellationException() }
         val b = base(w)
         if (dir.usableSpace < w.bytes * 4) error(t("Мало места: нужно около ${w.bytes * 4 shr 20} МБ", "Not enough space: about ${w.bytes * 4 shr 20} MB needed"))
@@ -114,6 +118,8 @@ object TransEditJob {
         val mix = pic.sound?.sameSound(e) != true
         if (mix && TransStems.pair(ctx, b.id) == null) DubJob.stems(ctx, b, true, false, dir, cancelled, say)
         stop()
+        TransDb.log(t("Редактор: ", "Editor: ") + (if (mix) t("звук сводится заново, оригинал ${e.under}%, перевод ${e.gain}%", "the sound is mixed again, original ${e.under}%, translation ${e.gain}%") else t("звук прежний, с переводом", "the sound stays, with the translation")) +
+            t(", субтитры: ", ", subtitles: ") + (if (e.subs) e.look.style else t("нет", "none")) + t(", размытие: ", ", blur: ") + e.areas.size, w.id)
         say(t("Открываю видео…", "Opening the video…"))
         val ext = if (w.video) ".mp4" else ".m4a"
         var out = File(dir, "src$ext")
@@ -144,8 +150,8 @@ object TransEditJob {
         say(t("Сохранение…", "Saving…"))
         val named = File(dir, w.name.substringBeforeLast('.').replace(Regex("(_sub|_edit)+$"), "") + "_edit" + ext)
         if (!out.renameTo(named)) error(t("Файл не собрался", "The file could not be built"))
-        TransDb.addDone(w, DubJob.save(ctx, named, w.video), named.name, named.length(), TransSubs.json(subs), e.copy(base = b.id))
+        val made = TransDb.addDone(w, DubJob.save(ctx, named, w.video), named.name, named.length(), TransSubs.json(subs), e.copy(base = b.id))
         TransDb.log(t("Готово: ", "Done: ") + named.name, w.id)
-        named.name
+        TransDb.work(made) ?: error(t("Файл не собрался", "The file could not be built"))
     }
 }

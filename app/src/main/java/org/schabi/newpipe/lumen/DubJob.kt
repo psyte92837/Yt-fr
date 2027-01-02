@@ -94,7 +94,7 @@ object DubJob {
                 }
             } catch (e: Throwable) {
                 val stopped = e is CancellationException || task.cancelled
-                val msg = if (stopped) t("Остановлено", "Stopped") else YtBlock.message(e).take(300)
+                val msg = if (stopped) t("Остановлено", "Stopped") else NetWait.message(e).take(300)
                 TransDb.endBatch(w.batch, if (stopped) TransDb.W_STOPPED else TransDb.W_ERROR, msg)
                 TransDb.log(msg, w.id, bad = !stopped)
                 throw e
@@ -311,7 +311,7 @@ object DubJob {
 
     /** Subtitles of Yandex for a finished file (waits until they are made). Worker thread. */
     fun subs(w: TransDb.Work, cancelled: () -> Boolean, say: (String) -> Unit): List<TSub> {
-        val info = StreamInfo.getInfo(ServiceList.YouTube, w.url)
+        val info = StudioCutsLoad.patient(w.url, cancelled, say) { StreamInfo.getInfo(ServiceList.YouTube, w.url) }
         val all = TransSubs.fromYandex(DubNet(w.opt, cancelled, say).subs(DubNet.Video(info.id, w.title, info.duration * 1000L, Dub.spoken(w.opt.source, speech(info))), wait = true))
         return TransSpans.place(all, w.spans.ifEmpty { listOf(TSpan(0, info.duration * 1000L, 0)) })
     }
@@ -402,7 +402,7 @@ object DubJob {
 
     private fun failed(ctx: Context, label: String, e: Throwable) {
         L.w("dub", "failed: ${e.message}")
-        val body = (e.message ?: e.javaClass.simpleName).take(300)
+        val body = NetWait.message(e).take(300)
         val id = 9890
         post(ctx, id, Notify.builder(ctx, Notify.doneChannel())
             .setSmallIcon(android.R.drawable.stat_notify_error)

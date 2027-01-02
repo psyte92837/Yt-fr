@@ -95,7 +95,7 @@ object TransScan {
 
         fun guard(what: String, onError: () -> Unit = {}, f: () -> Unit) {
             try {
-                f()
+                NetWait.run({ task.cancelled || flag.get() }, { s -> BgTasks.progress(task.key, s) }, f)
                 inRow.set(0)
             } catch (e: Exception) {
                 if (e is CancellationException || e is InterruptedException || task.cancelled) throw e

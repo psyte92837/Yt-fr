@@ -282,7 +282,9 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
         }
     }
 
-    private fun fetch(url: String, dst: File, what: String) {
+    private fun fetch(url: String, dst: File, what: String) = NetWait.run(cancelled, say) { fetchOnce(url, dst, what) }
+
+    private fun fetchOnce(url: String, dst: File, what: String) {
         if (!url.startsWith("https://")) throw IOException("Yandex: bad track address")
         val c = URL(url).openConnection() as HttpURLConnection
         try {
@@ -340,7 +342,9 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
         until = System.currentTimeMillis() + (m.int(2) - 60).coerceAtLeast(30) * 1000L
     }
 
-    private fun http(method: String, path: String, body: ByteArray, headers: Map<String, String>): ByteArray {
+    private fun http(method: String, path: String, body: ByteArray, headers: Map<String, String>): ByteArray = NetWait.run(cancelled, say) { once(method, path, body, headers) }
+
+    private fun once(method: String, path: String, body: ByteArray, headers: Map<String, String>): ByteArray {
         stopCheck()
         val c = URL("https://" + o.proxy.ifEmpty { YaProto.API } + path).openConnection() as HttpURLConnection
         try {

@@ -277,14 +277,20 @@ object StudioCutsLoad {
         }
         val total = to - from + 1
         var done = 0L
+        val net = NetWait.Patience(cancelled, NetWait::tell)
         var drops = 0
         while (done < total) {
             val part = StudioCuts.nextPart(from + done, to)
             val was = done
             val broken = piece(url, part.first, part.last, o, cancelled) { n -> done += n; show(done, total) }
             if (broken == null) continue
-            drops = if (done > was) 1 else drops + 1
-            if (drops > 3) throw broken
+            if (done > was) { drops = 0; net.moved() }
+            // a lost network is waited for, and the download goes on from the same byte
+            if (NetWait.isDrop(broken)) {
+                if (!net.again(broken)) { if (cancelled()) throw CancellationException(); throw broken }
+                continue
+            }
+            if (++drops > 3) throw broken
             L.w("studio", "download dropped at $done of $total: ${broken.message}")
             if (cancelled()) throw CancellationException()
             Thread.sleep(1_000)
@@ -321,7 +327,7 @@ object StudioCutsLoad {
         var attempt = 0
         while (true) {
             try {
-                return work(attempt)
+                return NetWait.run(cancelled, say) { NetWait.telling(say) { work(attempt) } }
             } catch (e: Exception) {
                 if (e is CancellationException || e is InterruptedException || cancelled()) throw e
                 if (attempt >= Remake.LOAD_WAITS.size || !Remake.loadAgain(e.message)) throw e

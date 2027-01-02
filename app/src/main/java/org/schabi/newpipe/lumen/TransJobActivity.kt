@@ -188,7 +188,7 @@ class TransJobActivity : LumenBase() {
             spinner(t("Всего за один запуск не больше", "At most in one run together"), (listOf(0, 30, 60, 120, 180, 300, 600) + j.totalMin).distinct().sorted().map { it to if (it == 0) t("Сколько угодно", "No limit") else JobLogic.secs(it * 60) } +
                 (-1 to t("Другое, в минутах…", "Another, in minutes…")), j.totalMin) { n -> if (n >= 0) set { it.copy(totalMin = n) } else number(t("Всего минут", "Minutes together"), j.totalMin.toLong(), 6_000) { v -> set { it.copy(totalMin = v.toInt()) } } }
             check(t("Без повторных загрузок одного ролика", "No repeated uploads of one video"), j.noCopies) { v -> j = j.copy(noCopies = v) }
-            check(t("Пропускать уже переведённые", "Skip those already translated"), j.skipKnown) { v -> j = j.copy(skipKnown = v) }
+            check(t("Пропускать уже озвученные раньше", "Skip those voiced over before"), j.skipKnown) { v -> j = j.copy(skipKnown = v) }
         }
         val o = j.opt
         section(t("Как переводить", "How to translate"), listOfNotNull(Dub.langName(o.target), if (o.voice == Dub.VOICE_LIVE) t("живой голос", "live voice") else t("обычный голос", "plain voice"), if (o.video) "${o.quality}p" else t("только звук", "sound only"),

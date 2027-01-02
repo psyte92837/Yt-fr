@@ -164,7 +164,7 @@ class TransPickActivity : LumenBase() {
         if (isDestroyed) return
         list?.show(shown().map { v ->
             val sub = listOfNotNull(if (v.views >= 0) "👁 " + Fmt.num(v.views) else null, talk[v.id]?.let { "💬 " + Fmt.num(it) }, if (v.duration > 0) StudioCuts.stamp(v.duration * 1000) else null, if (v.uploadMs > 0) Fmt.date(v.uploadMs) else null,
-                if (v.id in known) t("уже переведено", "already translated") else null).joinToString(" · ")
+                if (v.id in known) t("✓ уже озвучено", "✓ already voiced over") else null).joinToString(" · ")
             RowItem(number(v.id), v.title.ifBlank { v.id }, sub, TransUi.thumb(v.id), v.id in picked)
         })
         foot()
@@ -199,10 +199,11 @@ class TransPickActivity : LumenBase() {
         foot()
         val mine = turn
         val f = feed
+        val target = opt.target
         val (w, j) = words() to lim
         val have = items.values.toList()
         Lumen.async({
-            val done = TransDb.knownVids()
+            val done = TransDb.knownVids(target)
             val got = ArrayList(have)
             var bad = ""
             fun enough() = if (first > 0) got.count { fits(it, w, j) && it.id !in done } >= first else got.size >= want

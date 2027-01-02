@@ -83,7 +83,10 @@ object TransDb {
     /** work: 0 — waits for a choice, -1 — not wanted. */
     private const val JOB_VIDEO = "CREATE TABLE job_video(job INTEGER NOT NULL REFERENCES job(id) ON DELETE CASCADE, vid TEXT NOT NULL, title TEXT NOT NULL, channel TEXT NOT NULL, views INTEGER NOT NULL, sec INTEGER NOT NULL, up INTEGER NOT NULL, speed INTEGER NOT NULL, work INTEGER NOT NULL DEFAULT 0, comments INTEGER NOT NULL DEFAULT -1, PRIMARY KEY(job, vid))"
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 5) {
+    /** Every video ever voiced over, by the language: stays when the file and the history are deleted. [gone] — the person lets it be made again. */
+    private const val VOICED = "CREATE TABLE voiced(vid TEXT NOT NULL, lang TEXT NOT NULL, title TEXT NOT NULL, channel TEXT NOT NULL, sec INTEGER NOT NULL, at INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(vid, lang))"
+
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 6) {
         override fun onConfigure(db: SQLiteDatabase) {
             db.setForeignKeyConstraintsEnabled(true)
         }
@@ -106,6 +109,7 @@ object TransDb {
                 PROMO,
                 JOB,
                 JOB_VIDEO,
+                VOICED,
                 "CREATE TABLE log(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, work INTEGER NOT NULL, bad INTEGER NOT NULL, text TEXT NOT NULL)"
             ).forEach(db::execSQL)
         }
@@ -115,6 +119,7 @@ object TransDb {
                 db.execSQL(JOB)
                 db.execSQL(JOB_VIDEO)
             }
+            if (old < 6) db.execSQL(VOICED)
             if (old == 4) db.execSQL("ALTER TABLE job_video ADD COLUMN comments INTEGER NOT NULL DEFAULT -1")
             if (old < 3) {
                 db.execSQL(META)
@@ -157,7 +162,20 @@ object TransDb {
                 Lumen.ui { TransJobs.resume(Lumen.app) }
             }
             runCatching { takeOld(d) }.onFailure { L.w("trans", "old list: ${it.message}") }
+            runCatching { fillVoiced(d) }.onFailure { L.w("trans", "voiced: ${it.message}") }
         }
+    }
+
+    /** What was made before the table of the voiced, or by another section, is taken in; what is there already stays as it is. */
+    private fun fillVoiced(d: SQLiteDatabase) = d.tx {
+        rawQuery("SELECT url, opt, title, dur, at FROM work WHERE state = $W_DONE ORDER BY id", null).use { c ->
+            while (c.moveToNext()) voiced(YtQuery.videoIdFromUrl(c.getString(0)) ?: continue, Dub.optOf(c.getString(1)).target, c.getString(2), c.getLong(3) / 1000, c.getLong(4), SQLiteDatabase.CONFLICT_IGNORE)
+        }
+    }
+
+    private fun SQLiteDatabase.voiced(vid: String, lang: String, title: String, sec: Long, at: Long, conflict: Int) {
+        val channel = rawQuery("SELECT json FROM meta WHERE vid = ?", arrayOf(vid)).use { if (it.moveToFirst()) TMeta.from(it.getString(0))?.channel else null }.orEmpty()
+        insertWithOnConflict("voiced", null, values("vid" to vid, "lang" to lang, "title" to title, "channel" to channel, "sec" to sec, "at" to at), conflict)
     }
 
     private fun takeOld(d: SQLiteDatabase) {
@@ -359,6 +377,12 @@ object TransDb {
     fun workDone(id: Long, title: String, uri: String, name: String, live: Boolean, bytes: Long, durMs: Long, subs: String, spans: List<TSpan>, message: String) {
         db.update("work", values("state" to W_DONE, "title" to title, "uri" to uri, "name" to name, "live" to live, "bytes" to bytes, "dur" to durMs, "subs" to subs, "spans" to TransSpans.json(spans),
             "message" to message, "at" to System.currentTimeMillis()), "id = $id", null)
+        runCatching {
+            val w = work(id) ?: return
+            // the length of the source, not of the pieces cut out of it
+            val sec = YtQuery.videoIdFromUrl(w.url)?.let { meta(it) }?.durMs ?: durMs
+            db.voiced(YtQuery.videoIdFromUrl(w.url) ?: return, w.opt.target, title, sec / 1000, System.currentTimeMillis(), SQLiteDatabase.CONFLICT_REPLACE)
+        }.onFailure { L.w("trans", "voiced: ${it.message}") }
     }
 
     /** A new done file made from [w] by the quick editor with [e]. */
@@ -398,7 +422,39 @@ object TransDb {
     /** All videos the job has ever offered. */
     fun jobVids(id: Long): Set<String> = all("SELECT vid FROM job_video WHERE job = $id") { it.getString(0) }.toSet()
     /** Videos translated or about to be. */
-    fun knownVids(): Set<String> = all("SELECT url FROM work WHERE state IN ($W_WAIT, $W_RUN, $W_DONE)") { YtQuery.videoIdFromUrl(it.getString(0)) }.filterNotNull().toSet()
+    fun knownVids(lang: String): Set<String> = voiced(lang).map { it.vid }.toSet() +
+        all("SELECT url, opt FROM work WHERE state IN ($W_WAIT, $W_RUN)") { it.getString(0) to Dub.optOf(it.getString(1)).target }.filter { it.second == lang }.mapNotNull { YtQuery.videoIdFromUrl(it.first) }
+
+    // ---------- the base of the voiced ----------
+
+    data class Voiced(val vid: String, val lang: String, val title: String, val channel: String, val sec: Long, val at: Long)
+
+    /** Videos already voiced over, the last ones first; into [lang], "" — into any. */
+    fun voiced(lang: String = ""): List<Voiced> {
+        fromGemini()
+        return all("SELECT vid, lang, title, channel, sec, at FROM voiced WHERE gone = 0" + (if (lang.isEmpty()) "" else " AND lang = ?") + " ORDER BY at DESC", if (lang.isEmpty()) emptyList() else listOf(lang)) {
+            Voiced(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getLong(4), it.getLong(5))
+        }
+    }
+
+    /** When [vid] was voiced over into [lang], 0 — never. */
+    fun voicedAt(vid: String, lang: String): Long = voiced(lang).firstOrNull { it.vid == vid }?.at ?: 0
+
+    /** Translations made with Gemini in "Video from a video". */
+    private fun fromGemini() = runCatching {
+        val l = RemakeJob.list().filter { it.state == "done" && it.opt.mode == Remake.BY_DUB }
+        if (l.isNotEmpty()) db.tx { for (i in l) voiced(YtQuery.videoIdFromUrl(i.url) ?: continue, i.opt.lang.ifEmpty { "ru" }, i.srcTitle, i.durMs / 1000, i.at, SQLiteDatabase.CONFLICT_IGNORE) }
+    }.onFailure { L.w("trans", "voiced by Gemini: ${it.message}") }
+
+    /** The video may be found and voiced over again. */
+    fun forgetVoiced(vid: String, lang: String) { db.update("voiced", values("gone" to 1), "vid = ? AND lang = ?", arrayOf(vid, lang)) }
+
+    /** Marks videos voiced over elsewhere; returns how many are new. */
+    fun addVoiced(vids: List<String>, lang: String): Int = voiced(lang).map { it.vid }.toSet().let { have ->
+        val l = vids.filter { it !in have }
+        db.tx { for (v in l) voiced(v, lang, "", 0, System.currentTimeMillis(), SQLiteDatabase.CONFLICT_REPLACE) }
+        l.size
+    }
 
     /** Adds the found videos; with [TJob.auto] they go to the queue at once. */
     fun addJobVideos(id: Long, l: List<JobVideo>, j: TJob) = db.tx {

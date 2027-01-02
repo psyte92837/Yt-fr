@@ -14,6 +14,7 @@ import android.widget.TextView
 /** The section "Translations": a new translation, projects with a search in topics, the gallery, the history and the journal. */
 class TransActivity : LumenBase() {
     companion object {
+        private const val SHOWN = 100
         const val MAKE = 0
         const val JOBS = 1
         const val PROJECTS = 2
@@ -143,7 +144,7 @@ class TransActivity : LumenBase() {
         val bad = onlyBad
         Lumen.async({
             val w = TransDb.works()
-            Loaded(w, w.filter { it.state == TransDb.W_DONE && !DubJob.exists(applicationContext, it) }.map { it.id }.toSet(), TransDb.projects(), TransDb.lines(bad), TransDb.jobs())
+            Loaded(w, w.filter { it.state == TransDb.W_DONE && !DubJob.exists(applicationContext, it) }.map { it.id }.toSet(), TransDb.projects(), TransDb.lines(bad), TransDb.jobs(), TransDb.voiced().size)
         }, { err(it) }) {
             if (isDestroyed) return@async
             loaded = true
@@ -152,6 +153,7 @@ class TransActivity : LumenBase() {
             projects = it.projects
             lines = it.lines
             jobs = it.jobs
+            voiced = it.voiced
             render()
             val w = works.firstOrNull { x -> x.id == show }
             show = 0
@@ -159,7 +161,8 @@ class TransActivity : LumenBase() {
         }
     }
 
-    private class Loaded(val works: List<TransDb.Work>, val gone: Set<Long>, val projects: List<TransDb.Project>, val lines: List<TransDb.Line>, val jobs: List<TransDb.Job>)
+    private var voiced = 0
+    private class Loaded(val works: List<TransDb.Work>, val gone: Set<Long>, val projects: List<TransDb.Project>, val lines: List<TransDb.Line>, val jobs: List<TransDb.Job>, val voiced: Int)
 
     private fun render() {
         keep()
@@ -208,11 +211,59 @@ class TransActivity : LumenBase() {
         keep()
         val u = MediaLink.playable(link.trim()) ?: return TransLink.of(link)?.let { TransLink.sheet(this, it) } ?: toast(t("Вставьте ссылку на видео YouTube", "Paste a link of a YouTube video"))
         askNotifications(this)
-        DubJob.start(this, u, "")
-        link = ""
-        toast(t("Поставлено в очередь", "Added to the queue"))
-        render()
+        fun go() {
+            DubJob.start(this, u, "")
+            link = ""
+            toast(t("Поставлено в очередь", "Added to the queue"))
+            render()
+        }
+        val target = DubJob.opt.target
+        Lumen.async({ YtQuery.videoIdFromUrl(u)?.let { TransDb.voicedAt(it, target) } ?: 0L }, { go() }) { at ->
+            if (isDestroyed) return@async
+            if (at == 0L) go() else confirm(t("Это видео уже озвучено", "This video is voiced over already"), t("Готово ", "Made on ") + Fmt.dateTime(at) + t(". Перевести ещё раз?", ". Translate it again?"), t("Перевести", "Translate")) { go() }
+        }
     }
+
+    // ---------- the base of the voiced ----------
+
+    private fun voicedSheet() {
+        var all: List<TransDb.Voiced> = emptyList()
+        var s = ""
+        bottomSheet(t("Уже озвученные", "Voiced over already"), onDismiss = { if (!isDestroyed) load() }) {
+            muted(t("Lumen помнит эти ролики, даже если файл и запись в истории удалены, и пропускает их при поиске. Нажмите на ролик, чтобы открыть его или забыть.",
+                "Lumen remembers these videos even when the file and the history entry are deleted, and skips them when searching. Tap a video to open or forget it."))
+            button(t("Добавить ссылками", "Add by links"), style = BtnStyle.TONAL) {
+                prompt(t("Уже озвученные ролики", "Videos voiced over already"), t("Ссылки на видео", "Links of videos"), "") { text ->
+                    val l = LinkList.videoIds(text)
+                    val target = DubJob.opt.target
+                    if (l.isEmpty()) toast(t("Нет ссылок на видео YouTube", "No links of YouTube videos"))
+                    else Lumen.async({ TransDb.addVoiced(l, target) to TransDb.voiced() }, { err(it) }) { (n, now) -> all = now; toast(t("Добавлено: $n", "Added: $n")); refreshVoiced?.invoke() }
+                }
+            }
+            val box = Col(ctx, 0)
+            val e = edit(t("Найти по названию или каналу", "Find by the title or the channel"))
+            fun fill() {
+                box.root.removeAllViews()
+                val w = s.trim().lowercase()
+                val l = all.filter { w.isEmpty() || w in (it.title + " " + it.channel + " " + it.vid).lowercase() }
+                box.muted(t("Роликов: ${l.size}", "Videos: ${l.size}") + if (l.size > SHOWN) t(", показаны первые $SHOWN", ", the first $SHOWN are shown") else "")
+                for (v in l.take(SHOWN)) box.item("check", v.title.ifBlank { v.vid }, listOf(v.channel, Dub.langName(v.lang), if (v.sec > 0) StudioCuts.stamp(v.sec * 1000) else "", Fmt.date(v.at)).filter { it.isNotBlank() }.joinToString(" · ")) {
+                    bottomSheet(v.title.ifBlank { v.vid }) { close ->
+                        item("play_arrow", t("Смотреть оригинал", "Watch the original"), trail = Trail.None) { close(); PlayerActivity.open(this@TransActivity, "https://www.youtube.com/watch?v=" + v.vid) }
+                        item("delete", t("Забыть", "Forget"), t("Lumen снова сможет найти и озвучить этот ролик", "Lumen will be able to find and voice over this video again"), trail = Trail.None) {
+                            close()
+                            Lumen.async({ TransDb.forgetVoiced(v.vid, v.lang); TransDb.voiced() }, { err(it) }) { all = it; fill() }
+                        }
+                    }
+                }
+            }
+            refreshVoiced = { fill() }
+            e.addTextChangedListener(SimpleWatcher { s = it; fill() })
+            add(box.root, 0)
+            Lumen.async({ TransDb.voiced() }, { err(it) }) { all = it; fill() }
+        }
+    }
+    private var refreshVoiced: (() -> Unit)? = null
 
     // ---------- jobs ----------
 
@@ -323,6 +374,7 @@ class TransActivity : LumenBase() {
 
     private fun history(c: Col) {
         running(c)
+        c.item("check", t("Уже озвученные", "Voiced over already") + if (voiced > 0) ": $voiced" else "", t("Их Lumen пропускает при поиске", "Lumen skips them when searching")) { voicedSheet() }
         if (works.isEmpty()) {
             if (loaded) c.empty(t("История пуста", "The history is empty"), t("Здесь будут все переводы, и удачные, и с ошибкой", "All translations will be here, both done and failed"))
             return

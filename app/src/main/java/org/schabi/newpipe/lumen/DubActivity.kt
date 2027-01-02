@@ -168,6 +168,12 @@ class DubShareActivity : LumenBase() {
         TransActivity.askNotifications(this)
         bottomSheet(t("Скачать с переводом", "Download with a translation"), onDismiss = { finish() }) { dismiss ->
             titleView = add(text(ctx, title.ifBlank { t("Загрузка…", "Loading…") }, 14f, bold = true), 4).apply { maxLines = 2 }
+            val was = muted("")
+            val target = DubJob.opt.target
+            Lumen.async({ YtQuery.videoIdFromUrl(url)?.let { TransDb.voicedAt(it, target) } ?: 0L }, { }) { at ->
+                if (isDestroyed) return@async
+                if (at > 0) was.text = t("✓ Это видео уже озвучено ", "✓ This video was voiced over on ") + Fmt.dateTime(at) else was.visibility = android.view.View.GONE
+            }
             box = Col(ctx, 0).also { add(it.root, 0) }
             fill()
             button(t("Скачать с переводом", "Download with a translation"), primary = true) {

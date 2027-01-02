@@ -279,7 +279,10 @@ object TransJobs {
         val j = job.copy(must = QueryLang.words(job.must, job.lang), stop = QueryLang.words(job.stop, job.lang))
         val stop = AtomicBoolean(false)
         val cancelled = { task.cancelled.also { if (it) stop.set(true) } }
-        val known = TransDb.jobVids(id) + if (j.skipKnown) TransDb.knownVids() else emptySet()
+        val voiced = if (j.skipKnown) TransDb.voiced(j.opt.target).map { JobVideo(it.vid, it.title, it.channel, sec = it.sec) } else emptyList()
+        val old = if (j.skipKnown) TransDb.knownVids(j.opt.target) else emptySet()
+        val known = TransDb.jobVids(id) + old
+        val met = HashSet<String>()
         val (from, _) = JobLogic.range(j, now)
         val rise = j.sort == JobLogic.RISE
         // the most discussed are looked for among the most viewed: no list of YouTube tells the comments
@@ -291,6 +294,7 @@ object TransJobs {
         fun of(v: Video) = JobVideo(v.id, v.title, v.channel, v.views, v.duration, v.uploadMs, v.isShort)
         fun fits(v: Video) = v.id !in known && JobLogic.why(j, of(v), "", now).isEmpty()
         fun take(l: List<Video>) = l.forEach { v ->
+            if (v.id in old) met += v.id
             if (v.id in known || v.id in all) return@forEach
             val why = JobLogic.why(j, of(v), "", now)
             if (why.isEmpty()) all[v.id] = of(v) else out[why] = (out[why] ?: 0) + 1
@@ -432,6 +436,8 @@ object TransJobs {
                 val ch = v.channel.lowercase()
                 if (why.isEmpty() && j.perChannel > 0 && ch.isNotEmpty() && (of[ch] ?: 0) >= j.perChannel) why = "channel"
                 if (why.isEmpty() && j.noCopies && good.any { JobLogic.isCopy(it, v) }) why = "copy"
+                // voiced over already, only uploaded by someone else
+                if (why.isEmpty() && j.noCopies && voiced.any { JobLogic.isCopy(it, v) }) { met += v.vid; continue }
                 if (why.isNotEmpty()) { out[why] = (out[why] ?: 0) + 1; continue }
                 of[ch] = (of[ch] ?: 0) + 1
                 good += v
@@ -442,11 +448,12 @@ object TransJobs {
         val list = JobLogic.within(j, fit, need)
         if (list.size < minOf(need, fit.size)) out["total"] = minOf(need, fit.size) - list.size
         val why = out.entries.sortedByDescending { it.value }.joinToString("") { " · " + JobLogic.whyName(it.key) + ": " + it.value }
+        val skipped = if (met.isEmpty()) "" else t(" · пропущено уже озвученных: ${met.size}", " · already voiced over, skipped: ${met.size}")
         if (list.isEmpty()) {
             cut?.let { throw it }
-            error(t("Подходящих новых видео не нашлось", "No new videos fit") + why + t(". Смягчите условия или напишите имя на языке видео.", ". Loosen the conditions or write the name in the language of the videos."))
+            error(t("Подходящих новых видео не нашлось", "No new videos fit") + skipped + why + t(". Смягчите условия или напишите имя на языке видео.", ". Loosen the conditions or write the name in the language of the videos."))
         }
-        return list to t("Найдено ${list.size} из $need", "Found ${list.size} of $need") + (if (list.size < need) why else "") + (cut?.let { " · " + NetWait.reason(it) } ?: "")
+        return list to t("Найдено ${list.size} из $need", "Found ${list.size} of $need") + skipped + (if (list.size < need) why else "") + (cut?.let { " · " + NetWait.reason(it) } ?: "")
     }
 
     /** Stops the search and the translations of the job. */

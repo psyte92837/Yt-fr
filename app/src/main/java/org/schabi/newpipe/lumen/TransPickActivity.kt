@@ -78,7 +78,9 @@ class TransPickActivity : LumenBase() {
     private var list: RowList? = null
     private var info: TextView? = null
     private var bottom: LinearLayout? = null
-    private val search = Runnable { fill() }
+    private val search = Runnable { fill(); inEnglish() }
+    /** What is being looked for, in English: taken when the titles have nothing of the typed. */
+    private var english = ""
     private var opt = DubJob.opt.copy(video = true, burn = true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,9 +106,16 @@ class TransPickActivity : LumenBase() {
         load(FIRST)
     }
 
-    private fun words() = TopicLogic.words(find.replace(' ', ','))
+    private fun words() = TopicLogic.words(english.ifEmpty { find }.replace(' ', ','))
     private fun fits(v: Video, words: List<String>, j: TJob) = v.title.lowercase().let { s -> words.all { it in s } } &&
         JobLogic.why(j, JobVideo(v.id, v.title, v.channel, v.views, v.duration, v.uploadMs, v.isShort, comments = talk[v.id] ?: -1), "", System.currentTimeMillis()).isEmpty()
+    private fun inEnglish() {
+        val s = find.trim()
+        english = ""
+        if (s.length < 3 || s.all { it.code < 128 } || shown().isNotEmpty()) return
+        Lumen.async({ QueryLang.to(s, "en") }, { }) { if (!isDestroyed && find.trim() == s && !it.equals(s, true)) { english = it; fill() } }
+    }
+
     private fun shown(): List<Video> = words().let { w -> items.values.filter { fits(it, w, lim) } }.let { l -> if (hot == 0) l else l.sortedByDescending { v -> (talk[v.id] ?: -1).let { if (hot == 1) it.toDouble() else TalkCount.rate(it, v.views) } } }
     private fun number(vid: String) = numbers.getOrPut(vid) { vids += vid; vids.size.toLong() }
 

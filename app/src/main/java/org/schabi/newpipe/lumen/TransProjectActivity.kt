@@ -44,7 +44,9 @@ class TransProjectActivity : LumenBase() {
     private var bottom: LinearLayout? = null
     private var count: TextView? = null
     private var status: TextView? = null
-    private var asked = 0
+    @Volatile private var asked = 0
+    /** What was typed, in the languages of the topics, when only that found something. */
+    @Volatile private var asWell = ""
     private var firstLoad = true
     private var wasRunning = false
     private val ask = Runnable { search() }
@@ -227,7 +229,19 @@ class TransProjectActivity : LumenBase() {
         val n = ++asked
         val (q, tp, lg) = Triple(query, topic, lang)
         val v = ofVideo?.id ?: 0
-        Lumen.async({ TransDb.search(id, q, tp, lg, v, FOUND_MAX) }, { err(it) }) {
+        val langs = if (lg.isNotEmpty()) listOf(lg) else sources.map { it.lang }.filter { it.isNotEmpty() }.distinct().take(5).ifEmpty { listOf("en") }
+        Lumen.async({
+            asWell = ""
+            TransDb.search(id, q, tp, lg, v, FOUND_MAX).ifEmpty {
+                // the topics are in the authors' languages, the person may type in another one
+                if (q.trim().length < 3) return@ifEmpty emptyList()
+                // one still typing does not need every beginning of a word translated
+                Thread.sleep(500)
+                if (n != asked) return@ifEmpty emptyList()
+                val l = langs.map { it to QueryLang.to(q.trim(), it) }.filter { !it.second.equals(q.trim(), true) }
+                l.flatMap { (_, s) -> TransDb.search(id, s, tp, lg, v, FOUND_MAX) }.distinctBy { it.id }.take(FOUND_MAX).also { if (it.isNotEmpty()) asWell = l.joinToString(" ") { x -> x.second } }
+            }
+        }, { err(it) }) {
             // an answer to what was typed before is not shown over a newer one
             if (isDestroyed || n != asked || tab != SEARCH) return@async
             hits = it
@@ -236,16 +250,16 @@ class TransProjectActivity : LumenBase() {
     }
 
     private fun showHits() {
-        val words = Timecodes.words(query)
+        val words = Timecodes.words("$query $asWell")
         list?.show(hits.map { h ->
             RowItem(h.id, TransUi.marked(h.title, words), StudioCuts.stamp(h.fromMs) + " · " + StudioCuts.stamp(h.toMs - h.fromMs) + t(" длина", " long") + (if (h.auto) t(" · главы YouTube", " · chapters of YouTube") else "") + "\n" + h.videoTitle,
                 TransUi.thumb(h.vid), h.id in pickedTopics)
         })
         info?.text = when {
             hits.size >= FOUND_MAX -> t("Показаны первые $FOUND_MAX, уточните запрос", "The first $FOUND_MAX are shown, narrow the search")
-            hits.isNotEmpty() -> t("Найдено: ${hits.size}", "Found: ${hits.size}")
+            hits.isNotEmpty() -> t("Найдено: ${hits.size}", "Found: ${hits.size}") + if (asWell.isEmpty()) "" else t(" · по переводу: ", " · by the translation: ") + asWell
             (project?.topics ?: 0) == 0 -> t("Тем пока нет. Выберите источники или видео и соберите темы.", "No topics yet. Choose sources or videos and collect the topics.")
-            query.isNotBlank() -> t("Ничего не найдено. Темы записаны на языке автора: ищите на нём.", "Nothing found. The topics are in the author's language: search in it.")
+            query.isNotBlank() -> t("Ничего не найдено. Lumen искал и по вашему тексту, и по его переводу на язык автора.", "Nothing found, neither by your text nor by its translation into the author's language.")
             else -> ""
         }
         topicFoot()

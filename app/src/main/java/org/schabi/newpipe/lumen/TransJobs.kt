@@ -44,7 +44,9 @@ data class TJob(
     val maxViews: Long = 0, val minSubs: Long = 0, val maxSubs: Long = 0, val totalMin: Int = 0,
     /** The same video uploaded again. */
     val noCopies: Boolean = true,
-    val minTalk: Long = 0
+    val minTalk: Long = 0,
+    /** Country whose YouTube is asked, "" — by [lang]. */
+    val country: String = ""
 ) {
     /** The number of comments is asked for only when it decides something. */
     val talks: Boolean get() = minTalk > 0 || sort == JobLogic.TALK || sort == JobLogic.HOT
@@ -54,7 +56,7 @@ data class TJob(
     fun json(): String = JSONObject().put("title", title).put("query", query).put("channels", channels).put("kind", kind).put("count", count).put("minViews", minViews)
         .put("period", period).put("from", from).put("to", to).put("minSec", minSec).put("maxSec", maxSec).put("lang", lang).put("must", must).put("stop", stop).put("sort", sort)
         .put("minSpeed", minSpeed).put("perChannel", perChannel).put("skipKnown", skipKnown).put("auto", auto).put("repeat", repeat).put("ai", ai).put("queries", JSONArray(queries)).put("queriesFor", queriesFor)
-        .put("opt", Dub.optJson(opt)).put("maxViews", maxViews).put("minSubs", minSubs).put("maxSubs", maxSubs).put("totalMin", totalMin).put("noCopies", noCopies).put("minTalk", minTalk).toString()
+        .put("opt", Dub.optJson(opt)).put("maxViews", maxViews).put("minSubs", minSubs).put("maxSubs", maxSubs).put("totalMin", totalMin).put("noCopies", noCopies).put("minTalk", minTalk).put("country", country).toString()
 
     companion object {
         fun from(s: String): TJob = runCatching { JSONObject(s) }.getOrDefault(JSONObject()).let { o ->
@@ -62,7 +64,7 @@ data class TJob(
                 o.optString("period", "any"), o.optString("from"), o.optString("to"), o.optInt("minSec"), o.optInt("maxSec"), o.optString("lang"), o.optString("must"), o.optString("stop"),
                 o.optString("sort", "views"), o.optLong("minSpeed"), o.optInt("perChannel"), o.optBoolean("skipKnown", true), o.optBoolean("auto", true), o.optString("repeat"), o.optBoolean("ai", true),
                 o.optJSONArray("queries")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(), o.optString("queriesFor"), Dub.optOf(o.optString("opt")),
-                o.optLong("maxViews"), o.optLong("minSubs"), o.optLong("maxSubs"), o.optInt("totalMin"), o.optBoolean("noCopies", true), o.optLong("minTalk"))
+                o.optLong("maxViews"), o.optLong("minSubs"), o.optLong("maxSubs"), o.optInt("totalMin"), o.optBoolean("noCopies", true), o.optLong("minTalk"), o.optString("country"))
         }
     }
 }
@@ -128,7 +130,7 @@ object JobLogic {
     fun filters(j: TJob, now: Long, limit: Int): SearchFilters {
         val (from, to) = range(j, now)
         return SearchFilters(period = if (from > 0 || to > 0) "custom" else "any", from = if (from > 0) Fmt.isoDay(from) else "", to = if (to > 0) Fmt.isoDay(to - DAY) else "",
-            excludeShorts = j.kind == VIDEO, limit = limit)
+            excludeShorts = j.kind == VIDEO, limit = limit, country = j.country.ifEmpty { QueryLang.country(j.lang) })
     }
 
     /** Why [v] does not fit ("" — it fits); what is not known yet does not count against it. */
@@ -185,7 +187,7 @@ object JobLogic {
         if (j.minTalk > 0) t("комментариев от ", "comments from ") + Fmt.num(j.minTalk) else null,
         if (j.maxViews > 0) t("просмотров до ", "views up to ") + Fmt.num(j.maxViews) else null,
         if (j.minSubs > 0 || j.maxSubs > 0) t("подписчиков ", "subscribers ") + listOfNotNull(j.minSubs.takeIf { it > 0 }?.let { t("от ", "from ") + Fmt.num(it) }, j.maxSubs.takeIf { it > 0 }?.let { t("до ", "to ") + Fmt.num(it) }).joinToString(" ") else null,
-        if (j.lang.isNotEmpty()) t("язык: ", "language: ") + Dub.langName(j.lang) else null,
+        if (j.lang.isNotEmpty()) t("язык: ", "language: ") + Dub.langName(j.lang) else null, if (j.country.isNotEmpty()) Regions.countryName(j.country) else null,
         if (j.must.isNotBlank()) t("есть слова: ", "with words: ") + j.must else null, if (j.stop.isNotBlank()) t("без слов: ", "without words: ") + j.stop else null,
         if (j.perChannel > 0) t("с канала до ${j.perChannel}", "up to ${j.perChannel} of a channel") else null, if (j.totalMin > 0) t("всего до ", "up to ") + secs(j.totalMin * 60) + t("", " in total") else null)
 
@@ -247,26 +249,34 @@ object TransJobs {
 
     private fun queries(id: Long, j: TJob, say: (String) -> Unit): List<String> {
         if (j.query.isBlank()) return emptyList()
-        val own = listOf(j.query.trim())
-        if (!j.ai) return own
+        /** Without an AI: the words of the person, translated into the language looked for. */
+        fun plain(): List<String> {
+            val l = listOf(QueryLang.to(j.query.trim(), j.lang))
+            TransDb.log(t("Запрос: ", "Query: ") + l[0])
+            TransDb.job(id)?.let { TransDb.saveJob(id, it.j.copy(queries = l, queriesFor = "")) }
+            return l
+        }
+        if (!j.ai) return plain()
         if (j.queries.isNotEmpty() && j.queriesFor == j.queryKey) return j.queries
-        val p = if (Llm.geminiKey() != null) Provider.GEMINI else Provider.active() ?: return own
+        val p = if (Llm.geminiKey() != null) Provider.GEMINI else Provider.active() ?: return plain()
         say(t("Подбираю запросы…", "Wording the queries…"))
         val got = runCatching {
             val text = Prompts.get(TASK).replace("{lang}", if (j.lang.isEmpty()) "любой, кроме языка перевода (" + Dub.langName(j.opt.target) + "), чаще всего английский" else Dub.langName(j.lang)).replace("{query}", j.query.trim().take(300))
             LlmJson.call(p, p.smartModel, "Отвечаешь только JSON.", text, TASK, "", 2_000, { s -> RemakeFind.parseAnswer(s, null).queries.takeIf { it.isNotEmpty() } }, schema = TopicLogic.QUERY_SCHEMA).value.take(6)
         }.getOrElse { e ->
             if (e is CancellationException) throw e
-            TransDb.log(t("Запросы от ИИ не получены, ищу по вашему тексту: ", "No queries from the AI, searching by your text: ") + e.message, bad = true)
-            return own
+            TransDb.log(t("Запросы от ИИ не получены, перевожу ваш текст: ", "No queries from the AI, translating your text: ") + e.message, bad = true)
+            return plain()
         }
         TransDb.log(t("Запросы: ", "Queries: ") + got.joinToString("; "))
         TransDb.job(id)?.let { TransDb.saveJob(id, it.j.copy(queries = got, queriesFor = j.queryKey)) }
         return got
     }
 
-    private fun collect(id: Long, j: TJob, need: Int, task: BgTasks.Task, say: (String) -> Unit): Pair<List<JobVideo>, String> {
+    private fun collect(id: Long, job: TJob, need: Int, task: BgTasks.Task, say: (String) -> Unit): Pair<List<JobVideo>, String> {
         val now = System.currentTimeMillis()
+        // the titles are in the language looked for, the conditions may be typed in another one
+        val j = job.copy(must = QueryLang.words(job.must, job.lang), stop = QueryLang.words(job.stop, job.lang))
         val stop = AtomicBoolean(false)
         val cancelled = { task.cancelled.also { if (it) stop.set(true) } }
         val known = TransDb.jobVids(id) + if (j.skipKnown) TransDb.knownVids() else emptySet()
@@ -302,7 +312,7 @@ object TransJobs {
         val found = names.mapNotNull { n ->
             BgTasks.checkpoint()
             say(t("Ищу канал: ", "Looking for the channel: ") + n)
-            val c = try { NetWait.run(cancelled, say) { NameMatch.pick(n, TransScan.candidates(n)) } } catch (e: Exception) { if (e is CancellationException || task.cancelled) throw e; last = e; null }
+            val c = try { NetWait.run(cancelled, say) { NameMatch.pick(n, TransScan.candidates(n)) ?: QueryLang.to(n, j.lang.ifEmpty { "en" }).takeIf { it != n }?.let { NameMatch.pick(it, TransScan.candidates(it)) } } } catch (e: Exception) { if (e is CancellationException || task.cancelled) throw e; last = e; null }
             TransDb.log(n + " → " + (c?.first?.let { it.name + " " + it.url } ?: t("канал не найден", "no channel found")), bad = c == null)
             c?.first?.url
         }
@@ -394,7 +404,7 @@ object TransJobs {
                 if (e is CancellationException || task.cancelled) throw e
                 if (NetWait.isDrop(e) || YtBlock.isBotCheck(e)) { cut = e; continue }
             }
-            val talk = if (!j.talks) emptyMap() else part.zip(got).filter { (v, p) -> p != null && JobLogic.why(j, v.copy(views = p.views, sec = p.duration, upMs = p.uploadMs, subs = p.subs), VideoLang.code(p.speech), now).isEmpty() }
+            val talk = if (!j.talks) emptyMap() else part.zip(got).filter { (v, p) -> p != null && JobLogic.why(j, v.copy(views = p.views, sec = p.duration, upMs = p.uploadMs, subs = p.subs), VideoLang.code(p.speech).ifEmpty { QueryLang.script(p.title) }, now).isEmpty() }
                 .map { it.first.vid }.let { l -> l.zip(Par.map(l) { _, x -> TalkCount.get(x) }).mapNotNull { (x, n) -> n?.let { x to it } }.toMap() }
             BgTasks.checkpoint()
             for ((v0, p) in part.zip(got)) {
@@ -402,7 +412,7 @@ object TransJobs {
                 val v = v0.copy(title = v0.title.ifBlank { p.title }, channel = p.channel.ifBlank { v0.channel }, views = if (p.views >= 0) p.views else v0.views, sec = if (p.duration > 0) p.duration else v0.sec,
                     upMs = if (p.uploadMs > 0) p.uploadMs else v0.upMs, subs = p.subs, comments = talk[v0.vid] ?: -1)
                     .let { x -> x.copy(speed = was[x.vid].let { o -> JobLogic.speed(x.views, x.upMs, p.at, o?.views ?: -1, o?.at ?: 0) }) }
-                var why = JobLogic.why(j, v, VideoLang.code(p.speech), now)
+                var why = JobLogic.why(j, v, VideoLang.code(p.speech).ifEmpty { QueryLang.script(p.title) }, now)
                 if (why.isEmpty() && j.minTalk > 0 && v.comments < 0) why = "page"
                 val ch = v.channel.lowercase()
                 if (why.isEmpty() && j.perChannel > 0 && ch.isNotEmpty() && (of[ch] ?: 0) >= j.perChannel) why = "channel"

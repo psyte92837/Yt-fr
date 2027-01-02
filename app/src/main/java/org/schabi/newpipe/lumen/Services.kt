@@ -408,6 +408,10 @@ object Monitoring {
             extra = queries - p.effectiveQueries().toSet()
             f.limit = minOf(200, maxOf(f.limit, queries.size * 10))
         }
+        else if (f.origLang.isNotBlank()) {
+            queries = QueryLang.all(queries, f.origLang)
+            extra = queries - p.effectiveQueries().toSet()
+        }
         val existing = Store.videos(pid).keys
         val rejected = WatchFilter.rejected(pid)
         val found = YouTube.search(queries, f).filter { it.id !in existing && it.id !in rejected }.toMutableList()

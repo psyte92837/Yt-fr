@@ -291,7 +291,7 @@ class ProjectActivity : LumenBase() {
         render()
         val qs = project.effectiveQueries()
         Lumen.async({
-            val found = YouTube.search(qs, project.filters, cancel) { n, q ->
+            val found = YouTube.search(QueryLang.all(qs, project.filters.origLang), project.filters, cancel) { n, q ->
                 Lumen.ui {
                     busy = t("Найдено: $n · «$q»", "Found: $n · \"$q\"")
                     progressView?.text = busy

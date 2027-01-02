@@ -53,8 +53,8 @@ fun Col.filtersEditor(f: SearchFilters, regions: Boolean = true) {
     if (regions) {
         spinner(t("Страна поиска (необязательно)", "Search country (optional)"), Regions.countries, f.country) { f.country = it }
         spinner(t("Язык оригинала видео (необязательно)", "Original language of videos (optional)"), Regions.languages, f.origLang) { f.origLang = it }
-        muted(t("Страна меняет выдачу YouTube как для зрителя из неё. Язык определяется по названию и описанию; если язык не ясен, видео остаётся.",
-            "The country changes YouTube results as for a viewer there. The language is guessed from the title and description; unclear videos are kept."))
+        muted(t("Страна меняет выдачу YouTube как для зрителя из неё. Если выбрать язык, Lumen переведёт на него и запросы: писать можно на любом. Язык видео определяется по названию и описанию; если язык не ясен, видео остаётся.",
+            "The country changes YouTube results as for a viewer there. With a language chosen, Lumen translates the queries into it: write in any. The language of a video is guessed from the title and description; unclear videos are kept."))
     }
     spinner(
         t("Лимит результатов", "Result limit"),

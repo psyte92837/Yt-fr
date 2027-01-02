@@ -386,4 +386,21 @@ class TransTest {
         assertEquals("", JobLogic.why(j, big, "", 0))
         assertEquals("", JobLogic.why(j, big.copy(comments = -1), "", 0))
     }
+
+    @Test
+    fun languageOfSearch() {
+        assertEquals("meditation Joe Dispenza", QueryLang.parse("""[[["meditation Joe Dispenza","медитация Джо Диспенза",null,null,3]],null,"bg"]"""))
+        assertEquals("ab", QueryLang.parse("""[[["a","а"],["b","б"],[null,null,"x"]],null,"ru"]"""))
+        assertEquals("", QueryLang.parse("<html>"))
+        assertEquals("ru", QueryLang.script("Джо Диспенза: медитация #shorts"))
+        assertEquals("", QueryLang.script("Joe Dispenza meditation"))
+        assertEquals("ja", QueryLang.script("朝の瞑想について"))
+        assertEquals("ko", QueryLang.script("아침 명상"))
+        assertEquals("zh", QueryLang.script("早晨冥想指南"))
+        val j = TJob(lang = "en", country = "GB")
+        assertEquals(j, TJob.from(j.json()))
+        assertEquals("GB", JobLogic.filters(j, 0, 10).country)
+        assertEquals("US", JobLogic.filters(j.copy(country = ""), 0, 10).country)
+        assertEquals("", JobLogic.filters(TJob(), 0, 10).country)
+    }
 }

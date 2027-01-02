@@ -77,7 +77,7 @@ class TransJobActivity : LumenBase() {
         render()
     }
 
-    private fun fresh(i: Intent) = i.getStringExtra("job")?.let { TJob.from(it) } ?: TJob(opt = DubJob.opt.copy(video = true, burn = true), ai = Llm.geminiKey() != null)
+    private fun fresh(i: Intent) = i.getStringExtra("job")?.let { TJob.from(it) } ?: TJob(lang = if (DubJob.opt.target == "en") "" else "en", opt = DubJob.opt.copy(video = true, burn = true), ai = Llm.geminiKey() != null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -143,9 +143,11 @@ class TransJobActivity : LumenBase() {
 
     private fun edit(c: Col) = c.run {
         h2(t("Что собрать", "What to gather"))
-        field(t("Кто или что: Joe Dispenza, медитация…", "Who or what: Joe Dispenza, meditation…"), j.query) { x, s -> x.copy(query = s) }
-        if (Llm.geminiKey() != null || Provider.active() != null) check(t("ИИ подберёт запросы на языке видео", "AI words the queries in the language of the videos"), j.ai) { v -> j = j.copy(ai = v) }
-        else muted(t("Пишите на языке видео: «Joe Dispenza», а не «Джо Диспенза». С ключом Gemini Lumen подберёт запросы сам.", "Write in the language of the videos. With a Gemini key Lumen words the queries itself."))
+        field(t("Кто или что: Джо Диспенза, медитация…", "Who or what: Joe Dispenza, meditation…"), j.query) { x, s -> x.copy(query = s) }
+        spinner(t("На каком языке искать", "Language to search in"), listOf("" to t("Любой, кроме языка перевода", "Any but the one translated to")) + Dub.SOURCES.filter { it != Dub.AUTO }.map { it to Dub.langName(it) }, j.lang) { s -> set { it.copy(lang = s) } }
+        spinner(t("Страна YouTube", "Country of YouTube"), Regions.countries.map { (k, v) -> k to if (k.isEmpty()) (if (j.lang.isEmpty()) t("Как в приложении", "As in the app") else t("По языку", "By the language") + QueryLang.country(j.lang).let { if (it.isEmpty() || Regions.countryName(it) == it) "" else ": " + Regions.countryName(it) }) else v }, j.country) { s -> set { it.copy(country = s) } }
+        if (j.lang.isNotEmpty()) muted(t("Пишите на любом языке: Lumen переведёт запрос и слова-условия и возьмёт только ролики на выбранном языке.", "Write in any language: Lumen translates the query and the words of the conditions and takes only videos in the chosen language."))
+        if (Llm.geminiKey() != null || Provider.active() != null) check(t("ИИ составит несколько запросов", "AI makes several queries"), j.ai) { v -> j = j.copy(ai = v) }
         field(t("Каналы и плейлисты, если нужны: ссылка, @имя или название, по одному в строке", "Channels and playlists, if needed: a link, @name or name, one per line"), j.channels, true) { x, s -> x.copy(channels = s) }
         button(t("Отобрать из списка вручную", "Choose from the list by hand"), style = BtnStyle.TEXT) {
             keep()
@@ -178,7 +180,6 @@ class TransJobActivity : LumenBase() {
         }
         section(t("Ограничения", "Limits"), JobLogic.limits(j).joinToString(" · ").ifEmpty { t("Длительность, просмотры, подписчики, язык, слова, общий объём", "Length, views, subscribers, language, words, total") }, more, { more = it; render() }) {
             lengths(this, j, ::number) { f -> set(f) }
-            spinner(t("Язык речи", "Language of the speech"), listOf("" to t("Любой, кроме языка перевода", "Any but the one translated to")) + Dub.SOURCES.filter { it != Dub.AUTO }.map { it to Dub.langName(it) }, j.lang) { s -> set { it.copy(lang = s) } }
             c.field(t("В названии или канале есть (через запятую)", "The title or channel has (by commas)"), j.must) { x, s -> x.copy(must = s) }
             c.field(t("Не брать со словами (через запятую)", "Skip those with the words (by commas)"), j.stop) { x, s -> x.copy(stop = s) }
             spinner(t("С одного канала не больше", "At most of one channel"), listOf(0, 1, 3, 5, 10).map { it to if (it == 0) t("Сколько угодно", "As many as there are") else "$it" }, j.perChannel) { n -> set { it.copy(perChannel = n) } }
@@ -219,6 +220,7 @@ class TransJobActivity : LumenBase() {
         if (j.query.isBlank() && j.channels.isBlank()) return toast(t("Напишите, что искать, или укажите канал или плейлист", "Write what to look for or give a channel or a playlist"))
         if (j.period == "custom" && j.from.isNotBlank() && j.to.isNotBlank() && j.from > j.to) return toast(t("Дата «С» позже даты «По»", "The first date is after the last one"))
         if (j.maxSec in 1 until j.minSec) return toast(t("Длина «от» больше длины «до»", "The shortest length is over the longest"))
+        if (j.lang.isNotEmpty() && j.lang == j.opt.target) return toast(t("Язык поиска совпадает с языком перевода", "The language to search in is the one to translate to"))
         if (j.maxViews in 1 until j.minViews) return toast(t("Просмотров «не больше» меньше, чем «не меньше»", "The most views are fewer than the least"))
         if (j.maxSubs in 1 until j.minSubs) return toast(t("Подписчиков «от» больше, чем «до»", "The least subscribers are over the most"))
         if (start) TransActivity.askNotifications(this)
@@ -243,6 +245,7 @@ class TransJobActivity : LumenBase() {
             p(about(x))
             if (x.total > 0 && x.message.isNotBlank()) muted(x.message)
             JobLogic.nextAt(x.j, x.last).takeIf { it > 0 }?.let { muted(t("Следующий запуск: около ", "Next start: about ") + Fmt.dateTime(maxOf(it, System.currentTimeMillis()))) }
+            if (x.j.query.isNotBlank() && x.j.queries.isNotEmpty()) muted(t("Искал: ", "Searched for: ") + x.j.queries.joinToString("; "))
             JobLogic.limits(x.j).takeIf { it.isNotEmpty() }?.let { muted(t("Ограничения: ", "Limits: ") + it.joinToString(" · ")) }
         }
         val busy = task != null || x.waiting + x.running > 0

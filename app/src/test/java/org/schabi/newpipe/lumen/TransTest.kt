@@ -413,4 +413,21 @@ class TransTest {
         assertTrue(DubLeft.text(10, 20, 600_000).let { "20" in it && "30" in it && Regex("· .* 20 ").containsMatchIn(it) })
         assertTrue(Regex(" 1 \\S+ 30 ").containsMatchIn(DubLeft.text(2, 9, 20 * 60_000)))
     }
+
+    @Test
+    fun countriesOfSearch() {
+        val l = Regions.countries
+        assertEquals(l.size, l.map { it.first }.toSet().size)
+        assertTrue(l.size > 100 && l.none { it.second.isBlank() || it.second == it.first })
+        assertEquals(Regions.WORLD, Regions.places[1].first)
+        assertTrue(Dub.SOURCES.flatMap { Regions.world(it) }.all { c -> l.any { it.first == c } })
+        val f = SearchFilters(country = "US")
+        f.place = Regions.WORLD
+        assertTrue(f.world && f.country.isEmpty() && SearchFilters.from(f.toJson()).place == Regions.WORLD)
+        f.place = "TH"
+        assertTrue(!f.world && f.country == "TH")
+        assertEquals(listOf("US"), JobLogic.places(TJob(lang = "en")))
+        assertEquals(listOf("TH"), JobLogic.places(TJob(lang = "en", country = "TH")))
+        assertTrue(JobLogic.places(TJob(lang = "en", country = Regions.WORLD)).size > 3)
+    }
 }

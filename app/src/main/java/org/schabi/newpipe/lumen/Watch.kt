@@ -85,7 +85,38 @@ object LangGuess {
 
 /** Search region and original language options (empty code = any). */
 object Regions {
-    val countries: List<Pair<String, String>> get() = listOf(
+    /** Not a country: the search goes through several of them, see [world]. */
+    const val WORLD = "WORLD"
+
+    /** Countries YouTube has its own version for; it refuses the others. */
+    private const val YOUTUBE = "AE AM AR AT AU AZ BA BD BE BG BH BO BR BY CA CH CL CO CR CY CZ DE DK DO DZ EC EE EG ES FI FR GB GE GH GR GT HK HN HR HU ID IE IL IN IQ IS IT JM JO JP KE KH KR KW KZ LA LB LI LK LT LU LV LY MA MD ME MK MT MX MY " +
+        "NG NI NL NO NP NZ OM PA PE PG PH PK PL PR PT PY QA RO RS RU SA SE SG SI SK SN SV TH TN TR TW TZ UA UG US UY VE VN YE ZA ZW"
+
+    /** The usual ones first, then all the others by name. */
+    val countries: List<Pair<String, String>> get() = common + YOUTUBE.split(' ').filter { c -> common.none { it.first == c } }.map { it to named(it) }.sortedWith(compareBy(java.text.Collator.getInstance(java.util.Locale(t("ru", "en")))) { it.second })
+
+    /** For a search of videos: the whole world too. */
+    val places: List<Pair<String, String>> get() = countries.toMutableList().apply { add(1, WORLD to t("Весь мир", "The whole world")) }
+
+    private fun named(code: String) = java.util.Locale("", code).getDisplayCountry(java.util.Locale(t("ru", "en"))).ifBlank { code }
+
+    /** YouTube has no search of the whole world: these countries together give what is watched in [lang] in its different parts. */
+    fun world(lang: String): List<String> = when (lang) {
+        "en" -> listOf("US", "GB", "IN", "AU", "ZA")
+        "es" -> listOf("ES", "MX", "AR", "CO", "US")
+        "fr" -> listOf("FR", "CA", "BE", "MA")
+        "de" -> listOf("DE", "AT", "CH")
+        "it" -> listOf("IT", "CH")
+        "ar" -> listOf("EG", "SA", "AE", "MA")
+        "zh" -> listOf("TW", "HK", "SG", "US")
+        "ko" -> listOf("KR", "US")
+        "ja" -> listOf("JP", "US")
+        "pt" -> listOf("BR", "PT")
+        "ru" -> listOf("RU", "KZ", "BY", "UA")
+        else -> listOf("US", "IN", "BR", "DE", "JP", "MX")
+    }
+
+    val common: List<Pair<String, String>> get() = listOf(
         "" to t("Любая страна", "Any country"),
         "RU" to t("Россия", "Russia"), "UA" to t("Украина", "Ukraine"), "BY" to t("Беларусь", "Belarus"),
         "KZ" to t("Казахстан", "Kazakhstan"), "US" to t("США", "USA"), "GB" to t("Великобритания", "UK"),
@@ -106,7 +137,7 @@ object Regions {
         "ar" to t("Арабский", "Arabic"), "hi" to t("Хинди", "Hindi"), "id" to t("Индонезийский", "Indonesian")
     )
 
-    fun countryName(code: String) = countries.firstOrNull { it.first == code }?.second ?: code
+    fun countryName(code: String) = if (code == WORLD) t("Весь мир", "The whole world") else common.firstOrNull { it.first == code }?.second ?: named(code)
     fun languageName(code: String) = languages.firstOrNull { it.first == code }?.second ?: code
 
     /** True when the video passes the "original language" filter; unsure guesses pass. */
@@ -368,3 +399,8 @@ object WatchDigest {
         Store.writeFile(pid, FILE, a.toString())
     }
 }
+
+/** The country or the whole world, as chosen in a list. */
+var SearchFilters.place: String
+    get() = if (world) Regions.WORLD else country
+    set(v) { world = v == Regions.WORLD; country = if (world) "" else v }

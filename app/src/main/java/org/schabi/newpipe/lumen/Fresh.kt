@@ -506,6 +506,29 @@ fun <T> choiceRow(ctx: Context, label: String, options: List<Pair<T, String>>, s
     fun name() = Fresh.plain(options.firstOrNull { it.first == cur }?.second ?: "—").ifBlank { "—" }
     lateinit var row: LinearLayout
     row = listRow(ctx, null, Fresh.plain(label), name(), Trail.More) {
+        // a list of all countries is not for scrolling: type a few letters
+        if (options.size > 40 && ctx is LumenBase) return@listRow ctx.bottomSheet(label) { dismiss ->
+            val find = edit(t("Найти", "Find"))
+            val box = Col(ctx, 0)
+            fun fill(s: String) {
+                box.root.removeAllViews()
+                for ((v, n) in options) if (s.isBlank() || Fresh.plain(n).contains(s.trim(), true)) box.item(if (v == cur) "check" else null, Fresh.plain(n), trail = Trail.None) {
+                    dismiss()
+                    if (v == cur) return@item
+                    cur = v
+                    row.findViewWithTag<TextView>("sub")?.text = name()
+                    row.contentDescription = Fresh.plain(label) + ". " + name()
+                    onSelect(v)
+                }
+            }
+            find.addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable) = fill(s.toString())
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) = Unit
+            })
+            fill("")
+            add(box.root, 0)
+        }
         Dlg(ctx).setTitle(label).setSingleChoiceItems(options.map { Fresh.plain(it.second) }.toTypedArray(), options.indexOfFirst { it.first == cur }) { d, i ->
             d.dismiss()
             if (options[i].first == cur) return@setSingleChoiceItems

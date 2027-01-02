@@ -145,14 +145,15 @@ object YouTube {
 
     /** [search] with the queries asked at once; the results go in the order of the queries. */
     fun searchAll(queries: List<String>, f: SearchFilters, cancel: AtomicBoolean = AtomicBoolean(false), onProgress: (Int, String) -> Unit = { _, _ -> }): List<Video> {
-        if (queries.size < 2 || Par.readers == 1) return search(queries, f, cancel, onProgress = onProgress)
+        val asks = if (f.world) queries.flatMap { q -> Regions.world(f.origLang).map { q to it } } else queries.map { it to f.country }
+        if (asks.size < 2 || Par.readers == 1 && !f.world) return search(queries, f, cancel, onProgress = onProgress)
         val ids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         var failed: Exception? = null
         // the same videos come for different queries, so each is read a little deeper than its share
-        val each = (f.limit * 3 / 2 / queries.size + 10).coerceAtMost(f.limit)
-        val got = Par.map(queries, Par.readers, cancel) { _, q ->
+        val each = (f.limit * 3 / 2 / asks.size + 10).coerceAtMost(f.limit)
+        val got = Par.map(asks, Par.readers, cancel) { _, (q, place) ->
             try {
-                search(listOf(q), f.copy(limit = each), cancel) { _, s -> onProgress(ids.size, s) }.also { l -> ids += l.map { it.id }; onProgress(ids.size, q) }
+                search(listOf(q), f.copy(limit = each, country = place, world = false), cancel) { _, s -> onProgress(ids.size, s) }.also { l -> ids += l.map { it.id }; onProgress(ids.size, q) }
             } catch (e: Exception) {
                 failed = e
                 throw e

@@ -51,7 +51,7 @@ fun Col.filtersEditor(f: SearchFilters, regions: Boolean = true) {
     ) { f.duration = it }
     check(t("Исключить Shorts", "Exclude Shorts"), f.excludeShorts) { f.excludeShorts = it }
     if (regions) {
-        spinner(t("Страна поиска (необязательно)", "Search country (optional)"), Regions.countries, f.country) { f.country = it }
+        spinner(t("Страна поиска (необязательно)", "Search country (optional)"), Regions.places, f.place) { f.place = it }
         spinner(t("Язык оригинала видео (необязательно)", "Original language of videos (optional)"), Regions.languages, f.origLang) { f.origLang = it }
         muted(t("Страна меняет выдачу YouTube как для зрителя из неё. Если выбрать язык, Lumen переведёт на него и запросы: писать можно на любом. Язык видео определяется по названию и описанию; если язык не ясен, видео остаётся.",
             "The country changes YouTube results as for a viewer there. With a language chosen, Lumen translates the queries into it: write in any. The language of a video is guessed from the title and description; unclear videos are kept."))
@@ -85,7 +85,7 @@ fun filtersSummary(f: SearchFilters): String {
         "long" -> parts.add(t("длинные", "long"))
     }
     if (f.excludeShorts) parts.add(t("без Shorts", "no Shorts"))
-    if (f.country.isNotBlank()) parts.add(Regions.countryName(f.country))
+    if (f.place.isNotBlank()) parts.add(Regions.countryName(f.place))
     if (f.origLang.isNotBlank()) parts.add(Regions.languageName(f.origLang))
     parts.add(t("до ", "up to ") + f.limit)
     return parts.joinToString(" · ")
@@ -981,7 +981,7 @@ class NewProjectActivity : LumenBase() {
             c.check(t("Только видео по теме (отбирает ИИ, без него — по словам)", "Only videos on the topic (AI picks them, without it — by words)"), aiFilter) { aiFilter = it }
             c.check(t("Искать на всех языках", "Search in all languages"), anyLang) { anyLang = it; render() }
             if (!anyLang) {
-                c.spinner(t("Страна поиска", "Search country"), Regions.countries, filters.country) { filters.country = it }
+                c.spinner(t("Страна поиска", "Search country"), Regions.places, filters.place) { filters.place = it }
                 c.spinner(t("Язык видео", "Language of videos"), Regions.languages, filters.origLang) { filters.origLang = it }
             }
         }
@@ -1146,7 +1146,7 @@ class NewProjectActivity : LumenBase() {
                     "AI will translate the topic into ${WatchLangs.DEFAULT.size} languages; the notification says how many came out, in which languages and what about.")
                     else t("AI не подключён — поиск только по введённым запросам.", "AI is not connected — only the entered queries are searched."))
             } else {
-                c.spinner(t("Страна поиска (необязательно)", "Search country (optional)"), Regions.countries, filters.country) { filters.country = it }
+                c.spinner(t("Страна поиска (необязательно)", "Search country (optional)"), Regions.places, filters.place) { filters.place = it }
                 c.spinner(t("Язык оригинала видео (необязательно)", "Original language of videos (optional)"), Regions.languages, filters.origLang) {
                     filters.origLang = it
                 }

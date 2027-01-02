@@ -403,6 +403,7 @@ object Monitoring {
         if (p.monitor.anyLang) {
             // any language: no region or original-language filter, the topic is also searched in translation
             f.country = ""
+            f.world = false
             f.origLang = ""
             queries = WatchLangs.merge(queries, WatchLangs.translated(p))
             extra = queries - p.effectiveQueries().toSet()

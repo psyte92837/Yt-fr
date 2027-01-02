@@ -176,7 +176,7 @@ class IdeasActivity : LumenBase() {
         businessEdit = c.edit(t("Например: кофейня с выпечкой, онлайн-школа английского, ремонт квартир", "E.g. a coffee shop with bakery, an online English school, home renovation"),
             draft.business, multiline = true)
         c.add(text(this, t("Рынок", "Market"), Type.LABEL, bold = true, color = Palette.MUTED), 16)
-        val countries = Regions.countries.filter { it.first.isNotEmpty() }.sortedBy { if (it.first == "US") 0 else 1 }
+        val countries = Regions.common.filter { it.first.isNotEmpty() }.sortedBy { if (it.first == "US") 0 else 1 }
         c.add(choiceChips(this, countries, draft.country) {
             readFields()
             draft.country = it

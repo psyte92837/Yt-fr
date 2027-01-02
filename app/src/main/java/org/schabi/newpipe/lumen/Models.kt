@@ -25,11 +25,12 @@ data class SearchFilters(
     var excludeShorts: Boolean = false,
     var limit: Int = 50,
     var country: String = "", // ISO 3166 region of YouTube search ("" = app default)
-    var origLang: String = "" // ISO 639-1 language of the video itself ("" = any)
+    var origLang: String = "", // ISO 639-1 language of the video itself ("" = any)
+    var world: Boolean = false // ask several countries at once ([country] is not used then)
 ) {
     fun toJson() = JSONObject().put("sort", sort).put("period", period).put("from", from).put("to", to)
         .put("duration", duration).put("excludeShorts", excludeShorts).put("limit", limit)
-        .put("country", country).put("origLang", origLang)
+        .put("country", country).put("origLang", origLang).put("world", world)
 
     companion object {
         fun from(o: JSONObject?) = SearchFilters().apply {
@@ -43,6 +44,7 @@ data class SearchFilters(
             limit = o.optInt("limit", 50)
             country = o.optString("country", "")
             origLang = o.optString("origLang", "")
+            world = o.optBoolean("world", false)
         }
     }
 }

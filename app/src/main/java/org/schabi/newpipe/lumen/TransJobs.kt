@@ -126,11 +126,15 @@ object JobLogic {
         return a
     }
 
+    /** Countries whose YouTube is asked. */
+    fun places(j: TJob): List<String> = if (j.country == Regions.WORLD) Regions.world(j.lang) else listOf(place(j))
+    private fun place(j: TJob) = j.country.takeIf { it != Regions.WORLD }.orEmpty().ifEmpty { QueryLang.country(j.lang) }
+
     /** The same period for the search of YouTube. */
     fun filters(j: TJob, now: Long, limit: Int): SearchFilters {
         val (from, to) = range(j, now)
         return SearchFilters(period = if (from > 0 || to > 0) "custom" else "any", from = if (from > 0) Fmt.isoDay(from) else "", to = if (to > 0) Fmt.isoDay(to - DAY) else "",
-            excludeShorts = j.kind == VIDEO, limit = limit, country = j.country.ifEmpty { QueryLang.country(j.lang) })
+            excludeShorts = j.kind == VIDEO, limit = limit, country = place(j))
     }
 
     /** Why [v] does not fit ("" — it fits); what is not known yet does not count against it. */
@@ -365,9 +369,10 @@ object TransJobs {
         val q = queries(id, j, say)
         fun search(l: List<String>, shorts: Boolean): List<Pair<String, ((String) -> Unit) -> List<Video>>> {
             // the same videos come for different queries, so each is read a little deeper than its share
-            val limit = (need * 9 / maxOf(1, l.size)).coerceIn(60, 800)
-            return l.map { one ->
-                val sf = JobLogic.filters(j, now, limit)
+            val places = JobLogic.places(j)
+            val limit = (need * 9 / maxOf(1, l.size * places.size)).coerceIn(if (places.size > 1) 30 else 60, 800)
+            return l.flatMap { one -> places.map { one to it } }.map { (one, place) ->
+                val sf = JobLogic.filters(j, now, limit).copy(country = place)
                 if (shorts) t("Поиск шортсов", "Search of Shorts") to { tell ->
                     ShortsSearch.search(listOf(one), sf, stop, { fits(it) }) { _, s -> cancelled(); tell(t("Ищу шортсы: $s", "Searching Shorts: $s")) }
                         // the search of Shorts itself keeps quiet about a lost connection

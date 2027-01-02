@@ -102,6 +102,14 @@ object BiteLoad {
         return false
     }
 
+    /** The smallest original (never dubbed) sound of [info], whole and as YouTube keeps it, into [dst]. Network; worker thread. */
+    fun sourceSound(info: StreamInfo, dst: File, cancelled: () -> Boolean, progress: (Int) -> Unit) {
+        val s = pickAudio(info.audioStreams.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }, small = true)
+            ?: error(t("YouTube не отдал звук этого видео", "YouTube gives no sound for this video"))
+        val len = s.itagItem?.contentLength ?: -1L
+        dst.outputStream().use { StudioCutsLoad.copy(s.content, 0, if (len > 0) len - 1 else -1, it, cancelled, progress) }
+    }
+
     /** Stream bytes to fetch: the whole URL and the init/index ranges of its DASH layout (−1 when not known). */
     private class Src(val url: String, val initStart: Long, val initEnd: Long, val indexStart: Long, val indexEnd: Long, val length: Long)
 
@@ -195,7 +203,7 @@ object BiteLoad {
      * times from zero. With a video track everything starts at its key frame at or before [fromUs]; the sound ends at
      * [soundToUs]. Returns (lead, length), µs.
      */
-    private fun mux(parts: List<Triple<File, Long, String>>, dst: File, fromUs: Long, toUs: Long, soundToUs: Long = toUs): Pair<Long, Long> {
+    internal fun mux(parts: List<Triple<File, Long, String>>, dst: File, fromUs: Long, toUs: Long, soundToUs: Long = toUs): Pair<Long, Long> {
         val trs = ArrayList<Tr>()
         var mux: MediaMuxer? = null
         try {

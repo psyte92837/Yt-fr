@@ -574,11 +574,12 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
         t("🤖 Похожие видео по AI-фильтру…", "🤖 Similar videos by AI filter…") to { harvestSetup(link.url, "ai", onDone) },
         MediaLink.label(MediaAction.BACKGROUND) to { runMedia(link.url, MediaAction.BACKGROUND); onDone() },
         MediaLink.label(MediaAction.AUDIO) to { runMedia(link.url, MediaAction.AUDIO); onDone() },
-        MediaLink.label(MediaAction.VIDEO) to { runMedia(link.url, MediaAction.VIDEO); onDone() }
+        MediaLink.label(MediaAction.VIDEO) to { runMedia(link.url, MediaAction.VIDEO); onDone() },
+        t("🗣 Скачать с переводом (Яндекс)", "🗣 Download with a translation (Yandex)") to { DubActivity.open(this, link.url); onDone() }
     ) + listActions
     if (Fresh.on && link.type == "video") {
-        // eight things people come for; the other ones open from the last row
-        val first = listOf(0, 4, 9, 8, 1, 3, 12, 18).map { actions[it] }
+        // nine things people come for; the other ones open from the last row
+        val first = listOf(0, 4, 9, 8, 19, 1, 3, 12, 18).map { actions[it] }
         val rest = actions.filter { it !in first }
         val more = t("Ещё ${rest.size} действий", "${rest.size} more actions")
         Dlg(this, theme).setTitle(t("Что сделать с видео?", "What to do with the video?"))

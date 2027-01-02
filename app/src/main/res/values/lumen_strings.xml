@@ -7,6 +7,7 @@
     <string name="lumen_html_retell_share" translatable="false">Пересказать в анимации</string>
     <string name="lumen_cuts_retell_share" translatable="false">Пересказать через клипы</string>
     <string name="lumen_bite_share" translatable="false">Откусить и сохранить отрезок</string>
+    <string name="lumen_dub_share" translatable="false">Скачать с переводом</string>
     <string name="lumen_tts_save" translatable="false">Сохранить озвучку (Lumen)</string>
     <string name="lumen_bots_label" translatable="false">Lumen Боты</string>
     <string name="lumen_edit_share" translatable="false">Открыть в Редакторе Lumen</string>

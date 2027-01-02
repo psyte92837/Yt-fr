@@ -991,6 +991,7 @@ class PlayerActivity : LumenBase() {
         }
         act(MediaLink.label(MediaAction.AUDIO)) { runMedia(p.url, MediaAction.AUDIO) }
         act(MediaLink.label(MediaAction.VIDEO)) { runMedia(p.url, MediaAction.VIDEO) }
+        act(t("🗣 Скачать с переводом", "🗣 Download with a translation")) { DubActivity.open(this@PlayerActivity, p.url) }
         act(t("✂ Откусить кусок", "✂ Bite a piece")) { BiteActivity.open(this@PlayerActivity, p.url) }
         act(t("📊 Анализ в Lumen…", "📊 Analyse in Lumen…")) { chooseLinkAction(p.url) }
         if (p.channel.isNotBlank()) act(t("🔎 Ещё с канала «${p.channel.take(30)}»", "🔎 More from \"${p.channel.take(30)}\"")) {
@@ -1032,6 +1033,7 @@ class PlayerActivity : LumenBase() {
                 render()
             },
             chip(this, t("⬇ Скачать", "⬇ Download")) { videoMenu(p.url, p.title) },
+            chip(this, t("🗣 С переводом", "🗣 Translated")) { DubActivity.open(this, p.url) },
             chip(this, t("✂ Кусок", "✂ Piece")) { BiteActivity.open(this, p.url) },
             chip(this, t("📊 Анализ", "📊 Analyse")) { chooseLinkAction(p.url) },
             chip(this, "↗") { shareText(p.title, p.title + "\n" + p.url) },

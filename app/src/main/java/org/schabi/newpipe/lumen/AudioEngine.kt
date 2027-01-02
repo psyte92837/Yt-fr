@@ -183,7 +183,7 @@ object AudioImport {
     }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "audio"
 
     /** Streaming linear resampler of stereo frames. */
-    private class Resampler(private val inRate: Int, private val outRate: Int, private val emit: (Float, Float) -> Unit) {
+    internal class Resampler(private val inRate: Int, private val outRate: Int, private val emit: (Float, Float) -> Unit) {
         private var pos = 0.0
         private var pl = 0f
         private var pr = 0f

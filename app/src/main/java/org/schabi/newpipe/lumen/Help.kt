@@ -13,7 +13,7 @@ object HelpMap {
     /** Topic ids in the order of the help screen. */
     val ids = listOf(
         "about", "home", "wizard", "new_project", "project", "kmap", "video", "channel", "quick", "graph", "audit",
-        "seo", "diagram", "journal", "send_review", "relay", "browser", "tts", "studio", "montage", "html5", "insert", "board", "audio", "bite", "remake", "player", "bots", "bot_posts", "settings"
+        "seo", "diagram", "journal", "send_review", "relay", "browser", "tts", "studio", "montage", "html5", "insert", "board", "audio", "bite", "dub", "remake", "player", "bots", "bot_posts", "settings"
     )
 
     private val screens = mapOf(
@@ -52,6 +52,9 @@ object HelpMap {
         "StudioBonesActivity" to "studio",
         "BiteActivity" to "bite",
         "BiteShareActivity" to "bite",
+        "DubActivity" to "dub",
+        "DubShareActivity" to "dub",
+        "YaLoginActivity" to "dub",
         "RemakeActivity" to "remake",
         "RemakeShareActivity" to "remake",
         "RetellShareActivity" to "remake",
@@ -495,6 +498,21 @@ object Help {
                     "Noise removal and \"Enhance voice\" process the whole file (all pieces made of it) into a copy — the original stays until the project is closed, undo works.")
             )
         ),
+        HelpTopic("dub", t("Скачать с переводом", "Download with a translation"),
+            t("Сохраняет видео с YouTube с закадровым переводом Яндекса: MP4 в Фильмы/Lumen или только звук в Музыка/Lumen. Картинка не пережимается.",
+                "Saves a YouTube video with the voice-over of Yandex: an MP4 in Movies/Lumen or the sound only in Music/Lumen. The picture is not re-encoded."),
+            listOf(
+                t("Из YouTube: «Поделиться» → «Скачать с переводом». В Lumen: меню ⋮ на главной, плеер или действия со ссылкой.",
+                    "From YouTube: \"Share\" → \"Download with a translation\". In Lumen: the ⋮ menu on Home, the player or the actions of a link."),
+                t("Живой голос звучит естественнее, но только по-русски и после входа в Яндекс. Обычный работает без входа: русский, английский, казахский. Если живого нет, Lumen возьмёт обычный и напишет об этом в уведомлении.",
+                    "The live voice sounds more natural, but speaks Russian only and needs a Yandex sign-in. The plain one needs none: Russian, English, Kazakh. When there is no live voice, Lumen takes the plain one and says so in the notification."),
+                t("Звук: поверх тихого оригинала, только перевод или две дорожки в одном файле. Для мессенджеров выбирайте первый вариант и 480p или 720p.",
+                    "Sound: over the quiet original, the translation only, or two tracks in one file. For messengers choose the first one and 480p or 720p."),
+                t("Готовый перевод скачивается сразу, новый Яндекс делает несколько минут и дольше. Экран можно закрыть: ход виден в уведомлении, в конце там «Открыть» и «Поделиться».",
+                    "A ready translation is downloaded at once, a new one takes Yandex several minutes or more. The screen can be closed: progress is in the notification, which ends with \"Open\" and \"Share\"."),
+                t("Предел — видео до 4 часов, прямые эфиры не переводятся. Доступ к Яндексу неофициальный и может перестать работать; для роликов до 10 минут есть дубляж через Gemini.",
+                    "The limit is 4 hours, live streams are not translated. The access to Yandex is unofficial and may stop working; for videos up to 10 minutes there is dubbing with Gemini.")
+            )),
         HelpTopic("bite", t("Откусить видео или аудио", "Bite a video or audio"),
             t("Сохраняет на телефон кусок видео с YouTube — видео со звуком (MP4) или только звук (M4A). Качается только нужный кусок, без пережатия, поэтому быстро и без потери качества.",
                 "Saves a piece of a YouTube video on the phone — a video with sound (MP4) or the sound only (M4A). Only the needed piece is downloaded, without re-encoding, so it is fast and keeps the quality."),

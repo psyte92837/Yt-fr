@@ -186,9 +186,11 @@ class LumenActivity : LumenBase() {
             fun tab(n: Int) { startActivity(TransActivity.intent(this, n)) }
             c.tiles(listOf(
                 Tile("translate", t("Перевести видео", "Translate a video"), if (now > 0) t("Сейчас в работе: $now", "In progress: $now") else t("С голосом Яндекса", "With the voice of Yandex")) { tab(TransActivity.MAKE) },
+                Tile("view_list", t("Задания", "Jobs"), t("Собрать и перевести пачкой", "Gather and translate many")) { tab(TransActivity.JOBS) },
                 Tile("manage_search", t("Поиск по темам", "Search in topics"), t("Проекты с таймкодами авторов", "Projects with the authors' timecodes")) { tab(TransActivity.PROJECTS) },
                 Tile("movie", t("Галерея", "Gallery"), t("Готовое, редактор, отправка", "Finished files, editor, sharing")) { tab(TransActivity.GALLERY) },
-                Tile("schedule", t("История", "History"), t("Все переводы и повтор", "All translations, retry")) { tab(TransActivity.HISTORY) }
+                Tile("schedule", t("История", "History"), t("Все переводы и повтор", "All translations, retry")) { tab(TransActivity.HISTORY) },
+                Tile("description", t("Журнал", "Journal"), t("Что делал Lumen и где ошибки", "What Lumen did and where it failed")) { tab(TransActivity.LOG) }
             ))
         }
         if (selecting) selectionBar(c, list)

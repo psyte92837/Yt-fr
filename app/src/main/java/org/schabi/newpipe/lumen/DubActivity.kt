@@ -16,7 +16,10 @@ import android.webkit.WebViewClient
 import android.widget.TextView
 
 /** The options of a translation, the same in the Share sheet and on the screen. Every change is remembered. */
-class DubForm(private val a: LumenBase, private val redraw: () -> Unit) {
+class DubForm(
+    private val a: LumenBase, private val get: () -> Dub.Opt = { DubJob.opt }, private val put: (Dub.Opt) -> Unit = { DubJob.opt = it },
+    private val redraw: () -> Unit
+) {
     var durMs = 0L
     /** How many pieces are to be translated (0 — a whole video). */
     var pieces = 0
@@ -24,12 +27,12 @@ class DubForm(private val a: LumenBase, private val redraw: () -> Unit) {
     private var info: TextView? = null
 
     private fun set(f: (Dub.Opt) -> Dub.Opt) {
-        DubJob.opt = f(DubJob.opt)
+        put(f(get()).clean())
         redraw()
     }
 
     fun build(c: Col) = c.run {
-        val o = DubJob.opt
+        val o = get()
         val signed = YaAccount.token != null
         h2(t("Голос", "Voice"))
         add(segBar(ctx, listOf(t("Живой", "Live"), t("Обычный", "Plain")), if (o.voice == Dub.VOICE_LIVE) 0 else 1) { i -> set { it.copy(voice = if (i == 0) Dub.VOICE_LIVE else Dub.VOICE_PLAIN) } }, 4)
@@ -97,7 +100,7 @@ class DubForm(private val a: LumenBase, private val redraw: () -> Unit) {
     }
 
     fun showSize() {
-        val o = DubJob.opt
+        val o = get()
         info?.text = (if (durMs > 0) t("Длина ", "Length ") + StudioCuts.stamp(durMs) + " · ≈ " + "%.0f".format(Dub.sizeMb(durMs, o)) + t(" МБ", " MB") + " · " else "") +
             if (o.video) t("сохранится в Фильмы/Lumen", "saved to Movies/Lumen") else t("сохранится в Музыка/Lumen", "saved to Music/Lumen")
     }

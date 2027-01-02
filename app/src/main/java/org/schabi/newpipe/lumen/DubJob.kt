@@ -33,6 +33,8 @@ object DubJob {
     private const val VOICE_DAYS = 7
     private val seq = java.util.concurrent.atomic.AtomicInteger(0)
     private val pumping = Any()
+    /** The translations going on, by the id of the (first) file. */
+    val live = java.util.concurrent.ConcurrentHashMap<Long, BgTasks.Task>()
     private val lanes = java.util.concurrent.atomic.AtomicInteger(0)
 
     var opt: Dub.Opt
@@ -56,7 +58,7 @@ object DubJob {
 
     private fun queue(ctx: Context, add: () -> Unit) {
         val app = ctx.applicationContext
-        Lumen.async({ add() }, { L.w("dub", "queue: ${it.message}") }) { pump(app) }
+        Lumen.async({ add() }, { L.w("dub", "queue: ${it.message}") }) { pump(app); TransJobs.wake(app) }
     }
 
     /** Starts what waits while there is a free lane. */
@@ -79,11 +81,15 @@ object DubJob {
         val root = File(app.externalCacheDir ?: app.cacheDir, "dub")
         val freed = java.util.concurrent.atomic.AtomicBoolean(false)
         // the lane is free when the work has really ended, not when it was asked to stop
-        val free = { if (freed.compareAndSet(false, true)) { lanes.decrementAndGet(); pump(app) } }
+        val free = { if (freed.compareAndSet(false, true)) { live.remove(w.id); lanes.decrementAndGet(); pump(app) } }
+        // files of a job are not reported one by one
+        val job = java.util.concurrent.atomic.AtomicLong(0)
         val task = BgTasks.run(app, key, label, Intent(app, TransActivity::class.java), { task ->
             val dir = File(root, key.removePrefix(PREFIX) + "_" + System.currentTimeMillis()).also { it.mkdirs() }
             var step = ""
             try {
+                live[w.id] = task
+                job.set(TransDb.jobOf(w.id))
                 // what a killed app left behind
                 root.listFiles().orEmpty().filter { System.currentTimeMillis() - it.lastModified() > 12 * 3600_000L }.forEach { it.deleteRecursively() }
                 make(app, works, dir, { task.cancelled }) { s ->
@@ -102,7 +108,7 @@ object DubJob {
                 dir.deleteRecursively()
                 Lumen.ui { free() }
             }
-        }, { e -> if (e !is CancellationException) failed(app, label, e) }) { (done, notes) -> done(app, done, notes) }
+        }, { e -> if (e !is CancellationException) { if (job.get() == 0L) failed(app, label, e) else TransJobs.step(app, job.get()) } }) { (done, notes) -> if (job.get() == 0L) done(app, done, notes) else TransJobs.step(app, job.get()) }
         task.ownReport = true
     }
 

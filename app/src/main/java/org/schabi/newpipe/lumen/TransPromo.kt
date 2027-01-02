@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Editable prompt of the texts for publishing (added to [Prompts.defaults]). */
-val TRANS_PROMPTS = linkedMapOf(TransPromoUi.TASK to TPromo.PROMPT)
+val TRANS_PROMPTS = linkedMapOf(TransPromoUi.TASK to TPromo.PROMPT, TransJobs.TASK to JobLogic.PROMPT)
 
 /** Texts for publishing a finished translation: several titles and descriptions, tags, hashtags, words for the cover. */
 data class TPromo(val titles: List<String>, val descriptions: List<String>, val tags: List<String>, val hashtags: List<String>, val covers: List<String>, val comment: String) {

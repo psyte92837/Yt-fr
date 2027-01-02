@@ -487,6 +487,10 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
+            android:name=".lumen.TransQueueJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
             android:name=".lumen.MonitorJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
@@ -659,6 +663,13 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".lumen.TransProjectActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/LumenTheme"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".lumen.TransJobActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:launchMode="singleTop"

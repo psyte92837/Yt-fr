@@ -79,7 +79,11 @@ object TransDb {
     private const val META = "CREATE TABLE meta(vid TEXT PRIMARY KEY, json TEXT NOT NULL)"
     private const val PROMO = "CREATE TABLE promo(work INTEGER NOT NULL, lang TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(work, lang))"
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 3) {
+    private const val JOB = "CREATE TABLE job(id INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL, finding INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, last INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0)"
+    /** work: 0 — waits for a choice, -1 — not wanted. */
+    private const val JOB_VIDEO = "CREATE TABLE job_video(job INTEGER NOT NULL REFERENCES job(id) ON DELETE CASCADE, vid TEXT NOT NULL, title TEXT NOT NULL, channel TEXT NOT NULL, views INTEGER NOT NULL, sec INTEGER NOT NULL, up INTEGER NOT NULL, speed INTEGER NOT NULL, work INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(job, vid))"
+
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 4) {
         override fun onConfigure(db: SQLiteDatabase) {
             db.setForeignKeyConstraintsEnabled(true)
         }
@@ -100,11 +104,17 @@ object TransDb {
                 "CREATE TABLE work(id INTEGER PRIMARY KEY, batch INTEGER NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, cuts TEXT NOT NULL, opt TEXT NOT NULL, state INTEGER NOT NULL, message TEXT NOT NULL DEFAULT '', uri TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', live INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, dur INTEGER NOT NULL DEFAULT 0, subs TEXT NOT NULL DEFAULT '', spans TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, made TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '')",
                 META,
                 PROMO,
+                JOB,
+                JOB_VIDEO,
                 "CREATE TABLE log(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, work INTEGER NOT NULL, bad INTEGER NOT NULL, text TEXT NOT NULL)"
             ).forEach(db::execSQL)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+            if (old < 4) {
+                db.execSQL(JOB)
+                db.execSQL(JOB_VIDEO)
+            }
             if (old < 3) {
                 db.execSQL(META)
                 db.execSQL(PROMO)
@@ -138,7 +148,13 @@ object TransDb {
         Store.dbGuard = ::guard
         return Helper(Lumen.app).writableDatabase.also { d ->
             d.disableWriteAheadLogging()
-            d.execSQL("UPDATE work SET state = $W_ERROR, message = ? WHERE state IN ($W_WAIT, $W_RUN)", arrayOf(t("Прервано: приложение закрылось", "Interrupted: the app was closed")))
+            // after a restore the base is opened again while translations may be going on
+            if (DubJob.running().isEmpty()) {
+                // what the closed app was at goes on by itself; the one it was closed at three times is the reason itself
+                d.execSQL("UPDATE work SET state = $W_ERROR, message = ? WHERE state = $W_RUN AND message LIKE '↻↻%'", arrayOf(t("Прервано: приложение закрывалось на этом видео", "Interrupted: the app was closed at this video")))
+                d.execSQL("UPDATE work SET state = $W_WAIT, message = CASE WHEN message LIKE '↻%' THEN message ELSE '' END || '↻' WHERE state = $W_RUN")
+                Lumen.ui { TransJobs.resume(Lumen.app) }
+            }
             runCatching { takeOld(d) }.onFailure { L.w("trans", "old list: ${it.message}") }
         }
     }
@@ -318,9 +334,9 @@ object TransDb {
     fun works(limit: Int = 500): List<Work> = all("SELECT " + WORK.replace("subs,", "CASE WHEN length(subs) > 2 THEN '1' ELSE '' END,") + " FROM work ORDER BY at DESC, id DESC LIMIT $limit", row = ::work)
     fun work(id: Long): Work? = all("SELECT $WORK FROM work WHERE id = $id", row = ::work).firstOrNull()
 
-    /** The next batch waiting for its turn, taken to work; empty when there is none. */
+    /** The next batch waiting for its turn (what was asked for by hand goes before the jobs), taken to work; empty when there is none. */
     fun takeBatch(): List<Work> = db.tx {
-        val b = all("SELECT batch FROM work WHERE state = $W_WAIT ORDER BY id LIMIT 1") { it.getLong(0) }.firstOrNull() ?: return@tx emptyList()
+        val b = all("SELECT batch FROM work WHERE state = $W_WAIT ORDER BY id IN (SELECT work FROM job_video), id LIMIT 1") { it.getLong(0) }.firstOrNull() ?: return@tx emptyList()
         update("work", values("state" to W_RUN), "batch = $b AND state = $W_WAIT", null)
         all("SELECT $WORK FROM work WHERE batch = $b AND state = $W_RUN ORDER BY id", row = ::work)
     }
@@ -331,6 +347,7 @@ object TransDb {
         var batch = 0L
         for (cuts in files) {
             val id = insertOrThrow("work", null, values("batch" to batch, "url" to url, "title" to title, "cuts" to TransCuts.json(cuts), "opt" to Dub.optJson(o), "state" to W_WAIT, "at" to now))
+            forget(id)
             if (batch == 0L) { batch = id; update("work", values("batch" to id), "id = $id", null) }
         }
         batch
@@ -346,7 +363,76 @@ object TransDb {
     /** A new done file made from [w] by the quick editor with [e]. */
     fun addDone(w: Work, uri: String, name: String, bytes: Long, subs: String, e: TEdit): Long = db.insertOrThrow("work", null, values("batch" to 0L, "url" to w.url, "title" to w.title, "cuts" to TransCuts.json(w.cuts),
         "opt" to Dub.optJson(w.opt), "state" to W_DONE, "uri" to uri, "name" to name, "live" to w.live, "bytes" to bytes, "dur" to w.durMs, "subs" to subs, "spans" to TransSpans.json(w.spans),
-        "message" to t("Из редактора", "From the editor"), "at" to System.currentTimeMillis(), "made" to e.json().toString()))
+        "message" to t("Из редактора", "From the editor"), "at" to System.currentTimeMillis(), "made" to e.json().toString())).also { db.forget(it) }
+
+    /** SQLite gives the number of a deleted row again: what belonged to the old one must not go to the new one. */
+    private fun SQLiteDatabase.forget(id: Long) {
+        delete("promo", "work = $id", null)
+        execSQL("UPDATE job_video SET work = -1 WHERE work = $id")
+    }
+
+    // ---------- jobs ----------
+
+    class Job(val id: Long, val j: TJob, val finding: Boolean, val message: String, val last: Long, val tries: Int, val total: Int, val done: Int, val waiting: Int, val running: Int, val bad: Int, val free: Int)
+    /** [state] and [message] — of the translation, -1 when it is not in the history. */
+    class JobRow(val v: JobVideo, val work: Long, val state: Int, val message: String)
+
+    private fun jobs(where: String): List<Job> = all("SELECT j.id, j.json, j.finding, j.message, j.last, j.tries, count(CASE WHEN v.work = 0 OR w.id IS NOT NULL THEN 1 END), sum(w.state = $W_DONE), sum(w.state = $W_WAIT), sum(w.state = $W_RUN), " +
+        "sum(w.state IN ($W_ERROR, $W_STOPPED)), sum(v.work = 0) FROM job j LEFT JOIN job_video v ON v.job = j.id LEFT JOIN work w ON w.id = v.work $where GROUP BY j.id ORDER BY j.at DESC") {
+        Job(it.getLong(0), TJob.from(it.getString(1)), it.getInt(2) != 0, it.getString(3), it.getLong(4), it.getInt(5), it.getInt(6), it.getInt(7), it.getInt(8), it.getInt(9), it.getInt(10), it.getInt(11))
+    }
+    fun jobs(): List<Job> = jobs("")
+    fun job(id: Long): Job? = jobs("WHERE j.id = $id").firstOrNull()
+
+    /** Stores the conditions of a job ([id] 0 — a new one); returns its id. */
+    fun saveJob(id: Long, j: TJob): Long = if (id == 0L) db.insertOrThrow("job", null, values("json" to j.json(), "at" to System.currentTimeMillis())) else id.also { db.update("job", values("json" to j.json()), "id = $id", null) }
+    fun jobState(id: Long, finding: Boolean, message: String, tries: Int, last: Long = -1) {
+        db.update("job", values("finding" to finding, "message" to message, "tries" to tries).apply { if (last >= 0) put("last", last) }, "id = $id", null)
+    }
+    fun deleteJob(id: Long) { db.delete("job", "id = $id", null) }
+
+    fun jobRows(id: Long): List<JobRow> = all("SELECT v.vid, v.title, v.channel, v.views, v.sec, v.up, v.work, w.state, w.message, v.speed FROM job_video v LEFT JOIN work w ON w.id = v.work WHERE v.job = $id AND v.work >= 0 ORDER BY v.rowid") {
+        JobRow(JobVideo(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4), it.getLong(5), speed = it.getLong(9)), it.getLong(6), if (it.isNull(7)) -1 else it.getInt(7), it.getString(8).orEmpty())
+    }
+    /** All videos the job has ever offered. */
+    fun jobVids(id: Long): Set<String> = all("SELECT vid FROM job_video WHERE job = $id") { it.getString(0) }.toSet()
+    /** Videos translated or about to be. */
+    fun knownVids(): Set<String> = all("SELECT url FROM work WHERE state IN ($W_WAIT, $W_RUN, $W_DONE)") { YtQuery.videoIdFromUrl(it.getString(0)) }.filterNotNull().toSet()
+
+    /** Adds the found videos; with [TJob.auto] they go to the queue at once. */
+    fun addJobVideos(id: Long, l: List<JobVideo>, j: TJob) = db.tx {
+        for (v in l) insertWithOnConflict("job_video", null, values("job" to id, "vid" to v.vid, "title" to v.title, "channel" to v.channel, "views" to v.views, "sec" to v.sec, "up" to v.upMs, "speed" to v.speed), SQLiteDatabase.CONFLICT_IGNORE)
+        if (j.auto) order(id, l.map { it.vid }, j)
+    }
+
+    /** The person chose [yes] of what waits and does not want [no]. */
+    fun startJobVideos(id: Long, yes: List<String>, no: List<String>) {
+        val j = job(id)?.j ?: return
+        db.tx {
+            no.forEach { execSQL("UPDATE job_video SET work = -1 WHERE job = $id AND vid = ? AND work = 0", arrayOf(it)) }
+            order(id, yes, j)
+        }
+    }
+
+    private fun SQLiteDatabase.order(id: Long, vids: List<String>, j: TJob) {
+        for (r in jobRows(id).filter { it.work == 0L && it.v.vid in vids }) {
+            val w = addBatch("https://www.youtube.com/watch?v=" + r.v.vid, r.v.title, listOf(emptyList()), j.opt)
+            execSQL("UPDATE job_video SET work = $w WHERE job = $id AND vid = ?", arrayOf(r.v.vid))
+        }
+    }
+
+    /** The job the translation [work] belongs to, 0 — none. */
+    fun jobOf(work: Long): Long = all("SELECT job FROM job_video WHERE work = $work") { it.getLong(0) }.firstOrNull() ?: 0L
+
+    /** Takes what has not begun off the queue; returns what is being translated now. */
+    fun stopJob(id: Long): List<Long> {
+        val mine = "id IN (SELECT work FROM job_video WHERE job = $id AND work > 0)"
+        db.update("work", values("state" to W_STOPPED, "message" to t("Снято с очереди", "Taken off the queue")), "state = $W_WAIT AND $mine", null)
+        return all("SELECT id FROM work WHERE state = $W_RUN AND $mine") { it.getLong(0) }
+    }
+    fun retryJob(id: Long) = db.execSQL("UPDATE work SET batch = id, state = $W_WAIT, message = '', made = '', draft = '' WHERE state IN ($W_ERROR, $W_STOPPED) AND id IN (SELECT work FROM job_video WHERE job = $id AND work > 0)")
+
+    fun pending(): Int = all("SELECT count(*) FROM work WHERE state IN ($W_WAIT, $W_RUN)") { it.getInt(0) }.first()
 
     /** What is known about the source video [vid]. */
     fun meta(vid: String): TMeta? = all("SELECT json FROM meta WHERE vid = ?", listOf(vid)) { it.getString(0) }.firstOrNull()?.let { TMeta.from(it) }

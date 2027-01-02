@@ -15,10 +15,11 @@ import android.widget.TextView
 class TransActivity : LumenBase() {
     companion object {
         const val MAKE = 0
-        const val PROJECTS = 1
-        const val GALLERY = 2
-        const val HISTORY = 3
-        const val LOG = 4
+        const val JOBS = 1
+        const val PROJECTS = 2
+        const val GALLERY = 3
+        const val HISTORY = 4
+        const val LOG = 5
         private const val PICK = 71
 
         fun intent(ctx: Context, tab: Int = MAKE, url: String = ""): Intent = Intent(ctx, TransActivity::class.java).putExtra("tab", tab).apply { if (url.isNotBlank()) putExtra("url", url) }
@@ -71,6 +72,8 @@ class TransActivity : LumenBase() {
     private var gone: Set<Long> = emptySet()
     private var projects: List<TransDb.Project> = emptyList()
     private var lines: List<TransDb.Line> = emptyList()
+    private var jobs: List<TransDb.Job> = emptyList()
+    private var show = 0L
     private var loaded = false
     private val states = HashMap<String, TextView>()
     private var known: Set<String> = emptySet()
@@ -90,6 +93,7 @@ class TransActivity : LumenBase() {
         super.onCreate(savedInstanceState)
         tab = savedInstanceState?.getInt("tab") ?: intent.getIntExtra("tab", MAKE)
         link = savedInstanceState?.getString("link") ?: intent.getStringExtra("url").orEmpty()
+        if (savedInstanceState == null) show = intent.getLongExtra("work", 0)
         BgTasks.watchers += watcher
         render()
     }
@@ -99,6 +103,7 @@ class TransActivity : LumenBase() {
         keep()
         tab = intent.getIntExtra("tab", tab)
         intent.getStringExtra("url")?.takeIf { it.isNotBlank() }?.let { link = it }
+        show = intent.getLongExtra("work", 0)
         load()
     }
 
@@ -138,7 +143,7 @@ class TransActivity : LumenBase() {
         val bad = onlyBad
         Lumen.async({
             val w = TransDb.works()
-            Loaded(w, w.filter { it.state == TransDb.W_DONE && !DubJob.exists(applicationContext, it) }.map { it.id }.toSet(), TransDb.projects(), TransDb.lines(bad))
+            Loaded(w, w.filter { it.state == TransDb.W_DONE && !DubJob.exists(applicationContext, it) }.map { it.id }.toSet(), TransDb.projects(), TransDb.lines(bad), TransDb.jobs())
         }, { err(it) }) {
             if (isDestroyed) return@async
             loaded = true
@@ -146,11 +151,15 @@ class TransActivity : LumenBase() {
             gone = it.gone
             projects = it.projects
             lines = it.lines
+            jobs = it.jobs
             render()
+            val w = works.firstOrNull { x -> x.id == show }
+            show = 0
+            if (w != null && w.id !in gone) preview(w)
         }
     }
 
-    private class Loaded(val works: List<TransDb.Work>, val gone: Set<Long>, val projects: List<TransDb.Project>, val lines: List<TransDb.Line>)
+    private class Loaded(val works: List<TransDb.Work>, val gone: Set<Long>, val projects: List<TransDb.Project>, val lines: List<TransDb.Line>, val jobs: List<TransDb.Job>)
 
     private fun render() {
         keep()
@@ -158,12 +167,13 @@ class TransActivity : LumenBase() {
         val c = Col(this)
         when (tab) {
             MAKE -> make(c)
+            JOBS -> jobs(c)
             PROJECTS -> projects(c)
             GALLERY -> gallery(c)
             HISTORY -> history(c)
             else -> journal(c)
         }
-        val tabs = tabBar(this, listOf(t("Перевод", "Translate"), t("Проекты", "Projects"), t("Галерея", "Gallery"), t("История", "History"), t("Журнал", "Journal")), tab) {
+        val tabs = tabBar(this, listOf(t("Перевод", "Translate"), t("Задания", "Jobs"), t("Проекты", "Projects"), t("Галерея", "Gallery"), t("История", "History"), t("Журнал", "Journal")), tab) {
             keep()
             tab = it
             load()
@@ -202,6 +212,17 @@ class TransActivity : LumenBase() {
         link = ""
         toast(t("Поставлено в очередь", "Added to the queue"))
         render()
+    }
+
+    // ---------- jobs ----------
+
+    private fun jobs(c: Col) {
+        c.muted(t("Lumen сам соберёт ролики по вашим условиям, переведёт их в фоне и сложит в галерею. Например: 30 шортсов Joe Dispenza от 1 млн просмотров, с субтитрами.",
+            "Lumen gathers videos by your conditions, translates them in the background and puts them in the gallery. For example: 30 Shorts of Joe Dispenza with over 1M views, with subtitles."))
+        c.button(t("Новое задание", "New job"), primary = true) { startActivity(TransJobActivity.intent(this)) }
+        if (loaded && jobs.isEmpty()) c.empty(t("Заданий пока нет", "No jobs yet"), t("Создайте первое: что искать, сколько и с какими условиями", "Make the first one: what to look for, how many and with what conditions"))
+        for (x in jobs) c.item(if (x.finding || x.waiting + x.running > 0) "autorenew" else if (x.bad > 0) "error" else "view_list", x.j.name, TransJobActivity.about(x) +
+            when (x.j.repeat) { "h6" -> t("\nкаждые 6 часов", "\nevery 6 hours"); "day" -> t("\nкаждый день", "\nevery day"); "week" -> t("\nкаждую неделю", "\nevery week"); else -> "" }) { startActivity(TransJobActivity.intent(this, x.id)) }
     }
 
     // ---------- projects ----------

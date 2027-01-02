@@ -264,6 +264,63 @@ class TransTest {
     }
 
     @Test
+    fun conditionsOfJobs() {
+        val day = 86_400_000L
+        val now = 1_800_000_000_000L
+        val j = TJob(query = "Джо", minViews = 1_000_000, period = "month", must = "dispenza, джо", stop = "реклама", opt = Dub.Opt(burn = true), queries = listOf("a"))
+        assertEquals(j, TJob.from(j.json()))
+        assertEquals("Джо", j.name)
+        assertEquals("drjoe", TJob(channels = "\nhttps://www.youtube.com/drjoe/").name)
+        val v = JobVideo("abc", "Joe Dispenza", "C", 2_000_000, 50, now - day, true)
+        fun why(x: TJob, y: JobVideo, lang: String = "en") = JobLogic.why(x, y, lang, now)
+        assertEquals("", why(j, v))
+        // what a card does not tell is not held against the video
+        assertEquals("", why(j, v.copy(views = -1, sec = -1, upMs = -1), ""))
+        assertEquals("views", why(j, v.copy(views = 999_999)))
+        assertEquals("date", why(j, v.copy(upMs = now - 40 * day)))
+        assertEquals("words", why(j, v.copy(title = "Other")))
+        assertEquals("words", why(j, v.copy(channel = "РЕКЛАМА")))
+        // already in the language of the translation
+        assertEquals("lang", why(j, v, "ru"))
+        assertEquals("lang", why(j.copy(lang = "es"), v))
+        assertEquals("kind", why(j.copy(kind = JobLogic.VIDEO), v))
+        assertEquals("kind", why(j, v.copy(short = false, sec = 181)))
+        assertEquals("length", why(j.copy(maxSec = 30), v))
+        // the last day is taken whole
+        val c = TJob(period = "custom", from = "2026-01-01", to = "2026-01-31")
+        assertEquals("", why(c, v.copy(upMs = Fmt.parseIsoDay("2026-01-31") + day / 2)))
+        assertEquals("date", why(c, v.copy(upMs = Fmt.parseIsoDay("2026-02-01") + 1)))
+        assertEquals("2026-01-31", JobLogic.filters(c, now, 10).to)
+        assertEquals("any", JobLogic.filters(TJob(), now, 10).period)
+        assertEquals(0L, JobLogic.nextAt(j, now))
+        assertEquals(now + 7 * day, JobLogic.nextAt(j.copy(repeat = "week"), now))
+        assertEquals(0L, JobLogic.nextAt(j.copy(repeat = "day"), 0))
+        assertEquals(listOf("b", "a"), JobLogic.sorted(j, listOf(JobVideo("a", "", views = 1), JobVideo("b", "", views = 2))).map { it.vid })
+    }
+
+    @Test
+    fun growingVideos() {
+        val day = 86_400_000L
+        val now = 1_800_000_000_000L
+        // on the average since it came out; a very fresh one counts as half a day old
+        assertEquals(100_000L, JobLogic.speed(1_000_000, now - 10 * day, now))
+        assertEquals(20_000L, JobLogic.speed(10_000, now - 1000, now))
+        // a second look tells the real gain: the video has almost stopped
+        assertEquals(4_000L, JobLogic.speed(1_000_000, now - 10 * day, now, 999_000, now - day / 4))
+        // the looks are too close to compare
+        assertEquals(100_000L, JobLogic.speed(1_000_000, now - 10 * day, now, 999_000, now - 1000))
+        assertEquals(-1L, JobLogic.speed(5, -1, now))
+        val small = JobVideo("s", "", views = 1_000_000, speed = 100, subs = 10_000)
+        val big = JobVideo("b", "", views = 1_000_000, speed = 150, subs = 50_000_000)
+        val j = TJob(sort = JobLogic.RISE, minSpeed = 120)
+        assertEquals(listOf("s", "b"), JobLogic.sorted(j, listOf(big, small)).map { it.vid })
+        assertEquals("speed", JobLogic.why(j, small, "", now))
+        assertEquals("date", JobLogic.why(j, big.copy(upMs = now - 40 * day), "", now))
+        for (n in 0..20) for (k in 0..n) assertEquals(k, JobLogic.older(n, 100) { i -> if (i < k) 200L - i else 50L - i })
+        assertEquals(5, JobLogic.older(5, 100) { null })
+    }
+
+    @Test
     fun plainTextOfHtml() {
         assertEquals("a & b\n<c> 'd'", TransFile.plain("a &amp; b<br/>&lt;c&gt; &#39;d&#x27;"))
         assertFalse("<" in TransFile.plain("<script>x</script>"))

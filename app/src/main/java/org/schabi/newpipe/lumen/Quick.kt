@@ -575,7 +575,7 @@ fun Activity.chooseLinkAction(text: String, onDone: () -> Unit = {}) {
         MediaLink.label(MediaAction.BACKGROUND) to { runMedia(link.url, MediaAction.BACKGROUND); onDone() },
         MediaLink.label(MediaAction.AUDIO) to { runMedia(link.url, MediaAction.AUDIO); onDone() },
         MediaLink.label(MediaAction.VIDEO) to { runMedia(link.url, MediaAction.VIDEO); onDone() },
-        t("🗣 Скачать с переводом (Яндекс)", "🗣 Download with a translation (Yandex)") to { DubActivity.open(this, link.url); onDone() }
+        t("🗣 Скачать с переводом (Яндекс)", "🗣 Download with a translation (Yandex)") to { TransActivity.open(this, link.url); onDone() }
     ) + listActions
     if (Fresh.on && link.type == "video") {
         // nine things people come for; the other ones open from the last row

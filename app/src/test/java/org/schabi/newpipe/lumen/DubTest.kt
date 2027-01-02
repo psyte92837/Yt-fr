@@ -104,7 +104,7 @@ class DubTest {
 
     @Test
     fun optionsSurviveAndAreCleaned() {
-        val o = Dub.Opt(voice = Dub.VOICE_PLAIN, target = "kk", source = "en", sound = Dub.SOUND_TWO, under = 35, gain = 100, duck = false, quality = 480, proxy = "vot.example.com")
+        val o = Dub.Opt(voice = Dub.VOICE_PLAIN, target = "kk", source = "en", sound = Dub.SOUND_TWO, under = 35, gain = 100, duck = false, quality = 480, proxy = "vot.example.com", burn = true, style = "cine_subs", subY = 0.5f, join = true)
         assertEquals(o, Dub.optOf(Dub.optJson(o)))
         assertEquals(Dub.Opt(), Dub.optOf("rubbish"))
         // two tracks make sense only next to a picture
@@ -141,10 +141,13 @@ class DubTest {
     }
 
     @Test
-    fun doneListRoundTrip() {
-        val d = Dub.Done("content://media/1", "a.mp4", "A", "https://youtu.be/x", "ru", true, true, 5L, 6L)
-        assertEquals(listOf(d), Dub.fromJson(Dub.toJson(listOf(d))))
-        assertTrue(Dub.fromJson("no").isEmpty())
+    fun subtitlesOfTheTarget() {
+        fun item(from: String, to: String, url: String) = YaProto.Writer().str(1, from).str(4, to).str(5, url).bytes()
+        val b = YaProto.Writer().raw(2, item("en", "kk", "K")).raw(2, item("fr", "ru", "F")).raw(2, item("en", "ru", "R")).bytes()
+        assertEquals(false to "R", YaProto.subsAnswer(b, "en", "ru"))
+        assertEquals(false to "F", YaProto.subsAnswer(b, "auto", "ru"))
+        assertEquals(true to "", YaProto.subsAnswer(YaProto.Writer().bool(1, true).bytes(), "en", "ru"))
+        assertEquals(setOf("Vsubs-Signature", "Sec-Vsubs-Sk", "Sec-Vsubs-Token"), YaProto.headers(b, "/p", "U", "s", kind = "Vsubs").keys.filter { "subs" in it }.toSet())
     }
 
     private fun level(x: FloatArray, from: Int, to: Int) = (from until to).maxOf { kotlin.math.abs(x[it * 2]) }

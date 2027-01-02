@@ -649,9 +649,23 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-        <!-- ===== Lumen: a YouTube video saved with the voice-over of Yandex ===== -->
+        <!-- ===== Lumen: translations of YouTube videos with the voice-over of Yandex ===== -->
         <activity
-            android:name=".lumen.DubActivity"
+            android:name=".lumen.TransActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/LumenTheme"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".lumen.TransProjectActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/LumenTheme"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".lumen.TransEditActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:launchMode="singleTop"

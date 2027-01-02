@@ -210,23 +210,28 @@ object DubMix {
 
     /**
      * Mixes the sound of [orig] (null — there is none or it is not wanted) with [voice] into [dst] (M4A), at most [durMs]
-     * long; progress 0..100.
+     * long; the first [skipMs] of the voice are left out. Progress 0..100.
      */
-    fun sound(orig: File?, voice: File, dst: File, o: Dub.Opt, durMs: Long, cancelled: () -> Boolean, progress: (Int) -> Unit) {
+    fun sound(orig: File?, voice: File, dst: File, o: Dub.Opt, durMs: Long, skipMs: Long, cancelled: () -> Boolean, progress: (Int) -> Unit) {
         var a: SoundReader? = null
         var v: SoundReader? = null
         var w: AacWriter? = null
         try {
             a = orig?.let { SoundReader(it) }
             v = SoundReader(voice, a?.rate ?: 0)
-            // a track cut in the middle must not pass for a whole translation of a long video
-            if (v.durUs in 1 until durMs * 1000 / 20) L.w("dub", "the voice is only ${v.durUs / 1_000_000} s of ${durMs / 1000}")
             val out = AacWriter(dst, v.rate, Dub.iso3(o.target)).also { w = it }
             val mix = Dub.Mixer(v.rate, if (a == null) 0f else o.under / 100f, o.gain / 100f, o.duck)
             val x = FloatArray(BLOCK * 2)
             val y = FloatArray(BLOCK * 2)
             val z = FloatArray(BLOCK * 2)
             val total = durMs * v.rate / 1000
+            var skip = skipMs * v.rate / 1000
+            while (skip > 0) {
+                if (cancelled()) throw CancellationException()
+                val k = v.read(y, minOf(BLOCK.toLong(), skip).toInt())
+                if (k == 0) break
+                skip -= k
+            }
             var at = 0L
             var last = -1
             while (at < total) {
@@ -247,6 +252,60 @@ object DubMix {
             a?.close()
             v?.close()
             w?.close()
+        }
+    }
+
+    /**
+     * Puts finished pieces of one video one after another into [dst] without encoding; returns where each begins, ms.
+     * The pieces have the same tracks: same stream of YouTube, same sound encoder.
+     */
+    fun join(files: List<File>, dst: File, cancelled: () -> Boolean): List<Long> {
+        val mux = MediaMuxer(dst.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        val starts = ArrayList<Long>()
+        try {
+            var out = IntArray(0)
+            var base = 0L
+            var buf = java.nio.ByteBuffer.allocate(1 shl 21)
+            val info = MediaCodec.BufferInfo()
+            for (f in files) {
+                val ex = MediaExtractor()
+                try {
+                    ex.setDataSource(f.absolutePath)
+                    if (starts.isEmpty()) {
+                        out = IntArray(ex.trackCount) { mux.addTrack(ex.getTrackFormat(it)) }
+                        mux.start()
+                    }
+                    val n = minOf(ex.trackCount, out.size)
+                    for (i in 0 until n) ex.selectTrack(i)
+                    starts += base / 1000
+                    val last = LongArray(n)
+                    val step = LongArray(n)
+                    while (true) {
+                        if (cancelled()) throw CancellationException()
+                        val i = ex.sampleTrackIndex
+                        if (i < 0) break
+                        var size = ex.readSampleData(buf, 0)
+                        if (size < 0) break
+                        if (size == buf.capacity()) {
+                            // a key frame bigger than the buffer
+                            buf = java.nio.ByteBuffer.allocate(buf.capacity() * 4)
+                            size = ex.readSampleData(buf, 0)
+                        }
+                        val at = ex.sampleTime.coerceAtLeast(0)
+                        if (at > last[i]) { step[i] = minOf(at - last[i], 100_000L); last[i] = at }
+                        info.set(0, size, base + at, if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                        mux.writeSampleData(out[i], buf, info)
+                        ex.advance()
+                    }
+                    base += (0 until n).maxOf { last[it] + maxOf(step[it], 1_000L) }
+                } finally {
+                    ex.release()
+                }
+            }
+            mux.stop()
+            return starts
+        } finally {
+            runCatching { mux.release() }
         }
     }
 }

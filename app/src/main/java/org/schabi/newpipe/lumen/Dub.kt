@@ -4,7 +4,6 @@
  */
 package org.schabi.newpipe.lumen
 
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
@@ -16,12 +15,10 @@ import kotlin.math.exp
 import kotlin.math.max
 
 /**
- * "Download with a translation": a whole YouTube video saved with the voice-over of Yandex. Pure logic: the options,
- * the list of done files, when to ask the server again, how loud the original sound is under the voice.
+ * "Download with a translation": a YouTube video or its pieces saved with the voice-over of Yandex. Pure logic: the options,
+ * when to ask the server again, how loud the original sound is under the voice.
  */
 object Dub {
-    const val PROTOCOL = "lumen.dub v1"
-    const val KEEP = 50
     /** Yandex does not take longer videos. */
     const val MAX_MS = 4L * 3600_000
     /** The whole wait for a translation. */
@@ -53,7 +50,11 @@ object Dub {
         /** MP4 with the picture or M4A with the sound only. */
         val video: Boolean = true, val quality: Int = 720,
         /** "" — Yandex itself, otherwise the host of a vot-worker proxy. */
-        val proxy: String = ""
+        val proxy: String = "",
+        /** Subtitles drawn into the picture (it is encoded again), their look and height. */
+        val burn: Boolean = false, val style: String = "pod_clean", val subY: Float = 0.85f,
+        /** Several pieces of a video go into one file. */
+        val join: Boolean = false
     ) {
         /** What can really be made: a proxy must never get the token of the account, and live voices know one language. */
         fun liveAllowed() = voice == VOICE_LIVE && target == "ru" && proxy.isEmpty()
@@ -67,19 +68,22 @@ object Dub {
                 else -> SOUND_OVER
             },
             under = under.coerceIn(0, 100), gain = gain.coerceIn(50, 300),
-            quality = quality.takeIf { it in QUALITIES } ?: 720, proxy = host(proxy)
+            quality = quality.takeIf { it in QUALITIES } ?: 720, proxy = host(proxy),
+            burn = burn && video, style = style.takeIf { TextStyles.of(it) != null } ?: "pod_clean", subY = if (subY.isNaN()) 0.85f else subY.coerceIn(0.1f, 0.92f)
         )
     }
 
     fun optJson(o: Opt): String = JSONObject().put("voice", o.voice).put("target", o.target).put("source", o.source).put("sound", o.sound)
-        .put("under", o.under).put("gain", o.gain).put("duck", o.duck).put("video", o.video).put("quality", o.quality).put("proxy", o.proxy).toString()
+        .put("under", o.under).put("gain", o.gain).put("duck", o.duck).put("video", o.video).put("quality", o.quality).put("proxy", o.proxy)
+        .put("burn", o.burn).put("style", o.style).put("subY", o.subY.toDouble()).put("join", o.join).toString()
 
     fun optOf(s: String): Opt = runCatching {
         val o = JSONObject(s)
         val d = Opt()
         Opt(o.optString("voice", d.voice), o.optString("target", d.target), o.optString("source", d.source), o.optString("sound", d.sound),
             o.optInt("under", d.under), o.optInt("gain", d.gain), o.optBoolean("duck", d.duck), o.optBoolean("video", d.video),
-            o.optInt("quality", d.quality), o.optString("proxy", d.proxy)).clean()
+            o.optInt("quality", d.quality), o.optString("proxy", d.proxy),
+            o.optBoolean("burn", d.burn), o.optString("style", d.style), o.optDouble("subY", d.subY.toDouble()).toFloat(), o.optBoolean("join", d.join)).clean()
     }.getOrDefault(Opt())
 
     /** The bare host of a typed address ("" when it is not one): a proxy is always asked over https. */
@@ -126,27 +130,6 @@ object Dub {
 
     /** Free space the work takes at its peak: the download, the result and its copy in the gallery. */
     fun needMb(durMs: Long, o: Opt): Double = sizeMb(durMs, o) * 3 + 50
-
-    // ---------- done files ----------
-
-    /** [uri] — the saved file (content:// of the gallery, or a path on old phones). */
-    data class Done(val uri: String, val name: String, val title: String, val url: String, val target: String, val live: Boolean, val video: Boolean, val bytes: Long, val at: Long)
-
-    fun toJson(l: List<Done>): String = JSONObject().put("protocol", PROTOCOL).put("items", JSONArray().apply {
-        l.forEach { d ->
-            put(JSONObject().put("uri", d.uri).put("name", d.name).put("title", d.title).put("url", d.url).put("target", d.target)
-                .put("live", d.live).put("video", d.video).put("bytes", d.bytes).put("at", d.at))
-        }
-    }).toString()
-
-    fun fromJson(s: String): List<Done> = runCatching {
-        val a = JSONObject(s).optJSONArray("items") ?: return emptyList()
-        (0 until a.length()).mapNotNull { i ->
-            val o = a.optJSONObject(i) ?: return@mapNotNull null
-            val u = o.optString("uri").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            Done(u, o.optString("name"), o.optString("title"), o.optString("url"), o.optString("target", "ru"), o.optBoolean("live"), o.optBoolean("video", true), o.optLong("bytes"), o.optLong("at"))
-        }
-    }.getOrDefault(emptyList())
 
     // ---------- sound ----------
 
@@ -205,6 +188,7 @@ object YaProto {
     const val TRANSLATE = "/video-translation/translate"
     const val CACHE = "/video-translation/cache"
     const val AUDIO = "/video-translation/audio"
+    const val SUBS = "/video-subtitles/get-subtitles"
     /** Largest piece of sound in one request. */
     const val PART = 5_295_308
 
@@ -234,16 +218,18 @@ object YaProto {
         }
     }
 
-    /** The fields of one message: numbers as Long, strings and messages as bytes; the last value of a field wins. */
-    class Msg(private val m: Map<Int, Any>) {
+    /** The fields of one message: numbers as Long, strings and messages as bytes; of a single field the last value wins. */
+    class Msg(private val m: Map<Int, List<Any>>) {
+        private fun last(n: Int) = m[n]?.lastOrNull()
         fun has(n: Int) = n in m
-        fun int(n: Int): Int = (m[n] as? Long)?.toInt() ?: 0
-        fun str(n: Int): String = (m[n] as? ByteArray)?.let { String(it) }.orEmpty()
-        fun msg(n: Int): Msg? = (m[n] as? ByteArray)?.let { parse(it) }
+        fun int(n: Int): Int = (last(n) as? Long)?.toInt() ?: 0
+        fun str(n: Int): String = (last(n) as? ByteArray)?.let { String(it) }.orEmpty()
+        fun msg(n: Int): Msg? = (last(n) as? ByteArray)?.let { parse(it) }
+        fun all(n: Int): List<Msg> = m[n].orEmpty().mapNotNull { (it as? ByteArray)?.let { b -> parse(b) } }
     }
 
     fun parse(b: ByteArray): Msg {
-        val m = HashMap<Int, Any>()
+        val m = HashMap<Int, MutableList<Any>>()
         var i = 0
         fun varint(): Long {
             var r = 0L
@@ -263,7 +249,7 @@ object YaProto {
         while (i < b.size) {
             val tag = varint()
             val n = (tag ushr 3).toInt()
-            m[n] = when ((tag and 7).toInt()) {
+            m.getOrPut(n) { ArrayList() } += when ((tag and 7).toInt()) {
                 0 -> varint()
                 1 -> take(8)
                 2 -> take(varint())
@@ -309,6 +295,16 @@ object YaProto {
     /** True when somebody already had this translation made, so the server will not ask for the sound. */
     fun cached(b: ByteArray, live: Boolean): Boolean = parse(b).msg(if (live) 2 else 1)?.let { it.int(1) == 0 } ?: false
 
+    fun subs(url: String, from: String): ByteArray = Writer().str(1, url).str(2, from).bytes()
+
+    /** Subtitles in language [to]: (still being made, address of the JSON or ""). */
+    fun subsAnswer(b: ByteArray, from: String, to: String): Pair<Boolean, String> {
+        val m = parse(b)
+        val all = m.all(2)
+        val s = all.filter { it.str(4) == to && it.str(5).isNotEmpty() }.let { l -> l.firstOrNull { it.str(1) == from } ?: l.firstOrNull() }
+        return (m.int(1) != 0) to s?.str(5).orEmpty()
+    }
+
     // ---------- signatures ----------
 
     fun hex(b: ByteArray): String = b.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
@@ -321,15 +317,15 @@ object YaProto {
     fun uuid(rnd: SecureRandom = SecureRandom()): String = hex(ByteArray(16).also { rnd.nextBytes(it) }).uppercase()
 
     /** Headers of a request; [secret] is empty for the one that opens the session. [token] — of the Yandex account. */
-    fun headers(body: ByteArray, path: String, uuid: String, secret: String, token: String? = null): Map<String, String> = LinkedHashMap<String, String>().apply {
+    fun headers(body: ByteArray, path: String, uuid: String, secret: String, token: String? = null, kind: String = "Vtrans"): Map<String, String> = LinkedHashMap<String, String>().apply {
         put("User-Agent", USER_AGENT)
         put("Accept", "application/x-protobuf")
         put("Content-Type", "application/x-protobuf")
-        put("Vtrans-Signature", sign(body))
+        put("$kind-Signature", sign(body))
         if (secret.isNotEmpty()) {
             val t = "$uuid:$path:$VERSION"
-            put("Sec-Vtrans-Sk", secret)
-            put("Sec-Vtrans-Token", sign(t.toByteArray()) + ":" + t)
+            put("Sec-$kind-Sk", secret)
+            put("Sec-$kind-Token", sign(t.toByteArray()) + ":" + t)
         }
         if (token != null) put("Authorization", "OAuth $token")
     }

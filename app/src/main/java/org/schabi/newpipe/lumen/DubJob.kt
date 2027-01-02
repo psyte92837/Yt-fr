@@ -22,14 +22,18 @@ import java.io.File
 import java.util.concurrent.CancellationException
 
 /**
- * "Download with a translation" in the background: the voice of Yandex, the video as YouTube keeps it, both sounds mixed,
- * one MP4 (or M4A) in the gallery. The picture is never re-encoded.
+ * "Download with a translation" in the background: the voice of Yandex, the video (or its pieces) as YouTube keeps it, both
+ * sounds mixed, an MP4 (or M4A) in the gallery. The picture is re-encoded only when subtitles are drawn into it. Translations
+ * wait in a queue kept in [TransDb], [LANES] of them go at once.
  */
 object DubJob {
     const val PREFIX = "dub:"
+    private const val LANES = 2
+    private const val VOICES_KEPT = 12
+    private const val VOICE_DAYS = 7
     private val seq = java.util.concurrent.atomic.AtomicInteger(0)
-    private val lock = Any()
-    private val listFile get() = File(File(Store.root, "dub").also { it.mkdirs() }, "done.json")
+    private val pumping = Any()
+    private val lanes = java.util.concurrent.atomic.AtomicInteger(0)
 
     var opt: Dub.Opt
         get() = Dub.optOf(Lumen.prefs.getString("dub_opt", "").orEmpty())
@@ -37,103 +41,227 @@ object DubJob {
 
     fun running(): List<BgTasks.Task> = BgTasks.running().filter { it.key.startsWith(PREFIX) }
 
-    fun list(): List<Dub.Done> = synchronized(lock) { if (listFile.exists()) Dub.fromJson(listFile.readText()) else emptyList() }
-
-    /** Takes [d] off the list; the file in the gallery stays. */
-    fun forget(d: Dub.Done) = synchronized(lock) { write(list().filter { it.uri != d.uri }) }
-
-    private fun add(d: Dub.Done) = synchronized(lock) { write((listOf(d) + list().filter { it.uri != d.uri }).take(Dub.KEEP)) }
-
-    private fun write(l: List<Dub.Done>) {
-        runCatching { listFile.writeText(Dub.toJson(l)) }.onFailure { L.w("dub", "list: ${it.message}") }
+    /** Puts a video in the queue: the whole one, or its pieces [cuts] — one file or a file each, as the options say. */
+    fun start(ctx: Context, url: String, title: String, cuts: List<TCut> = emptyList()) {
+        val o = opt
+        val files = when {
+            cuts.isEmpty() -> listOf(emptyList())
+            o.join -> listOf(TransCuts.joined(cuts))
+            else -> cuts.map { listOf(it) }
+        }
+        queue(ctx) { TransDb.addBatch(url, title, files, o) }
     }
 
-    fun start(ctx: Context, url: String, title: String) {
+    fun again(ctx: Context, w: TransDb.Work) = queue(ctx) { TransDb.again(w) }
+
+    private fun queue(ctx: Context, add: () -> Unit) {
         val app = ctx.applicationContext
-        val o = opt
+        Lumen.async({ add() }, { L.w("dub", "queue: ${it.message}") }) { pump(app) }
+    }
+
+    /** Starts what waits while there is a free lane. */
+    fun pump(app: Context) {
+        Lumen.async({
+            synchronized(pumping) {
+                if (lanes.get() >= LANES) emptyList() else TransDb.takeBatch().also { if (it.isNotEmpty()) lanes.incrementAndGet() }
+            }
+        }, { L.w("dub", "queue: ${it.message}") }) { works ->
+            if (works.isEmpty()) return@async
+            launch(app, works)
+            pump(app)
+        }
+    }
+
+    private fun launch(app: Context, works: List<TransDb.Work>) {
+        val w = works[0]
         val key = PREFIX + seq.incrementAndGet()
-        val label = t("Перевод: ", "Translation: ") + title.ifBlank { url }.take(50)
+        val label = t("Перевод: ", "Translation: ") + w.head.take(50)
         val root = File(app.externalCacheDir ?: app.cacheDir, "dub")
-        // what a killed app left behind
-        if (running().isEmpty()) root.deleteRecursively()
-        val task = BgTasks.run(app, key, label, Intent(app, DubActivity::class.java), { task ->
+        val freed = java.util.concurrent.atomic.AtomicBoolean(false)
+        // the lane is free when the work has really ended, not when it was asked to stop
+        val free = { if (freed.compareAndSet(false, true)) { lanes.decrementAndGet(); pump(app) } }
+        val task = BgTasks.run(app, key, label, Intent(app, TransActivity::class.java), { task ->
             val dir = File(root, key.removePrefix(PREFIX) + "_" + System.currentTimeMillis()).also { it.mkdirs() }
+            var step = ""
             try {
-                make(app, url, title, o, dir, { task.cancelled }) { s ->
+                // what a killed app left behind
+                root.listFiles().orEmpty().filter { System.currentTimeMillis() - it.lastModified() > 12 * 3600_000L }.forEach { it.deleteRecursively() }
+                make(app, works, dir, { task.cancelled }) { s ->
                     task.beat()
                     BgTasks.progress(key, s)
+                    val now = s.replace(Regex("[\\d.,:%/]+"), "#")
+                    if (now != step) { step = now; TransDb.log(s.substringBefore(" · "), w.id) }
                 }
+            } catch (e: Throwable) {
+                val stopped = e is CancellationException || task.cancelled
+                val msg = if (stopped) t("Остановлено", "Stopped") else YtBlock.message(e).take(300)
+                TransDb.endBatch(w.batch, if (stopped) TransDb.W_STOPPED else TransDb.W_ERROR, msg)
+                TransDb.log(msg, w.id, bad = !stopped)
+                throw e
             } finally {
                 dir.deleteRecursively()
+                Lumen.ui { free() }
             }
-        }, { e -> if (e !is CancellationException) failed(app, label, e) }) { (d, notes) -> done(app, d, notes) }
+        }, { e -> if (e !is CancellationException) failed(app, label, e) }) { (done, notes) -> done(app, done, notes) }
         task.ownReport = true
     }
 
-    private fun make(
-        ctx: Context, url: String, given: String, o: Dub.Opt, dir: File, cancelled: () -> Boolean, say: (String) -> Unit
-    ): Pair<Dub.Done, List<String>> {
+    /** The voice (and ready subtitles) of a whole video; kept for a while, so the next piece of it does not wait again. */
+    private class Voice(val file: File, val live: Boolean, val subs: List<TSub>)
+
+    private fun voice(ctx: Context, net: DubNet, v: DubNet.Video, info: StreamInfo, url: String, o: Dub.Opt, dir: File, cancelled: () -> Boolean, say: (String) -> Unit, note: (String) -> Unit): Voice {
+        val store = File(ctx.externalCacheDir ?: ctx.cacheDir, "dubvoice").also { it.mkdirs() }
+        val now = System.currentTimeMillis()
+        store.listFiles().orEmpty().sortedByDescending { it.lastModified() }.forEachIndexed { i, f -> if (i >= VOICES_KEPT * 2 || now - f.lastModified() > VOICE_DAYS * 86_400_000L) f.delete() }
+        val name = v.id + "_" + v.source + "_" + o.target + "_"
+        val liveFile = File(store, name + "live.mp3")
+        val plainFile = File(store, name + "plain.mp3")
+        val wantLive = o.voice == Dub.VOICE_LIVE && DubNet.liveToken(o) != null
+        // a plain voice kept because there was no live one is asked about again
+        val kept = (if (wantLive) liveFile else plainFile).takeIf { it.exists() }
+        val live: Boolean
+        if (kept == null) {
+            val sound = File(dir, "source.m4a")
+            val track = net.track(v, {
+                StudioCutsLoad.patient(url, cancelled, say) { n ->
+                    val i = if (n == 0) info else StreamInfo.getInfo(ServiceList.YouTube, url)
+                    BiteLoad.sourceSound(i, sound, cancelled) { p -> say(t("Звук для перевода", "Sound for the translation") + " · $p/100") }
+                }
+                sound
+            }, note)
+            live = track.live
+            val tmp = File(dir, "voice.mp3")
+            net.load(track, tmp)
+            sound.delete()
+            val to = if (live) liveFile else plainFile
+            if (!tmp.renameTo(to)) tmp.copyTo(to, overwrite = true)
+        } else {
+            live = wantLive
+            say(t("Перевод этого видео уже скачан", "The translation of this video is already here"))
+        }
+        val file = File(dir, "voice_all.mp3")
+        (if (live) liveFile else plainFile).copyTo(file, overwrite = true)
+        val subFile = File(store, name + "subs.json")
+        val subs = if (subFile.exists()) subFile.readText() else try {
+            net.subs(v, wait = o.burn).also { if (it.isNotEmpty()) subFile.writeText(it) }
+        } catch (e: Exception) {
+            if (e is CancellationException || e is InterruptedException || cancelled()) throw e
+            TransDb.log(t("Субтитры: ", "Subtitles: ") + e.message, bad = true)
+            ""
+        }
+        return Voice(file, live, TransSubs.fromYandex(subs))
+    }
+
+    private fun make(ctx: Context, works: List<TransDb.Work>, dir: File, cancelled: () -> Boolean, say: (String) -> Unit): Pair<List<TransDb.Work>, List<String>> {
         val stopCheck = { if (cancelled()) throw CancellationException() }
         val notes = ArrayList<String>()
+        val url = works[0].url
+        val o = works[0].opt
         say(t("Открываю видео…", "Opening the video…"))
         val info = StudioCutsLoad.patient(url, cancelled, say) { StreamInfo.getInfo(ServiceList.YouTube, url) }
-        val title = info.name.orEmpty().ifBlank { given }
+        val title = info.name.orEmpty().ifBlank { works[0].title }
         val durMs = info.duration * 1000L
         if (info.streamType == StreamType.LIVE_STREAM || info.streamType == StreamType.AUDIO_LIVE_STREAM || durMs <= 0)
             error(t("Прямой эфир перевести в файл нельзя — дождитесь записи", "A live stream cannot be translated into a file — wait for its recording"))
         if (durMs > Dub.MAX_MS) error(t("Яндекс переводит видео до 4 часов", "Yandex translates videos up to 4 hours"))
-        if (Dub.sizeMb(durMs, o) > Dub.MAX_MB) error(t("Файл выйдет слишком большим — выберите качество ниже", "The file would be too big — choose a lower quality"))
-        if (dir.usableSpace / 1_048_576.0 < Dub.needMb(durMs, o))
-            error(t("Мало места: нужно около ${Dub.needMb(durMs, o).toInt()} МБ", "Not enough space: about ${Dub.needMb(durMs, o).toInt()} MB needed"))
         val from = Dub.spoken(o.source, speech(info))
         if (from == o.target) error(t("Речь в видео уже на этом языке. Если это не так, укажите язык видео в настройках перевода.",
             "The speech is already in this language. If it is not, set the language of the video in the translation settings."))
+        for (w in works) {
+            val need = if (w.cuts.isEmpty()) durMs else w.cuts.sumOf { it.lenMs }
+            if (Dub.sizeMb(need, o) > Dub.MAX_MB) error(t("Файл выйдет слишком большим — выберите качество ниже", "The file would be too big — choose a lower quality"))
+            if (dir.usableSpace / 1_048_576.0 < Dub.needMb(need, o) * (if (o.burn || w.cuts.size > 1) 2 else 1))
+                error(t("Мало места: нужно около ${Dub.needMb(need, o).toInt()} МБ", "Not enough space: about ${Dub.needMb(need, o).toInt()} MB needed"))
+        }
 
         // the translation goes first: when there is none, the big download is not needed
         val net = DubNet(o, cancelled, say)
-        val sound = File(dir, "source.m4a")
-        val track = net.track(DubNet.Video(info.id, title, durMs, from), {
-            StudioCutsLoad.patient(url, cancelled, say) { n ->
-                val i = if (n == 0) info else StreamInfo.getInfo(ServiceList.YouTube, url)
-                BiteLoad.sourceSound(i, sound, cancelled) { p -> say(t("Звук для перевода", "Sound for the translation") + " · $p/100") }
-            }
-            sound
-        }) { notes += it }
-        val voice = File(dir, "voice.mp3")
-        net.load(track, voice)
-        sound.delete()
+        val voice = voice(ctx, net, DubNet.Video(info.id, title, durMs, from), info, url, o, dir, cancelled, say) { notes += it }
+        if (o.burn && voice.subs.isEmpty()) notes += t("субтитров у Яндекса нет, файл без них", "Yandex has no subtitles, the file is without them")
         stopCheck()
+        val done = ArrayList<TransDb.Work>()
+        for ((n, w) in works.withIndex()) {
+            val tell = { s: String -> say(if (works.size > 1) t("Файл ${n + 1} из ${works.size}: ", "File ${n + 1} of ${works.size}: ") + s else s) }
+            val part = File(dir, "f$n").also { it.mkdirs() }
+            val spans = ArrayList<TSpan>()
+            val pieces = w.cuts.ifEmpty { listOf(TCut(0, durMs, "")) }.map { c -> piece(url, c, w.cuts.isEmpty(), voice, o, part, cancelled, tell, notes).also { stopCheck() } }
+            var out = pieces[0].first
+            if (pieces.size > 1) {
+                tell(t("Соединяю куски…", "Joining the pieces…"))
+                out = File(part, "joined" + if (o.video) ".mp4" else ".m4a")
+                DubMix.join(pieces.map { it.first }, out, cancelled).forEachIndexed { i, at -> spans += TSpan(pieces[i].second.fromMs, pieces[i].second.toMs, at) }
+                pieces.forEach { it.first.delete() }
+            } else spans += pieces[0].second
+            val subs = TransSpans.place(voice.subs, spans)
+            val len = spans.last().let { it.atMs + it.toMs - it.fromMs }
+            if (o.burn && subs.isNotEmpty()) {
+                val burnt = File(part, "subs.mp4")
+                TransBurn.file(ctx, out, subs, o.style, o.subY, burnt, cancelled) { p -> tell(t("Рисую субтитры", "Drawing the subtitles") + " · $p") }
+                out.delete()
+                out = burnt
+            }
+            stopCheck()
+            tell(t("Сохранение…", "Saving…"))
+            val named = File(part, Dub.fileName(if (w.cuts.isEmpty()) title else w.head, o.target, o.video))
+            if (!out.renameTo(named)) error(t("Файл не собрался", "The file could not be built"))
+            val bytes = named.length()
+            val uri = save(ctx, named, o.video)
+            TransDb.workDone(w.id, title, uri, named.name, voice.live, bytes, len, TransSubs.json(subs), spans, notes.joinToString("; "))
+            TransDb.log(t("Готово: ", "Done: ") + named.name, w.id)
+            TransDb.work(w.id)?.let { done += it }
+            part.deleteRecursively()
+        }
+        return done to notes.distinct()
+    }
 
+    /** Piece [c] with the translation laid over, and what part of the video it really holds (it begins at a key frame). */
+    private fun piece(url: String, c: TCut, whole: Boolean, voice: Voice, o: Dub.Opt, dir: File, cancelled: () -> Boolean, say: (String) -> Unit, notes: MutableList<String>): Pair<File, TSpan> {
+        val stamp = System.nanoTime()
         var orig: File? = null
+        var span = TSpan(c.fromMs, c.toMs, 0)
         if (o.video || o.sound != Dub.SOUND_ONLY) {
-            val f = StudioCutsLoad.patient(url, cancelled, say) { n ->
-                BiteLoad.bite(url, 0, durMs, !o.video, o.quality, Bite.AUDIO_BEST, dir, cancelled, spare = n > 0, progress = say).file
+            val r = StudioCutsLoad.patient(url, cancelled, say) { n ->
+                BiteLoad.bite(url, c.fromMs, c.toMs, !o.video, o.quality, Bite.AUDIO_BEST, dir, cancelled, spare = n > 0, progress = say)
             }
-            if (o.sound != Dub.SOUND_ONLY && !BiteLoad.hasSound(f) && !BiteLoad.addSound(url, f, durMs, cancelled, say))
+            orig = File(dir, "o$stamp").also { if (!r.file.renameTo(it)) error(t("Файл не собрался", "The file could not be built")) }
+            if (!whole) span = TSpan(c.fromMs - r.leadMs, c.fromMs + r.lenMs, 0)
+            if (o.sound != Dub.SOUND_ONLY && !BiteLoad.hasSound(orig) && !(whole && BiteLoad.addSound(url, orig, c.toMs, cancelled, say)))
                 notes += t("звук оригинала YouTube не отдал, в файле только перевод", "YouTube gave no original sound, the file has the translation only")
-            orig = f
         }
+        val len = span.toMs - span.fromMs
         val withSound = orig != null && o.sound != Dub.SOUND_ONLY && BiteLoad.hasSound(orig)
-        val mixed = File(dir, "mixed.m4a")
-        DubMix.sound(orig.takeIf { withSound && o.sound == Dub.SOUND_OVER }, voice, mixed, o, durMs, cancelled) { p ->
-            say(t("Накладываю перевод", "Laying the translation over") + " · $p/100")
+        var said = voice.file
+        var skip = 0L
+        if (!whole) {
+            val cut = File(dir, "s$stamp.mp3")
+            skip = Mp3Cut.cut(voice.file, cut, span.fromMs, span.toMs) ?: error(t("В этом месте перевода нет: он короче видео", "There is no translation here: it is shorter than the video"))
+            said = cut
         }
-        val out = File(dir, Dub.fileName(title, o.target, o.video))
-        if (o.video) {
-            say(t("Собираю файл без пережатия картинки…", "Building the file without re-encoding the picture…"))
-            val parts = ArrayList<Triple<File, Long, String>>()
-            parts += Triple(orig!!, 0L, "video/")
-            parts += Triple(mixed, 0L, "audio/")
-            if (withSound && o.sound == Dub.SOUND_TWO) parts += Triple(orig, 0L, "audio/")
-            val (_, len) = BiteLoad.mux(parts, out, 0, Long.MAX_VALUE)
-            if (len <= 0) error(t("Файл не собрался", "The file could not be built"))
-            orig.delete()
-        } else if (!mixed.renameTo(out)) error(t("Файл не собрался", "The file could not be built"))
-        stopCheck()
-        say(t("Сохранение…", "Saving…"))
-        val d = Dub.Done(save(ctx, out, o.video), out.name, title, url, o.target, track.live, o.video, out.length(), System.currentTimeMillis())
-        add(d)
-        return d to notes
+        val mixed = File(dir, "m$stamp.m4a")
+        DubMix.sound(orig.takeIf { withSound && o.sound == Dub.SOUND_OVER }, said, mixed, o, len, skip, cancelled) { p -> say(t("Накладываю перевод", "Laying the translation over") + " · $p/100") }
+        if (said != voice.file) said.delete()
+        if (!o.video) {
+            orig?.delete()
+            return mixed to span
+        }
+        say(t("Собираю файл без пережатия картинки…", "Building the file without re-encoding the picture…"))
+        val out = File(dir, "p$stamp.mp4")
+        val parts = ArrayList<Triple<File, Long, String>>()
+        parts += Triple(orig!!, 0L, "video/")
+        parts += Triple(mixed, 0L, "audio/")
+        if (withSound && o.sound == Dub.SOUND_TWO) parts += Triple(orig, 0L, "audio/")
+        val (_, made) = BiteLoad.mux(parts, out, 0, Long.MAX_VALUE)
+        if (made <= 0) error(t("Файл не собрался", "The file could not be built"))
+        orig.delete()
+        mixed.delete()
+        return out to span
+    }
+
+    /** Subtitles of Yandex for a finished file (waits until they are made). Worker thread. */
+    fun subs(w: TransDb.Work, cancelled: () -> Boolean, say: (String) -> Unit): List<TSub> {
+        val info = StreamInfo.getInfo(ServiceList.YouTube, w.url)
+        val all = TransSubs.fromYandex(DubNet(w.opt, cancelled, say).subs(DubNet.Video(info.id, w.title, info.duration * 1000L, Dub.spoken(w.opt.source, speech(info))), wait = true))
+        return TransSpans.place(all, w.spans.ifEmpty { listOf(TSpan(0, info.duration * 1000L, 0)) })
     }
 
     /** Languages YouTube itself names for the speech: of the original track, otherwise of the automatic captions. */
@@ -142,7 +270,7 @@ object DubJob {
             .ifEmpty { info.subtitles.filter { it.isAutoGenerated }.mapNotNull { it.languageTag } }
 
     /** Saves to Movies/Lumen or Music/Lumen; returns content:// (a path in the app's folder before Android 10). */
-    private fun save(ctx: Context, f: File, video: Boolean): String {
+    fun save(ctx: Context, f: File, video: Boolean): String {
         if (Build.VERSION.SDK_INT < 29) {
             val d = ctx.getExternalFilesDir(if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_MUSIC) ?: error(t("Память телефона недоступна", "The storage is not available"))
             d.mkdirs()
@@ -175,41 +303,43 @@ object DubJob {
 
     private fun mime(video: Boolean) = if (video) "video/mp4" else "audio/mp4"
 
-    private fun uri(ctx: Context, d: Dub.Done): Uri =
+    private fun uri(ctx: Context, d: TransDb.Work): Uri =
         if (d.uri.startsWith("content:")) Uri.parse(d.uri)
         else androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".provider", File(d.uri))
 
     /** Whether the file is still in the gallery. Worker thread. */
-    fun exists(ctx: Context, d: Dub.Done): Boolean =
+    fun exists(ctx: Context, d: TransDb.Work): Boolean =
         if (d.uri.startsWith("content:")) runCatching { ctx.contentResolver.openAssetFileDescriptor(Uri.parse(d.uri), "r")?.use { true } ?: false }.getOrDefault(false)
         else File(d.uri).exists()
 
-    fun viewIntent(ctx: Context, d: Dub.Done): Intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri(ctx, d), mime(d.video))
+    fun viewIntent(ctx: Context, d: TransDb.Work): Intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri(ctx, d), mime(d.video))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    fun shareIntent(ctx: Context, d: Dub.Done): Intent {
+    fun shareIntent(ctx: Context, d: TransDb.Work): Intent {
         val u = uri(ctx, d)
         val i = Intent(Intent.ACTION_SEND).setType(mime(d.video)).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         i.clipData = android.content.ClipData.newRawUri(d.name, u)
-        return Intent.createChooser(i, d.title.ifBlank { d.name }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return Intent.createChooser(i, d.head).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     // ---------- notifications ----------
 
-    private fun done(ctx: Context, d: Dub.Done, notes: List<String>) {
-        val body = (if (d.live) t("Живой голос", "Live voice") else t("Обычный голос", "Plain voice")) + " · " + "%.1f".format(d.bytes / 1_048_576.0) + t(" МБ", " MB") + " · " +
+    private fun done(ctx: Context, l: List<TransDb.Work>, notes: List<String>) {
+        val d = l.firstOrNull() ?: return
+        val body = (if (l.size > 1) t("Файлов: ${l.size} · ", "Files: ${l.size} · ") else "") + (if (d.live) t("Живой голос", "Live voice") else t("Обычный голос", "Plain voice")) + " · " + "%.1f".format(l.sumOf { it.bytes } / 1_048_576.0) + t(" МБ", " MB") + " · " +
             (if (d.video) "Movies/Lumen" else "Music/Lumen") + notes.joinToString("") { "\n" + it.replaceFirstChar(Char::uppercase) }
         val id = 9900 + 3 * (d.uri.hashCode() and 0xFF)
         val b = Notify.builder(ctx, Notify.doneChannel())
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(t("✓ С переводом: ", "✓ Translated: ") + d.title.ifBlank { d.name })
+            .setContentTitle(t("✓ С переводом: ", "✓ Translated: ") + d.head)
             .setContentText(body.substringBefore('\n'))
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true)
         runCatching {
             val f = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            b.setContentIntent(Nav.pending(ctx, id + 2, TransActivity.intent(ctx, TransActivity.GALLERY)))
+            if (l.size > 1) return@runCatching
             val open = PendingIntent.getActivity(ctx, id, viewIntent(ctx, d), f)
-            b.setContentIntent(open)
             @Suppress("DEPRECATION")
             b.addAction(Notification.Action.Builder(0, t("Открыть", "Open"), open).build())
             @Suppress("DEPRECATION")
@@ -228,7 +358,7 @@ object DubJob {
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true)
-            .setContentIntent(Nav.pending(ctx, id, Intent(ctx, DubActivity::class.java))))
+            .setContentIntent(Nav.pending(ctx, id, TransActivity.intent(ctx, TransActivity.LOG))))
     }
 
     private fun post(ctx: Context, id: Int, b: Notification.Builder) {

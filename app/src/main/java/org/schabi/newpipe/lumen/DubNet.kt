@@ -78,6 +78,13 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
     class Refused(message: String, val login: Boolean = false, val final: Boolean = false) : IOException(message)
     private class Http(val code: Int, path: String) : IOException("Yandex: HTTP $code $path")
 
+    companion object {
+        private const val SUBS_WAIT_MS = 15L * 60_000
+
+        /** The token when live voices can be asked for, otherwise null. */
+        fun liveToken(o: Dub.Opt): String? = if (o.liveAllowed()) YaAccount.token else null
+    }
+
     private var uuid = ""
     private var secret = ""
     private var until = 0L
@@ -87,7 +94,7 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
         var file: File? = null
         val src = { file ?: sound().also { file = it } }
         if (o.voice == Dub.VOICE_LIVE && o.target == "ru") {
-            val token = if (o.liveAllowed()) YaAccount.token else null
+            val token = liveToken(o)
             if (token == null) {
                 note(if (o.proxy.isNotEmpty()) t("через прокси живые голоса не работают, взят обычный", "live voices do not work through a proxy, the plain one is used")
                 else t("без входа в Яндекс — обычный голос", "without the Yandex sign-in — the plain voice"))
@@ -179,12 +186,36 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
         }
     }
 
+    /**
+     * Translated subtitles of a video whose translation is ready (JSON of Yandex); "" when there are none. [wait] — stay until
+     * the server makes them, otherwise only ready ones are taken.
+     */
+    fun subs(v: Video, wait: Boolean): String {
+        val end = System.currentTimeMillis() + SUBS_WAIT_MS
+        while (true) {
+            stopCheck()
+            val body = YaProto.subs(YaProto.videoUrl(v.id), v.source)
+            val (waiting, url) = YaProto.subsAnswer(signed("POST", YaProto.SUBS, body, null, "Vsubs"), v.source, o.target)
+            if (url.isNotEmpty()) {
+                val f = File.createTempFile("subs", ".json", Lumen.app.cacheDir)
+                try {
+                    fetch(url, f, t("Скачиваю субтитры", "Downloading the subtitles"))
+                    return f.readText()
+                } finally {
+                    f.delete()
+                }
+            }
+            if (!waiting || !wait || System.currentTimeMillis() > end) return ""
+            pause(15, t("Яндекс готовит субтитры", "Yandex is making the subtitles"))
+        }
+    }
+
     /** Downloads the finished track (MP3) into [dst]. */
     fun load(t0: Track, dst: File) {
         var n = 0
         while (true) {
             try {
-                return fetch(YaProto.trackUrl(t0.url, o.proxy), dst)
+                return fetch(YaProto.trackUrl(t0.url, o.proxy), dst, t("Скачиваю перевод", "Downloading the translation"))
             } catch (e: IOException) {
                 if (++n >= 4) throw e
                 L.w("dub", "track: ${e.message}")
@@ -193,7 +224,7 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
         }
     }
 
-    private fun fetch(url: String, dst: File) {
+    private fun fetch(url: String, dst: File, what: String) {
         if (!url.startsWith("https://")) throw IOException("Yandex: bad track address")
         val c = URL(url).openConnection() as HttpURLConnection
         try {
@@ -214,7 +245,7 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
                         out.write(buf, 0, k)
                         done += k
                         val p = if (total > 0) done * 100 / total else 0
-                        if (p != last) say(t("Скачиваю перевод", "Downloading the translation") + " · $p/100")
+                        if (p != last) say("$what · $p/100")
                         last = p
                     }
                 }
@@ -227,16 +258,16 @@ class DubNet(private val o: Dub.Opt, private val cancelled: () -> Boolean, priva
 
     // ---------- requests ----------
 
-    private fun signed(method: String, path: String, body: ByteArray, token: String?): ByteArray {
+    private fun signed(method: String, path: String, body: ByteArray, token: String?, kind: String = "Vtrans"): ByteArray {
         open()
         return try {
-            http(method, path, body, YaProto.headers(body, path, uuid, secret, token))
+            http(method, path, body, YaProto.headers(body, path, uuid, secret, token, kind))
         } catch (e: Http) {
             if (e.code != 401 && e.code != 403) throw e
             // the server may forget a session before its time
             until = 0
             open()
-            http(method, path, body, YaProto.headers(body, path, uuid, secret, token))
+            http(method, path, body, YaProto.headers(body, path, uuid, secret, token, kind))
         }
     }
 

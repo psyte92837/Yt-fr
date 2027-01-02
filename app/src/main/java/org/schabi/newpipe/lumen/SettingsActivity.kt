@@ -60,7 +60,7 @@ class SettingsActivity : LumenBase() {
             else t("Ботов: ${bots.size}, работают: ${bots.count { it.enabled }}", "Bots: ${bots.size}, running: ${bots.count { it.enabled }}")) { BotsActivity.open(this) }
         c.item("language", t("Браузер", "Browser"), t("Чтение вслух и запись кликов", "Reading aloud and recording of taps")) { BrowserActivity.open(this) }
         c.item("record_voice_over", t("Озвучить текст", "Read a text aloud"), t("Голосом, в файл или вслух", "With a voice, into a file or aloud")) { TtsActivity.open(this) }
-        c.item("translate", t("Скачать с переводом", "Download with a translation"), t("Видео с голосом Яндекса файлом", "A video with the voice of Yandex as a file")) { DubActivity.open(this) }
+        c.item("translate", t("Переводы", "Translations"), t("Видео с голосом Яндекса, проекты и поиск по темам", "Videos with the voice of Yandex, projects and a search in topics")) { TransActivity.open(this) }
         c.item("content_cut", t("Вырезать отрезок", "Cut a piece"), t("Кусок видео или звука по ссылке", "A part of a video or a sound by a link")) { BiteActivity.open(this) }
         c.h2(t("Настройки", "Settings"))
         val icons = listOf("palette", "wand_stars", "cloud_upload", "info", "movie")

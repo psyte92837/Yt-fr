@@ -18,6 +18,8 @@ import android.widget.TextView
 /** The options of a translation, the same in the Share sheet and on the screen. Every change is remembered. */
 class DubForm(private val a: LumenBase, private val redraw: () -> Unit) {
     var durMs = 0L
+    /** How many pieces are to be translated (0 — a whole video). */
+    var pieces = 0
     private var more = false
     private var info: TextView? = null
 
@@ -53,6 +55,14 @@ class DubForm(private val a: LumenBase, private val redraw: () -> Unit) {
             Dub.SOUND_TWO -> muted(t("Первая дорожка — перевод, вторая — оригинал. Мессенджеры играют только первую.", "The first track is the translation, the second the original. Messengers play only the first."))
             else -> muted(t("Музыка и звуки видео тоже пропадут", "The music and sounds of the video go too"))
         }
+        if (o.video) {
+            check(t("Субтитры в кадре", "Subtitles in the picture"), o.burn) { v -> set { it.copy(burn = v) } }
+            if (o.burn) {
+                item("text_fields", t("Вид субтитров", "Look of the subtitles"), TextStyles.of(o.style)?.let { if (I18n.ru) it.name else it.nameEn }.orEmpty()) { looks(a, o.style) { l -> set { it.copy(style = l.style, subY = l.y) } } }
+                muted(t("Картинка пережимается, это дольше. Субтитры можно добавить и потом, в галерее.", "The picture is encoded again, it takes longer. Subtitles can also be added later, in the gallery."))
+            }
+        }
+        if (pieces > 1) check(t("Темы одного видео в один файл", "Topics of one video into one file"), o.join) { v -> set { it.copy(join = v) } }
         section(t("Ещё настройки", "More settings"), Dub.langName(o.target) + if (o.proxy.isNotEmpty()) " · " + o.proxy else "", more, { more = it; redraw() }) { extra(this, o, signed) }
         info = add(text(ctx, "", 13f, color = Palette.MUTED), 8)
         showSize()
@@ -93,6 +103,27 @@ class DubForm(private val a: LumenBase, private val redraw: () -> Unit) {
     }
 }
 
+/** Templates of subtitles: ready ones, own ones and every style of the Studio. */
+fun looks(a: LumenBase, now: String, onPick: (TLook) -> Unit) = a.bottomSheet(t("Вид субтитров", "Look of the subtitles")) { dismiss ->
+    fun pick(l: TLook) { onPick(l); dismiss() }
+    val own = TransLooks.from(Lumen.prefs.getString("trans_looks", "").orEmpty())
+    if (own.isNotEmpty()) {
+        h2(t("Мои шаблоны", "My templates"))
+        for (l in own) item("star", l.name, TextStyles.of(l.style)?.let { if (I18n.ru) it.name else it.nameEn }.orEmpty(), trail = Trail.Action("delete", t("Удалить шаблон ", "Delete the template ") + l.name) {
+            Lumen.prefs.edit().putString("trans_looks", TransLooks.json(own - l)).apply()
+            dismiss()
+            a.toast(t("Шаблон удалён", "The template is deleted"))
+        }) { pick(l) }
+    }
+    h2(t("Готовые", "Ready ones"))
+    for (l in TransLooks.builtIn()) item(if (l.style == now) "check" else "text_fields", l.name, TextStyles.of(l.style)?.let { if (I18n.ru) it.name else it.nameEn }.orEmpty(), trail = Trail.None) { pick(l) }
+    button(t("Все стили с примерами", "All styles with samples"), style = BtnStyle.TONAL) {
+        val dir = java.io.File(a.cacheDir, "looks").also { it.mkdirs() }
+        TplPicker.texts(a, dir, StudioEditStore.styleDir(a), now) { st -> onPick(TLook(st.name, st.id, 0.85f)) }
+        dismiss()
+    }
+}
+
 /** "Download with a translation" in the Share menu of YouTube: options in a sheet, the work goes on in the background. */
 class DubShareActivity : LumenBase() {
     private var url = ""
@@ -109,7 +140,7 @@ class DubShareActivity : LumenBase() {
             return finish()
         }
         title = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
-        DubActivity.askNotifications(this)
+        TransActivity.askNotifications(this)
         bottomSheet(t("Скачать с переводом", "Download with a translation"), onDismiss = { finish() }) { dismiss ->
             titleView = add(text(ctx, title.ifBlank { t("Загрузка…", "Loading…") }, 14f, bold = true), 4).apply { maxLines = 2 }
             box = Col(ctx, 0).also { add(it.root, 0) }
@@ -120,7 +151,7 @@ class DubShareActivity : LumenBase() {
                 dismiss()
             }
             button(t("Открыть в Lumen…", "Open in Lumen…"), style = BtnStyle.TEXT) {
-                DubActivity.open(this@DubShareActivity, url)
+                TransActivity.open(this@DubShareActivity, url)
                 dismiss()
             }
         }
@@ -146,128 +177,6 @@ class DubShareActivity : LumenBase() {
         val c = box ?: return
         c.root.removeAllViews()
         form.build(c)
-    }
-}
-
-/** The screen of translations: a link, the options, what is being made and the done files. */
-class DubActivity : LumenBase() {
-    companion object {
-        fun open(ctx: Context, url: String = "") = ctx.startActivity(Intent(ctx, DubActivity::class.java).apply { if (url.isNotBlank()) putExtra("url", url) })
-
-        fun askNotifications(a: LumenBase) {
-            if (android.os.Build.VERSION.SDK_INT >= 33 && a.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                a.requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 3)
-        }
-    }
-
-    private var link = ""
-    private var edit: android.widget.EditText? = null
-    private var done: List<Dub.Done> = emptyList()
-    private val states = HashMap<String, TextView>()
-    private val form = DubForm(this) { render() }
-
-    private val watcher: () -> Unit = {
-        if (!isDestroyed) {
-            val now = DubJob.running()
-            if (now.map { it.key }.toSet() != states.keys) load()
-            else now.forEach { if (it.message.isNotBlank()) states[it.key]?.text = it.message }
-        }
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        link = savedInstanceState?.getString("link") ?: intent.getStringExtra("url").orEmpty()
-        BgTasks.watchers += watcher
-        render()
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        intent.getStringExtra("url")?.takeIf { it.isNotBlank() }?.let {
-            edit = null
-            link = it
-            render()
-        }
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putString("link", typed())
-    }
-
-    override fun onResume() {
-        super.onResume()
-        load()
-    }
-
-    override fun onDestroy() {
-        BgTasks.watchers -= watcher
-        super.onDestroy()
-    }
-
-    private fun typed() = edit?.text?.toString() ?: link
-
-    /** The list without the files deleted in the gallery. */
-    private fun load() {
-        render()
-        Lumen.async({ DubJob.list().filter { DubJob.exists(applicationContext, it) } }) {
-            if (isDestroyed || it == done) return@async
-            done = it
-            render()
-        }
-    }
-
-    private fun render() {
-        link = typed()
-        val c = Col(this)
-        c.muted(t("Видео с YouTube с русским, английским или казахским закадровым переводом Яндекса — файлом на телефон.",
-            "A YouTube video with the Russian, English or Kazakh voice-over of Yandex — as a file on the phone."))
-        edit = c.edit(t("Ссылка на видео YouTube", "Link of a YouTube video"), link)
-        form.build(c)
-        c.button(t("Скачать с переводом", "Download with a translation"), primary = true) { start() }
-        states.clear()
-        for (task in DubJob.running()) {
-            c.muted(task.title)
-            states[task.key] = c.working(task.message.ifBlank { t("Начинаю…", "Starting…") }).first
-            c.button(t("■ Остановить", "■ Stop"), style = BtnStyle.TEXT) { BgTasks.stop(task) }
-        }
-        if (done.isNotEmpty()) c.card {
-            h2(t("Готовые", "Done"))
-            for (d in done) {
-                p((if (d.video) "🎬 " else "🎵 ") + d.title.ifBlank { d.name }, 14f)
-                muted(Dub.langName(d.target) + " · " + (if (d.live) t("живой голос", "live voice") else t("обычный голос", "plain voice")) + " · " + "%.1f".format(d.bytes / 1_048_576.0) + t(" МБ", " MB"))
-                row(
-                    btn(ctx, t("Открыть", "Open"), style = BtnStyle.TEXT) { go { DubJob.viewIntent(this@DubActivity, d) } },
-                    btn(ctx, t("Поделиться", "Share"), style = BtnStyle.TEXT) { go { DubJob.shareIntent(this@DubActivity, d) } },
-                    btn(ctx, t("Убрать", "Remove"), style = BtnStyle.TEXT) {
-                        DubJob.forget(d)
-                        load()
-                        toast(t("Убрано из списка, файл остался в галерее", "Off the list, the file stays in the gallery"))
-                    }
-                )
-            }
-        }
-        c.h2(t("Если Яндекс не подошёл", "If Yandex does not suit"))
-        c.button(t("Дубляж через Gemini, до 10 минут", "Dubbing with Gemini, up to 10 minutes"), style = BtnStyle.TEXT) { RemakeActivity.open(this, url().orEmpty()) }
-        page(t("Скачать с переводом", "Download with a translation"), c.root, keepScroll = true)
-    }
-
-    private fun url(): String? = MediaLink.playable(typed().trim())
-
-    private fun start() {
-        val u = url() ?: return toast(t("Вставьте ссылку на видео YouTube", "Paste a link of a YouTube video"))
-        askNotifications(this)
-        DubJob.start(this, u, "")
-        edit = null
-        link = ""
-        render()
-    }
-
-    private fun go(f: () -> Intent) {
-        runCatching { startActivity(f()) }.onFailure {
-            L.w("dub", "open: ${it.message}")
-            toast(t("Нет приложения для этого файла", "No app for this file"))
-        }
     }
 }
 

@@ -50,7 +50,8 @@ class CreateActivity : LumenBase() {
     private fun render() {
         val c = Col(this)
         createList(c, this, listOf(
-            Tile("autorenew", t("Ролик из ролика", "Video from a video"), t("Пересказ, перевод, новости", "Retelling, translation, news")) { RemakeActivity.open(this) }
+            Tile("autorenew", t("Ролик из ролика", "Video from a video"), t("Пересказ, перевод, новости", "Retelling, translation, news")) { RemakeActivity.open(this) },
+            Tile("translate", t("Переводы", "Translations"), t("Видео с голосом Яндекса и поиск по темам", "Videos with the voice of Yandex, search in topics")) { TransActivity.open(this) }
         ))
         page(t("Создать", "Create"), c.root, back = false, actions = listOf("⋮" to { menu() }), footer = Root.nav(this, Root.CREATE), keepScroll = true)
     }

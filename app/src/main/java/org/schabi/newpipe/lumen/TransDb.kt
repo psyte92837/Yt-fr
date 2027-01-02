@@ -1,0 +1,358 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Lumen contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package org.schabi.newpipe.lumen
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import java.io.File
+
+/**
+ * The base of "Translations": projects with their sources, videos and the topics of the authors (full-text index), the
+ * history of translations and the journal. Every call reads the disk: worker thread.
+ */
+object TransDb {
+    data class Project(val id: Long, val title: String, val note: String, val at: Long, val sources: Int = 0, val videos: Int = 0, val topics: Int = 0)
+
+    /** [state] of a source: what is known about its channel. */
+    const val S_NEW = 0
+    const val S_FOUND = 1
+    /** A channel was found, but its name differs: the person checks it. */
+    const val S_UNSURE = 2
+    const val S_NONE = 3
+    const val S_ERROR = 4
+
+    data class Source(val id: Long, val project: Long, val name: String, val url: String, val topic: String, val lang: String, val note: String,
+                      val state: Int, val found: String, val videos: Int, val topics: Int)
+
+    const val V_NEW = 0
+    const val V_TOPICS = 1
+    const val V_EMPTY = 2
+    const val V_ERROR = 3
+
+    data class Vid(val id: Long, val source: Long, val vid: String, val title: String, val channel: String, val durMs: Long, val state: Int, val topics: Int) {
+        val url get() = "https://www.youtube.com/watch?v=$vid"
+    }
+
+    data class Plist(val id: Long, val source: Long, val title: String, val url: String, val count: Long, val loaded: Int)
+
+    /** A topic of a video. [auto] — chapters of YouTube itself, not a list in the description. */
+    data class Hit(val id: Long, val video: Long, val vid: String, val videoTitle: String, val channel: String, val fromMs: Long, val toMs: Long, val title: String, val auto: Boolean) {
+        val url get() = "https://www.youtube.com/watch?v=$vid"
+    }
+
+    const val W_WAIT = 0
+    const val W_RUN = 1
+    const val W_DONE = 2
+    const val W_ERROR = 3
+    const val W_STOPPED = 4
+
+    /** One translation: a file to make, being made or done. */
+    data class Work(
+        val id: Long, val batch: Long, val url: String, val title: String, val cuts: List<TCut>, val opt: Dub.Opt, val state: Int, val message: String,
+        val uri: String, val name: String, val live: Boolean, val bytes: Long, val durMs: Long, val subs: String, val spans: List<TSpan>, val at: Long
+    ) {
+        val video get() = opt.video
+        val vid get() = YtQuery.videoIdFromUrl(url).orEmpty()
+        val head get() = when {
+            cuts.isEmpty() -> title.ifBlank { name.ifBlank { url } }
+            cuts.size == 1 -> cuts[0].title
+            else -> cuts[0].title + t(" и ещё ${cuts.size - 1}", " and ${cuts.size - 1} more")
+        }
+    }
+
+    data class Line(val at: Long, val work: Long, val bad: Boolean, val text: String)
+
+    private const val LOG_KEEP = 3000
+
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 1) {
+        override fun onConfigure(db: SQLiteDatabase) {
+            db.setForeignKeyConstraintsEnabled(true)
+        }
+
+        override fun onCreate(db: SQLiteDatabase) {
+            listOf(
+                "CREATE TABLE project(id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL)",
+                "CREATE TABLE source(id INTEGER PRIMARY KEY, project INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE, name TEXT NOT NULL, url TEXT NOT NULL, topic TEXT NOT NULL, lang TEXT NOT NULL, guests INTEGER NOT NULL, note TEXT NOT NULL, state INTEGER NOT NULL DEFAULT 0, found TEXT NOT NULL DEFAULT '')",
+                "CREATE INDEX source_project ON source(project)",
+                "CREATE TABLE plist(id INTEGER PRIMARY KEY, source INTEGER NOT NULL REFERENCES source(id) ON DELETE CASCADE, title TEXT NOT NULL, url TEXT NOT NULL, n INTEGER NOT NULL, UNIQUE(source, url))",
+                "CREATE TABLE video(id INTEGER PRIMARY KEY, project INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE, source INTEGER NOT NULL REFERENCES source(id) ON DELETE CASCADE, vid TEXT NOT NULL, title TEXT NOT NULL, channel TEXT NOT NULL, dur INTEGER NOT NULL, state INTEGER NOT NULL DEFAULT 0, UNIQUE(project, vid))",
+                "CREATE INDEX video_source ON video(source)",
+                "CREATE TABLE plist_video(plist INTEGER NOT NULL REFERENCES plist(id) ON DELETE CASCADE, video INTEGER NOT NULL REFERENCES video(id) ON DELETE CASCADE, PRIMARY KEY(plist, video))",
+                "CREATE TABLE topic(id INTEGER PRIMARY KEY, video INTEGER NOT NULL REFERENCES video(id) ON DELETE CASCADE, a INTEGER NOT NULL, b INTEGER NOT NULL, title TEXT NOT NULL, auto INTEGER NOT NULL)",
+                "CREATE INDEX topic_video ON topic(video)",
+                "CREATE VIRTUAL TABLE topic_fts USING fts4(title, tokenize=unicode61)",
+                "CREATE TRIGGER topic_gone BEFORE DELETE ON topic BEGIN DELETE FROM topic_fts WHERE docid = old.id; END",
+                "CREATE TABLE work(id INTEGER PRIMARY KEY, batch INTEGER NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, cuts TEXT NOT NULL, opt TEXT NOT NULL, state INTEGER NOT NULL, message TEXT NOT NULL DEFAULT '', uri TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', live INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, dur INTEGER NOT NULL DEFAULT 0, subs TEXT NOT NULL DEFAULT '', spans TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)",
+                "CREATE TABLE log(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, work INTEGER NOT NULL, bad INTEGER NOT NULL, text TEXT NOT NULL)"
+            ).forEach(db::execSQL)
+        }
+
+        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+    }
+
+    @Volatile private var open: SQLiteDatabase? = null
+    private val gate = Any()
+
+    /** The base; on the first use in a process takes over the old list of files and marks what a killed app left unfinished. */
+    private val db: SQLiteDatabase get() = open ?: synchronized(gate) { open ?: start().also { open = it } }
+
+    /** A copy of the data of Lumen must not catch the base in the middle of a change, and a restored one replaces a closed file. */
+    private fun guard(close: Boolean, f: () -> Unit) = synchronized(gate) {
+        val d = open
+        if (!close && d != null) d.tx { f() } else {
+            d?.close()
+            open = null
+            f()
+        }
+    }
+
+    private fun start(): SQLiteDatabase {
+        Store.dbGuard = ::guard
+        return Helper(Lumen.app).writableDatabase.also { d ->
+            d.disableWriteAheadLogging()
+            d.execSQL("UPDATE work SET state = $W_ERROR, message = ? WHERE state IN ($W_WAIT, $W_RUN)", arrayOf(t("Прервано: приложение закрылось", "Interrupted: the app was closed")))
+            runCatching { takeOld(d) }.onFailure { L.w("trans", "old list: ${it.message}") }
+        }
+    }
+
+    private fun takeOld(d: SQLiteDatabase) {
+        val f = File(File(Store.root, "dub"), "done.json")
+        if (!f.exists()) return
+        val a = org.json.JSONObject(f.readText()).optJSONArray("items") ?: JSONArray()
+        d.tx {
+            for (i in a.length() - 1 downTo 0) {
+                val o = a.optJSONObject(i) ?: continue
+                if (o.optString("uri").isEmpty()) continue
+                insert("work", null, values("batch" to 0L, "url" to o.optString("url"), "title" to o.optString("title"), "cuts" to "[]",
+                    "opt" to Dub.optJson(Dub.Opt(target = o.optString("target", "ru"), video = o.optBoolean("video", true))), "state" to W_DONE, "uri" to o.optString("uri"),
+                    "name" to o.optString("name"), "live" to o.optBoolean("live"), "bytes" to o.optLong("bytes"), "at" to o.optLong("at")))
+            }
+        }
+        f.renameTo(File(f.parentFile, "done.old.json"))
+    }
+
+    // ---------- small helpers ----------
+
+    private fun values(vararg p: Pair<String, Any>) = ContentValues().apply {
+        for ((k, v) in p) when (v) {
+            is Int -> put(k, v)
+            is Long -> put(k, v)
+            is Boolean -> put(k, if (v) 1 else 0)
+            else -> put(k, v.toString())
+        }
+    }
+
+    private fun <T> SQLiteDatabase.tx(f: SQLiteDatabase.() -> T): T {
+        beginTransactionNonExclusive()
+        try {
+            return f().also { setTransactionSuccessful() }
+        } finally {
+            endTransaction()
+        }
+    }
+
+    private fun <T> all(sql: String, args: List<Any> = emptyList(), row: (Cursor) -> T): List<T> =
+        db.rawQuery(sql, args.map { it.toString() }.toTypedArray()).use { c -> ArrayList<T>(c.count.coerceAtLeast(0)).apply { while (c.moveToNext()) add(row(c)) } }
+
+    /** [f] for the ids in portions SQLite takes. */
+    private fun chunks(ids: Collection<Long>, f: (String) -> Unit) = ids.chunked(500).forEach { f(it.joinToString(",")) }
+
+    // ---------- projects ----------
+
+    fun projects(): List<Project> = all("SELECT p.id, p.title, p.note, p.at, (SELECT count(*) FROM source WHERE project = p.id), (SELECT count(*) FROM video WHERE project = p.id), " +
+        "(SELECT count(*) FROM topic t JOIN video v ON v.id = t.video WHERE v.project = p.id) FROM project p ORDER BY p.at DESC") {
+        Project(it.getLong(0), it.getString(1), it.getString(2), it.getLong(3), it.getInt(4), it.getInt(5), it.getInt(6))
+    }
+
+    fun project(id: Long): Project? = projects().firstOrNull { it.id == id }
+
+    fun addProject(title: String, p: TPack): Long = db.tx {
+        val id = insertOrThrow("project", null, values("title" to title, "note" to p.note, "at" to System.currentTimeMillis()))
+        put(id, p.items)
+        id
+    }
+
+    /** Adds the sources that are not in the project yet; returns how many. */
+    fun addSources(project: Long, l: List<TSource>): Int = db.tx {
+        val have = sources(project).flatMap { listOf(it.url, it.name.lowercase()) }.toSet()
+        val fresh = l.filter { if (it.url.isNotEmpty()) it.url !in have else it.name.lowercase() !in have }
+        put(project, fresh)
+        fresh.size
+    }
+
+    private fun SQLiteDatabase.put(project: Long, l: List<TSource>) = l.forEach {
+        insertOrThrow("source", null, values("project" to project, "name" to it.name, "url" to it.url, "topic" to it.topic, "lang" to it.lang, "guests" to it.guests, "note" to it.note,
+            "state" to if (it.url.isEmpty()) S_NEW else S_FOUND))
+    }
+
+    fun rename(project: Long, title: String) { db.update("project", values("title" to title), "id = $project", null) }
+    fun deleteProject(id: Long) { db.tx { execSQL("DELETE FROM topic WHERE video IN (SELECT id FROM video WHERE project = $id)"); delete("project", "id = $id", null) } }
+
+    fun pack(project: Long): TPack {
+        val p = project(project)
+        return TPack(p?.title.orEmpty(), p?.note.orEmpty(), all("SELECT name, url, topic, lang, guests, note FROM source WHERE project = $project ORDER BY id") {
+            TSource(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getInt(4) != 0, it.getString(5))
+        })
+    }
+
+    // ---------- sources ----------
+
+    fun sources(project: Long): List<Source> = all("SELECT s.id, s.project, s.name, s.url, s.topic, s.lang, s.note, s.state, s.found, (SELECT count(*) FROM video WHERE source = s.id), " +
+        "(SELECT count(*) FROM topic t JOIN video v ON v.id = t.video WHERE v.source = s.id) FROM source s WHERE s.project = $project ORDER BY s.id") {
+        Source(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getString(5), it.getString(6), it.getInt(7), it.getString(8), it.getInt(9), it.getInt(10))
+    }
+
+    fun setSource(id: Long, url: String, state: Int, found: String) { db.update("source", values("url" to url, "state" to state, "found" to found), "id = $id", null) }
+
+    /** The person gave another link: what was collected from the old one goes. */
+    fun relink(id: Long, url: String) {
+        db.tx {
+            dropVideos("source = $id")
+            delete("plist", "source = $id", null)
+            update("source", values("url" to url, "state" to S_FOUND, "found" to ""), "id = $id", null)
+        }
+    }
+
+    fun deleteSources(ids: Collection<Long>) = db.tx { chunks(ids) { dropVideos("source IN ($it)"); delete("source", "id IN ($it)", null) } }
+
+    /** Topics go by themselves first: a cascade does not run their trigger on every version of SQLite. */
+    private fun SQLiteDatabase.dropVideos(where: String) {
+        execSQL("DELETE FROM topic WHERE video IN (SELECT id FROM video WHERE $where)")
+        delete("video", where, null)
+    }
+
+    // ---------- playlists and videos ----------
+
+    fun plists(source: Long): List<Plist> = all("SELECT p.id, p.source, p.title, p.url, p.n, (SELECT count(*) FROM plist_video WHERE plist = p.id) FROM plist p WHERE source = $source ORDER BY p.id") {
+        Plist(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3), it.getLong(4), it.getInt(5))
+    }
+
+    fun addPlists(source: Long, l: List<PlaylistRef>) = db.tx {
+        l.forEach { insertWithOnConflict("plist", null, values("source" to source, "title" to it.name, "url" to it.url, "n" to it.count), SQLiteDatabase.CONFLICT_IGNORE) }
+    }
+
+    /** Adds videos to the project ([plist] — found in this playlist); a known video stays as it is. Returns how many are new. */
+    fun addVideos(project: Long, source: Long, l: List<Video>, plist: Long = 0): Int = db.tx {
+        var n = 0
+        for (v in l) {
+            var id = insertWithOnConflict("video", null, values("project" to project, "source" to source, "vid" to v.id, "title" to v.title, "channel" to v.channel, "dur" to maxOf(0L, v.duration) * 1000),
+                SQLiteDatabase.CONFLICT_IGNORE)
+            if (id > 0) n++ else id = compileStatement("SELECT id FROM video WHERE project = ? AND vid = ?").use { s -> s.bindLong(1, project); s.bindString(2, v.id); s.simpleQueryForLong() }
+            if (plist > 0) insertWithOnConflict("plist_video", null, values("plist" to plist, "video" to id), SQLiteDatabase.CONFLICT_IGNORE)
+        }
+        n
+    }
+
+    private const val VID = "v.id, v.source, v.vid, v.title, v.channel, v.dur, v.state, (SELECT count(*) FROM topic WHERE video = v.id)"
+    private fun vid(c: Cursor) = Vid(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5), c.getInt(6), c.getInt(7))
+
+    /** Videos of a project, of one [source] or one [plist] (0 = any). */
+    fun videos(project: Long, source: Long = 0, plist: Long = 0): List<Vid> = all("SELECT $VID FROM video v WHERE v.project = $project" +
+        (if (source > 0) " AND v.source = $source" else "") + (if (plist > 0) " AND v.id IN (SELECT video FROM plist_video WHERE plist = $plist)" else "") + " ORDER BY v.id", row = ::vid)
+
+    fun deleteVideos(ids: Collection<Long>) = db.tx { chunks(ids) { dropVideos("id IN ($it)") } }
+
+    /** Stores the topics of a video; [durMs] and [channel] as the video itself says. */
+    fun setTopics(video: Long, l: List<TTopic>, auto: Boolean, durMs: Long, channel: String) = db.tx {
+        delete("topic", "video = $video", null)
+        for (x in l) {
+            val id = insertOrThrow("topic", null, values("video" to video, "a" to x.fromMs, "b" to x.toMs, "title" to x.title, "auto" to auto))
+            insertOrThrow("topic_fts", null, values("docid" to id, "title" to x.title))
+        }
+        update("video", values("state" to if (l.isEmpty()) V_EMPTY else V_TOPICS, "dur" to durMs, "channel" to channel), "id = $video", null)
+    }
+
+    fun videoFailed(video: Long) { db.update("video", values("state" to V_ERROR), "id = $video", null) }
+
+    // ---------- search ----------
+
+    /** Topics whose words begin with the words of [query] (all topics when empty), in [topic] / [lang] of the sources ("" = any). */
+    fun search(project: Long, query: String, topic: String = "", lang: String = "", video: Long = 0, limit: Int = 300): List<Hit> {
+        val fts = Timecodes.ftsQuery(query)
+        if (fts.isEmpty() && query.isNotBlank()) return emptyList()
+        val args = ArrayList<Any>()
+        val sql = StringBuilder("SELECT t.id, v.id, v.vid, v.title, v.channel, t.a, t.b, t.title, t.auto FROM topic t JOIN video v ON v.id = t.video JOIN source s ON s.id = v.source WHERE v.project = $project")
+        if (fts.isNotEmpty()) { sql.append(" AND t.id IN (SELECT docid FROM topic_fts WHERE topic_fts MATCH ?)"); args += fts }
+        if (topic.isNotEmpty()) { sql.append(" AND s.topic = ?"); args += topic }
+        if (lang.isNotEmpty()) { sql.append(" AND s.lang = ?"); args += lang }
+        if (video > 0) sql.append(" AND v.id = $video")
+        sql.append(" ORDER BY v.id, t.a LIMIT $limit")
+        return all(sql.toString(), args) { Hit(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3), it.getString(4), it.getLong(5), it.getLong(6), it.getString(7), it.getInt(8) != 0) }
+    }
+
+    // ---------- translations ----------
+
+    private const val WORK = "id, batch, url, title, cuts, opt, state, message, uri, name, live, bytes, dur, subs, spans, at"
+    private fun work(c: Cursor) = Work(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), TransCuts.from(c.getString(4)), Dub.optOf(c.getString(5)), c.getInt(6), c.getString(7),
+        c.getString(8), c.getString(9), c.getInt(10) != 0, c.getLong(11), c.getLong(12), c.getString(13), TransSpans.from(c.getString(14)), c.getLong(15))
+
+    /** For lists: the newest first, without the subtitles themselves ("1" in their place when there are some). */
+    fun works(limit: Int = 500): List<Work> = all("SELECT " + WORK.replace("subs,", "CASE WHEN length(subs) > 2 THEN '1' ELSE '' END,") + " FROM work ORDER BY at DESC, id DESC LIMIT $limit", row = ::work)
+    fun work(id: Long): Work? = all("SELECT $WORK FROM work WHERE id = $id", row = ::work).firstOrNull()
+
+    /** The next batch waiting for its turn, taken to work; empty when there is none. */
+    fun takeBatch(): List<Work> = db.tx {
+        val b = all("SELECT batch FROM work WHERE state = $W_WAIT ORDER BY id LIMIT 1") { it.getLong(0) }.firstOrNull() ?: return@tx emptyList()
+        update("work", values("state" to W_RUN), "batch = $b AND state = $W_WAIT", null)
+        all("SELECT $WORK FROM work WHERE batch = $b AND state = $W_RUN ORDER BY id", row = ::work)
+    }
+
+    /** One batch: files of one video, one for every list of pieces (an empty list — the whole video). */
+    fun addBatch(url: String, title: String, files: List<List<TCut>>, o: Dub.Opt): Long = db.tx {
+        val now = System.currentTimeMillis()
+        var batch = 0L
+        for (cuts in files) {
+            val id = insertOrThrow("work", null, values("batch" to batch, "url" to url, "title" to title, "cuts" to TransCuts.json(cuts), "opt" to Dub.optJson(o), "state" to W_WAIT, "at" to now))
+            if (batch == 0L) { batch = id; update("work", values("batch" to id), "id = $id", null) }
+        }
+        batch
+    }
+
+    fun again(w: Work) { db.update("work", values("batch" to w.id, "state" to W_WAIT, "message" to "", "at" to System.currentTimeMillis()), "id = ${w.id}", null) }
+
+    fun workDone(id: Long, title: String, uri: String, name: String, live: Boolean, bytes: Long, durMs: Long, subs: String, spans: List<TSpan>, message: String) {
+        db.update("work", values("state" to W_DONE, "title" to title, "uri" to uri, "name" to name, "live" to live, "bytes" to bytes, "dur" to durMs, "subs" to subs, "spans" to TransSpans.json(spans),
+            "message" to message, "at" to System.currentTimeMillis()), "id = $id", null)
+    }
+
+    /** A new done file made from [w] (subtitles drawn in by the quick editor). */
+    fun addDone(w: Work, uri: String, name: String, bytes: Long, subs: String): Long = db.insertOrThrow("work", null, values("batch" to 0L, "url" to w.url, "title" to w.title, "cuts" to TransCuts.json(w.cuts),
+        "opt" to Dub.optJson(w.opt), "state" to W_DONE, "uri" to uri, "name" to name, "live" to w.live, "bytes" to bytes, "dur" to w.durMs, "subs" to subs, "spans" to TransSpans.json(w.spans),
+        "message" to t("С субтитрами", "With subtitles"), "at" to System.currentTimeMillis()))
+
+    fun setSubs(id: Long, subs: String) { db.update("work", values("subs" to subs), "id = $id", null) }
+
+    /** Ends what is not done yet in [batch]. */
+    fun endBatch(batch: Long, state: Int, message: String) { db.update("work", values("state" to state, "message" to message), "batch = $batch AND state IN ($W_WAIT, $W_RUN)", null) }
+
+    /** Takes what has not begun off the queue. */
+    fun clearQueue() { db.update("work", values("state" to W_STOPPED, "message" to t("Снято с очереди", "Taken off the queue")), "state = $W_WAIT", null) }
+
+    fun deleteWork(id: Long) { db.delete("work", "id = $id", null) }
+
+    /** Puts a removed row back (undo). */
+    fun restoreWork(w: Work) {
+        db.insertWithOnConflict("work", null, values("id" to w.id, "batch" to w.batch, "url" to w.url, "title" to w.title, "cuts" to TransCuts.json(w.cuts), "opt" to Dub.optJson(w.opt), "state" to w.state,
+            "message" to w.message, "uri" to w.uri, "name" to w.name, "live" to w.live, "bytes" to w.bytes, "dur" to w.durMs, "subs" to w.subs, "spans" to TransSpans.json(w.spans), "at" to w.at), SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    // ---------- journal ----------
+
+    fun log(text: String, work: Long = 0, bad: Boolean = false) {
+        runCatching {
+            val id = db.insert("log", null, values("at" to System.currentTimeMillis(), "work" to work, "bad" to bad, "text" to L.redact(text).take(1000)))
+            if (id % 200 == 0L) db.delete("log", "id <= ${id - LOG_KEEP}", null)
+        }.onFailure { L.w("trans", "log: ${it.message}") }
+    }
+
+    fun lines(onlyBad: Boolean = false, work: Long = 0, limit: Int = 500): List<Line> = all("SELECT at, work, bad, text FROM log WHERE 1" + (if (onlyBad) " AND bad = 1" else "") + (if (work > 0) " AND work = $work" else "") +
+        " ORDER BY id DESC LIMIT $limit") { Line(it.getLong(0), it.getLong(1), it.getInt(2) != 0, it.getString(3)) }
+
+    fun clearLog() { db.delete("log", null, null) }
+}

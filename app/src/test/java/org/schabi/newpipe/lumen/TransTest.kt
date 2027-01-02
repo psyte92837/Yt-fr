@@ -1,0 +1,175 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Lumen contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package org.schabi.newpipe.lumen
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class TransTest {
+    private val pack = TPack("Списки <b>& \"темы\"", "Спросите автора </script>", listOf(
+        TSource("Канал </script><!-- x", "https://www.youtube.com/@name", "IT", "en", true, "заметка"),
+        TSource("Без ссылки", "", "Дом", "es")))
+
+    @Test
+    fun ownFileIsReadBackWithoutLosses() {
+        assertEquals(pack, TransFile.parse(TransFile.html(pack)))
+        assertEquals(pack, TransFile.parse("```json\n" + TransFile.json(pack) + "\n```"))
+    }
+
+    @Test
+    fun sampleOfThePromptIsAValidFile() {
+        val p = TransFile.prompt("подкасты о психологии")
+        assertTrue("подкасты о психологии" in p && TransFile.PROTOCOL in p)
+        val sample = TransFile.parse(p.substring(p.indexOf("<!DOCTYPE")))!!
+        assertEquals(2, sample.items.size)
+        assertEquals("https://www.youtube.com/@name", sample.items[0].url)
+        assertTrue(sample.items[0].guests)
+    }
+
+    @Test
+    fun pageWithAListInAScript() {
+        val s = """<html><head><title>Подкасты</title></head><body><p class="note">Нужно разрешение.</p><script>
+            const D=[{"n": "It's [A]", "t": "psy", "l": "en", "c": 1}, {"n": "Uno", "t": "car", "l": "es", "c": 0}, {"n": "Uno", "t": "car", "l": "es"}];
+            const T={all:'Все темы',psy:'Психология и жизнь',car:'Авто'},L={en:'Английский'};
+            li.innerHTML='<a href="https://www.youtube.com/results?search_query=">YouTube</a>';</script></body></html>"""
+        val p = TransFile.parse(s)!!
+        assertEquals("Подкасты", p.title)
+        assertEquals("Нужно разрешение.", p.note)
+        assertEquals(listOf(TSource("It's [A]", "", "Психология и жизнь", "en", true), TSource("Uno", "", "Авто", "es")), p.items)
+    }
+
+    @Test
+    fun linksAndPlainLines() {
+        val h = TransFile.parse("<ul><li><a href=\"https://youtu.be/dQw4w9WgXcQ?si=1\">Song</a><li><a href=\"https://example.com\">no</a></ul>")!!
+        assertEquals(listOf(TSource("Song", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")), h.items)
+        val l = TransFile.parse("1. Modern Wisdom\n- Lex — https://www.youtube.com/@lexfridman/videos\n\n")!!
+        assertEquals(listOf("Modern Wisdom", "Lex"), l.items.map { it.name })
+        assertEquals("https://www.youtube.com/@lexfridman", l.items[1].url)
+        assertNull(TransFile.parse("   "))
+        assertNull(TransFile.parse("<html><body>nothing</body></html>"))
+    }
+
+    private fun topics(s: String, durS: Long = 3600) = Timecodes.parse(s, durS * 1000).map { it.fromMs / 1000 to it.title }
+
+    @Test
+    fun timecodesAsAuthorsWriteThem() {
+        assertEquals(listOf(0L to "Intro", 83L to "Main part", 3600L + 125 to "End"), topics("Hi\n0:00 Intro\n1:23 - Main part\n(1:02:05) End\nBye 20% off", 9000))
+        assertEquals(listOf(0L to "One", 150L to "Two"), topics("• [00:00 – 02:30] One\n• [02:30 – 04:00] Two"))
+        assertEquals(listOf(5L to "Начало", 60L to "Дальше"), topics("1. Начало 0:05\n2. Дальше 1:00").map { it.first to it.second.substringAfter(". ") })
+        assertEquals(listOf(0L to "A a", 80L to "B b", 330L to "C c"), topics("0:00 A a 1:20 B b 5:30 C c"))
+        assertEquals(listOf(0L to "First", 70L to "Second"), topics("0:00\nFirst\n\n1:10\nSecond"))
+        // the description as YouTube gives it: links inside, <br> for lines
+        assertEquals(listOf(0L to "Q&A", 90L to "Rest"), topics("<a href=\"https://www.youtube.com/watch?v=x&amp;t=0s\">0:00</a> Q&amp;A<br><a href=\"#\">1:30</a> Rest"))
+    }
+
+    @Test
+    fun topicsGoForwardAndEndWithTheNext() {
+        val l = Timecodes.parse("0:00 A1\n2:00 B1\n1:00 wrong\n4:00 C1\n99:00 past the end", 300_000)
+        assertEquals(listOf("A1", "B1", "C1"), l.map { it.title })
+        assertEquals(listOf(120_000L, 240_000L, 300_000L), l.map { it.toMs })
+        // a clock time or one mark is not a list of topics
+        assertTrue(topics("Live every day at 18:30 in Berlin").isEmpty())
+        assertTrue(topics("0:00 Only").isEmpty())
+    }
+
+    @Test
+    fun searchQueryIsSafe() {
+        assertEquals("sleep* or* \"".dropLast(2), Timecodes.ftsQuery("Sleep OR \"* -"))
+        assertEquals("", Timecodes.ftsQuery("  *\" "))
+        assertEquals("сон* и* мозг*", Timecodes.ftsQuery("Сон и мозг"))
+    }
+
+    @Test
+    fun channelNames() {
+        assertTrue(NameMatch.score("Dwarkesh Podcast", "Dwarkesh") >= NameMatch.SURE)
+        assertTrue(NameMatch.score("Lo que tú digas", "Lo Que Tu Digas") >= NameMatch.SURE)
+        assertTrue(NameMatch.score("VINwiki", "Vin Wiki") >= NameMatch.SURE)
+        assertTrue(NameMatch.score("Being Well Podcast", "Well Done Recipes") < NameMatch.SURE)
+        assertEquals(0.0, NameMatch.score("", "x"), 0.0)
+    }
+
+    @Test
+    fun theChannelWithTheVideosWins() {
+        fun c(name: String, subs: Long, votes: Int) = NameMatch.Cand(name + subs, name, subs, votes, votes * 1000L)
+        // a copy with the exact name against the host's own channel: taken, but to be checked
+        val host = NameMatch.pick("Modern Wisdom", listOf(c("Modern Wisdom", 435, 0), c("Chris Williamson", 4_000_000, 15)))!!
+        assertEquals("Chris Williamson", host.first.name)
+        assertFalse(host.second)
+        assertTrue(NameMatch.pick("Lex Fridman Podcast", listOf(c("Lex Fridman", 4_000_000, 12), c("Lex Clips", 1_000_000, 3)))!!.second)
+        assertNull(NameMatch.pick("Being Well", listOf(c("Cooking", 1_000_000, 1))))
+    }
+
+    @Test
+    fun subtitles() {
+        val y = TransSubs.fromYandex("""{"containsTokens":false,"subtitles":[{"text":"Раз  два","startMs":1000.0,"durationMs":2000.0,"speakerId":"0"},{"text":"три четыре","startMs":5000.0,"durationMs":1000.0}]}""")
+        assertEquals(listOf(TSub(1000, 3000, "Раз два"), TSub(5000, 6000, "три четыре")), y)
+        assertEquals(listOf(TSub(100, 1100, "Раз два")), TransSubs.cut(y, 2000, 4000, 100))
+        assertEquals(y, TransSubs.from(TransSubs.json(y)))
+        assertTrue(TransSubs.srt(y).startsWith("1\n00:00:01,000 --> 00:00:03,000\nРаз два\n\n2\n"))
+        val s = TransSubs.split(y, 0)
+        assertEquals(listOf("Раз", "два", "три четыре"), s.map { it.text })
+        assertEquals(s[0].toMs, s[1].fromMs)
+        assertEquals(y, TransSubs.merge(s, 0))
+        assertEquals(listOf(TSub(3500, 4500, "три четыре")), TransSubs.shift(y, -1500).drop(1))
+        assertEquals(4, TransSubs.words(y).size)
+    }
+
+    @Test
+    fun piecesNextToEachOtherAreOne() {
+        val l = TransCuts.joined(listOf(TCut(60_000, 90_000, "B"), TCut(0, 60_000, "A"), TCut(200_000, 210_000, "C")))
+        assertEquals(listOf(TCut(0, 90_000, "A + B"), TCut(200_000, 210_000, "C")), l)
+        assertEquals(l, TransCuts.from(TransCuts.json(l)))
+    }
+
+    @Test
+    fun looks() {
+        for (l in TransLooks.builtIn()) assertNotNull(l.style, TextStyles.of(l.style))
+        assertEquals(TransLooks.builtIn(), TransLooks.from(TransLooks.json(TransLooks.builtIn())))
+        assertTrue(TransLooks.from("x").isEmpty())
+    }
+
+    /** MPEG-2 Layer III, 128 kbit/s, 24 kHz, as Yandex sends it: 24 ms and 384 bytes a frame; the number of the frame inside. */
+    private fun mp3(frames: Int): File {
+        val f = File.createTempFile("trans", ".mp3")
+        f.outputStream().use { o ->
+            o.write("ID3".toByteArray() + byteArrayOf(4, 0, 0, 0, 0, 0, 5) + ByteArray(5))
+            repeat(frames) { n -> o.write(ByteArray(384).also { b -> b[0] = -1; b[1] = 0xF3.toByte(); b[2] = 0xC4.toByte(); b[3] = 0xC4.toByte(); b[4] = (n shr 8).toByte(); b[5] = n.toByte() }) }
+        }
+        return f
+    }
+
+    @Test
+    fun voiceIsCutByFrames() {
+        val src = mp3(1000)
+        val dst = File.createTempFile("trans", ".cut")
+        try {
+            val lead = Mp3Cut.cut(src, dst, 12_000, 14_400)!!
+            val b = dst.readBytes()
+            assertEquals(0, b.size % 384)
+            val first = (b[4].toInt() and 255 shl 8) or (b[5].toInt() and 255)
+            // what is before the piece is told exactly
+            assertEquals(12_000L, first * 24L + lead)
+            assertEquals(600, first + b.size / 384)
+            assertEquals(0L, Mp3Cut.cut(src, dst, 0, 1000))
+            assertNull(Mp3Cut.cut(src, dst, 60_000, 70_000))
+            src.writeText("not an mp3 at all, just text ".repeat(20))
+            assertTrue(runCatching { Mp3Cut.cut(src, dst, 0, 1000) }.isFailure)
+        } finally {
+            src.delete()
+            dst.delete()
+        }
+    }
+
+    @Test
+    fun plainTextOfHtml() {
+        assertEquals("a & b\n<c> 'd'", TransFile.plain("a &amp; b<br/>&lt;c&gt; &#39;d&#x27;"))
+        assertFalse("<" in TransFile.plain("<script>x</script>"))
+    }
+}

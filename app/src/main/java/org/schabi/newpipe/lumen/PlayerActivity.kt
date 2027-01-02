@@ -61,8 +61,10 @@ class PlayerActivity : LumenBase() {
     companion object {
         private const val REQ_VOICE = 7461
 
-        fun open(ctx: Context, url: String = "", query: String = "") = ctx.startActivity(Intent(ctx, PlayerActivity::class.java).apply {
+        /** [atMs] ≥ 0 — the place to begin from, otherwise where the watching stopped. */
+        fun open(ctx: Context, url: String = "", query: String = "", atMs: Long = -1) = ctx.startActivity(Intent(ctx, PlayerActivity::class.java).apply {
             if (url.isNotBlank()) putExtra("url", url)
+            if (atMs >= 0) putExtra("at", atMs)
             if (query.isNotBlank()) putExtra("q", query)
             if (ctx !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         })
@@ -134,7 +136,7 @@ class PlayerActivity : LumenBase() {
     private fun handle(i: Intent?) {
         i ?: return
         i.getStringExtra("url")?.takeIf { it.isNotBlank() }?.let { u ->
-            YtQuery.videoIdFromUrl(u)?.let { id -> video.play(PItem(id, ""), PlayerStore.resumeOf(id)) }
+            YtQuery.videoIdFromUrl(u)?.let { id -> video.play(PItem(id, ""), i.getLongExtra("at", -1).takeIf { it >= 0 } ?: PlayerStore.resumeOf(id)) }
         }
         i.getStringExtra("q")?.takeIf { it.isNotBlank() }?.let { q ->
             searchEdit.setText(q)
@@ -991,7 +993,7 @@ class PlayerActivity : LumenBase() {
         }
         act(MediaLink.label(MediaAction.AUDIO)) { runMedia(p.url, MediaAction.AUDIO) }
         act(MediaLink.label(MediaAction.VIDEO)) { runMedia(p.url, MediaAction.VIDEO) }
-        act(t("🗣 Скачать с переводом", "🗣 Download with a translation")) { DubActivity.open(this@PlayerActivity, p.url) }
+        act(t("🗣 Скачать с переводом", "🗣 Download with a translation")) { TransActivity.open(this@PlayerActivity, p.url) }
         act(t("✂ Откусить кусок", "✂ Bite a piece")) { BiteActivity.open(this@PlayerActivity, p.url) }
         act(t("📊 Анализ в Lumen…", "📊 Analyse in Lumen…")) { chooseLinkAction(p.url) }
         if (p.channel.isNotBlank()) act(t("🔎 Ещё с канала «${p.channel.take(30)}»", "🔎 More from \"${p.channel.take(30)}\"")) {
@@ -1033,7 +1035,7 @@ class PlayerActivity : LumenBase() {
                 render()
             },
             chip(this, t("⬇ Скачать", "⬇ Download")) { videoMenu(p.url, p.title) },
-            chip(this, t("🗣 С переводом", "🗣 Translated")) { DubActivity.open(this, p.url) },
+            chip(this, t("🗣 С переводом", "🗣 Translated")) { TransActivity.open(this, p.url) },
             chip(this, t("✂ Кусок", "✂ Piece")) { BiteActivity.open(this, p.url) },
             chip(this, t("📊 Анализ", "📊 Analyse")) { chooseLinkAction(p.url) },
             chip(this, "↗") { shareText(p.title, p.title + "\n" + p.url) },

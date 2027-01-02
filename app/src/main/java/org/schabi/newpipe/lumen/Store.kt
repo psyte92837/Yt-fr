@@ -242,6 +242,10 @@ object Store {
      * (project JSON and the like), never for the whole archive: a backup of hundreds of MB used to hold it for
      * minutes, and any screen touching [Store] (e.g. the home menu → [trashed]) froze into an ANR.
      */
+    /** The base of "Translations" ([DB_FILE]): runs the block while nothing is written to it; closed for the time when `close`. */
+    @Volatile var dbGuard: (close: Boolean, f: () -> Unit) -> Unit = { _, f -> f() }
+    const val DB_FILE = "trans.db"
+
     fun backup(out: OutputStream) {
         val base = root
         val files = synchronized(lock) {
@@ -250,7 +254,7 @@ object Store {
         }
         val zip = ZipOutputStream(out)
         try {
-            for ((f, rel) in files) backupEntry(zip, f, rel)
+            for ((f, rel) in files) if (rel == DB_FILE) dbGuard(false) { backupEntry(zip, f, rel) } else backupEntry(zip, f, rel)
         } finally {
             zip.close()
         }
@@ -272,7 +276,7 @@ object Store {
 
     /** Pure: caches that rebuild themselves are left out of backups (path relative to [root], '/' separated). */
     fun backupSkip(rel: String): Boolean =
-        rel.startsWith("watchnext/") || rel == "player/searches.json" || rel.endsWith(".tmp") ||
+        rel.startsWith("watchnext/") || rel == "player/searches.json" || rel.endsWith(".tmp") || rel.startsWith("$DB_FILE-") ||
             Regex("""(^|/)anim/[^/]+/r_[^/]+/""").containsMatchIn(rel)
 
     /** Pure: already compressed media is stored as is — deflating it only burns CPU. */
@@ -281,7 +285,9 @@ object Store {
             "mp4", "webm", "m4a", "mp3", "aac", "ogg", "opus", "jpg", "jpeg", "png", "webp", "gif", "zip", "gz", "lottie"
         )
 
-    fun restore(input: InputStream) = synchronized(lock) {
+    fun restore(input: InputStream) = dbGuard(true) { unpack(input) }
+
+    private fun unpack(input: InputStream) = synchronized(lock) {
         val base = root.canonicalFile
         ZipInputStream(input).use { zip ->
             var e = zip.nextEntry

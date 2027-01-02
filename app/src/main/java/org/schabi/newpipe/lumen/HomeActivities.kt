@@ -456,7 +456,7 @@ class LumenActivity : LumenBase() {
         val trashed = runCatching { Store.trashed().size }.getOrDefault(0)
         if (trashed > 0) items.add(t("🗑 Корзина ($trashed)", "🗑 Trash ($trashed)") to { trashSheet() })
         if (!Fresh.on) items.add(t("🔍 Поиск по приложению", "🔍 Search the app") to { SearchActivity.open(this) })
-        items.add(t("🗣 Скачать с переводом", "🗣 Download with a translation") to { DubActivity.open(this) })
+        items.add(t("🗣 Переводы", "🗣 Translations") to { TransActivity.open(this) })
         items.add(t("✂ Откусить видео или аудио", "✂ Bite a video or audio") to { BiteActivity.open(this) })
         items.add(t("Восстановить из резервной копии…", "Restore from a backup…") to {
             @Suppress("DEPRECATION")

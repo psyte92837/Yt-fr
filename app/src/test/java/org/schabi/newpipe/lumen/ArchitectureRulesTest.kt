@@ -90,7 +90,7 @@ class ArchitectureRulesTest {
     @Test
     fun pureLogicDoesNotTouchAndroid() {
         // files whose logic is unit-tested on the JVM: an Android import here breaks their tests in CI only
-        val pure = listOf("AudioEdit.kt", "Board.kt", "LlmCore.kt", "EditSound.kt", "AlgoCore.kt", "Bite.kt", "Dub.kt", "StudioMix.kt",
+        val pure = listOf("AudioEdit.kt", "Board.kt", "LlmCore.kt", "EditSound.kt", "AlgoCore.kt", "Bite.kt", "Dub.kt", "Trans.kt", "StudioMix.kt",
             "StudioMixAssist.kt", "StudioScheme.kt", "GeminiVoice.kt", "VoiceTone.kt", "AzureSpeech.kt", "UxLogic.kt", "EditTrack.kt", "EditFx.kt", "PlayerCore.kt", "AgentCore.kt", "Predict.kt", "PlaylistText.kt", "LinkList.kt")
         val files = pure.map { File(lumen, it) }.filter { it.isFile }
         assertTrue("the pure list is outdated", files.size >= pure.size - 2)

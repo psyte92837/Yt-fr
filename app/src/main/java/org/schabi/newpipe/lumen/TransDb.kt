@@ -55,8 +55,14 @@ object TransDb {
     /** One translation: a file to make, being made or done. */
     data class Work(
         val id: Long, val batch: Long, val url: String, val title: String, val cuts: List<TCut>, val opt: Dub.Opt, val state: Int, val message: String,
-        val uri: String, val name: String, val live: Boolean, val bytes: Long, val durMs: Long, val subs: String, val spans: List<TSpan>, val at: Long
+        val uri: String, val name: String, val live: Boolean, val bytes: Long, val durMs: Long, val subs: String, val spans: List<TSpan>, val at: Long,
+        /** What the quick editor put in the file ("" — the translation made it itself), and its changes not yet made into a file. */
+        val made: String = "", val draft: String = ""
     ) {
+        /** What is in the file now. */
+        val edit: TEdit get() = TEdit.from(made) ?: TEdit.of(id, opt)
+        /** Something is drawn into its picture, so it cannot be the start of another one. */
+        val drawn: Boolean get() = video && edit.let { (it.subs && subs.length > 2) || it.areas.isNotEmpty() }
         val video get() = opt.video
         val vid get() = YtQuery.videoIdFromUrl(url).orEmpty()
         val head get() = when {
@@ -70,7 +76,7 @@ object TransDb {
 
     private const val LOG_KEEP = 3000
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 1) {
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 2) {
         override fun onConfigure(db: SQLiteDatabase) {
             db.setForeignKeyConstraintsEnabled(true)
         }
@@ -88,12 +94,19 @@ object TransDb {
                 "CREATE INDEX topic_video ON topic(video)",
                 "CREATE VIRTUAL TABLE topic_fts USING fts4(title, tokenize=unicode61)",
                 "CREATE TRIGGER topic_gone BEFORE DELETE ON topic BEGIN DELETE FROM topic_fts WHERE docid = old.id; END",
-                "CREATE TABLE work(id INTEGER PRIMARY KEY, batch INTEGER NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, cuts TEXT NOT NULL, opt TEXT NOT NULL, state INTEGER NOT NULL, message TEXT NOT NULL DEFAULT '', uri TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', live INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, dur INTEGER NOT NULL DEFAULT 0, subs TEXT NOT NULL DEFAULT '', spans TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)",
+                "CREATE TABLE work(id INTEGER PRIMARY KEY, batch INTEGER NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, cuts TEXT NOT NULL, opt TEXT NOT NULL, state INTEGER NOT NULL, message TEXT NOT NULL DEFAULT '', uri TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', live INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, dur INTEGER NOT NULL DEFAULT 0, subs TEXT NOT NULL DEFAULT '', spans TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, made TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '')",
                 "CREATE TABLE log(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, work INTEGER NOT NULL, bad INTEGER NOT NULL, text TEXT NOT NULL)"
             ).forEach(db::execSQL)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+            if (old < 2) {
+                db.execSQL("ALTER TABLE work ADD COLUMN made TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE work ADD COLUMN draft TEXT NOT NULL DEFAULT ''")
+                // the first version of the editor did not write down that it had drawn the subtitles in
+                db.execSQL("UPDATE work SET opt = replace(opt, '\"burn\":false', '\"burn\":true') WHERE batch = 0 AND state = $W_DONE AND name LIKE '%\\_sub%' ESCAPE '\\'")
+            }
+        }
     }
 
     @Volatile private var open: SQLiteDatabase? = null
@@ -288,9 +301,9 @@ object TransDb {
 
     // ---------- translations ----------
 
-    private const val WORK = "id, batch, url, title, cuts, opt, state, message, uri, name, live, bytes, dur, subs, spans, at"
+    private const val WORK = "id, batch, url, title, cuts, opt, state, message, uri, name, live, bytes, dur, subs, spans, at, made, draft"
     private fun work(c: Cursor) = Work(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), TransCuts.from(c.getString(4)), Dub.optOf(c.getString(5)), c.getInt(6), c.getString(7),
-        c.getString(8), c.getString(9), c.getInt(10) != 0, c.getLong(11), c.getLong(12), c.getString(13), TransSpans.from(c.getString(14)), c.getLong(15))
+        c.getString(8), c.getString(9), c.getInt(10) != 0, c.getLong(11), c.getLong(12), c.getString(13), TransSpans.from(c.getString(14)), c.getLong(15), c.getString(16), c.getString(17))
 
     /** For lists: the newest first, without the subtitles themselves ("1" in their place when there are some). */
     fun works(limit: Int = 500): List<Work> = all("SELECT " + WORK.replace("subs,", "CASE WHEN length(subs) > 2 THEN '1' ELSE '' END,") + " FROM work ORDER BY at DESC, id DESC LIMIT $limit", row = ::work)
@@ -314,17 +327,22 @@ object TransDb {
         batch
     }
 
-    fun again(w: Work) { db.update("work", values("batch" to w.id, "state" to W_WAIT, "message" to "", "at" to System.currentTimeMillis()), "id = ${w.id}", null) }
+    fun again(w: Work) { db.update("work", values("batch" to w.id, "state" to W_WAIT, "message" to "", "made" to "", "draft" to "", "at" to System.currentTimeMillis()), "id = ${w.id}", null) }
 
     fun workDone(id: Long, title: String, uri: String, name: String, live: Boolean, bytes: Long, durMs: Long, subs: String, spans: List<TSpan>, message: String) {
         db.update("work", values("state" to W_DONE, "title" to title, "uri" to uri, "name" to name, "live" to live, "bytes" to bytes, "dur" to durMs, "subs" to subs, "spans" to TransSpans.json(spans),
             "message" to message, "at" to System.currentTimeMillis()), "id = $id", null)
     }
 
-    /** A new done file made from [w] (subtitles drawn in by the quick editor). */
-    fun addDone(w: Work, uri: String, name: String, bytes: Long, subs: String): Long = db.insertOrThrow("work", null, values("batch" to 0L, "url" to w.url, "title" to w.title, "cuts" to TransCuts.json(w.cuts),
+    /** A new done file made from [w] by the quick editor with [e]. */
+    fun addDone(w: Work, uri: String, name: String, bytes: Long, subs: String, e: TEdit): Long = db.insertOrThrow("work", null, values("batch" to 0L, "url" to w.url, "title" to w.title, "cuts" to TransCuts.json(w.cuts),
         "opt" to Dub.optJson(w.opt), "state" to W_DONE, "uri" to uri, "name" to name, "live" to w.live, "bytes" to bytes, "dur" to w.durMs, "subs" to subs, "spans" to TransSpans.json(w.spans),
-        "message" to t("С субтитрами", "With subtitles"), "at" to System.currentTimeMillis()))
+        "message" to t("Из редактора", "From the editor"), "at" to System.currentTimeMillis(), "made" to e.json().toString()))
+
+    fun setDraft(id: Long, subs: String, draft: String) { db.update("work", values("subs" to subs, "draft" to draft), "id = $id", null) }
+
+    /** Translations whose separate sounds and picture may still be needed. */
+    fun bases(): Set<Long> = all("SELECT id, made FROM work") { TEdit.from(it.getString(1))?.base ?: it.getLong(0) }.toSet()
 
     fun setSubs(id: Long, subs: String) { db.update("work", values("subs" to subs), "id = $id", null) }
 
@@ -339,7 +357,7 @@ object TransDb {
     /** Puts a removed row back (undo). */
     fun restoreWork(w: Work) {
         db.insertWithOnConflict("work", null, values("id" to w.id, "batch" to w.batch, "url" to w.url, "title" to w.title, "cuts" to TransCuts.json(w.cuts), "opt" to Dub.optJson(w.opt), "state" to w.state,
-            "message" to w.message, "uri" to w.uri, "name" to w.name, "live" to w.live, "bytes" to w.bytes, "dur" to w.durMs, "subs" to w.subs, "spans" to TransSpans.json(w.spans), "at" to w.at), SQLiteDatabase.CONFLICT_IGNORE)
+            "message" to w.message, "uri" to w.uri, "name" to w.name, "live" to w.live, "bytes" to w.bytes, "dur" to w.durMs, "subs" to w.subs, "spans" to TransSpans.json(w.spans), "at" to w.at, "made" to w.made, "draft" to w.draft), SQLiteDatabase.CONFLICT_IGNORE)
     }
 
     // ---------- journal ----------

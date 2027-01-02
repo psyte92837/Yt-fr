@@ -184,7 +184,10 @@ object DubJob {
             val tell = { s: String -> say(if (works.size > 1) t("Файл ${n + 1} из ${works.size}: ", "File ${n + 1} of ${works.size}: ") + s else s) }
             val part = File(dir, "f$n").also { it.mkdirs() }
             val spans = ArrayList<TSpan>()
-            val pieces = w.cuts.ifEmpty { listOf(TCut(0, durMs, "")) }.map { c -> piece(url, c, w.cuts.isEmpty(), voice, o, part, cancelled, tell, notes).also { stopCheck() } }
+            val cuts = w.cuts.ifEmpty { listOf(TCut(0, durMs, "")) }
+            // the sounds of hours of video are asked for again only when they are really edited
+            val sounds = ArrayList<TransStems.Sounds>().takeIf { cuts.sumOf { it.lenMs } <= TransStems.KEEP_MS }
+            val pieces = cuts.map { c -> piece(url, c, w.cuts.isEmpty(), voice, o, part, cancelled, tell, notes, sounds).also { stopCheck() } }
             var out = pieces[0].first
             if (pieces.size > 1) {
                 tell(t("Соединяю куски…", "Joining the pieces…"))
@@ -193,11 +196,12 @@ object DubJob {
                 pieces.forEach { it.first.delete() }
             } else spans += pieces[0].second
             val subs = TransSpans.place(voice.subs, spans)
+            var clean: File? = null
             val len = spans.last().let { it.atMs + it.toMs - it.fromMs }
             if (o.burn && subs.isNotEmpty()) {
                 val burnt = File(part, "subs.mp4")
                 TransBurn.file(ctx, out, subs, o.style, o.subY, burnt, cancelled) { p -> tell(t("Рисую субтитры", "Drawing the subtitles") + " · $p") }
-                out.delete()
+                clean = out
                 out = burnt
             }
             stopCheck()
@@ -208,6 +212,13 @@ object DubJob {
             val uri = save(ctx, named, o.video)
             TransDb.workDone(w.id, title, uri, named.name, voice.live, bytes, len, TransSubs.json(subs), spans, notes.joinToString("; "))
             TransDb.log(t("Готово: ", "Done: ") + named.name, w.id)
+            // the file is ready: nothing here may spoil it
+            runCatching {
+                TransStems.drop(ctx, w.id)
+                if (sounds != null) TransStems.keepSounds(ctx, w.id, sounds, spans.map { it.atMs }, part, cancelled)
+                clean?.let { TransStems.keepPicture(ctx, w.id, it) }
+                TransStems.prune(ctx, TransDb.bases(), w.id)
+            }.onFailure { if (it is CancellationException) throw it else L.w("dub", "stems: ${it.message}") }
             TransDb.work(w.id)?.let { done += it }
             part.deleteRecursively()
         }
@@ -215,7 +226,7 @@ object DubJob {
     }
 
     /** Piece [c] with the translation laid over, and what part of the video it really holds (it begins at a key frame). */
-    private fun piece(url: String, c: TCut, whole: Boolean, voice: Voice, o: Dub.Opt, dir: File, cancelled: () -> Boolean, say: (String) -> Unit, notes: MutableList<String>): Pair<File, TSpan> {
+    private fun piece(url: String, c: TCut, whole: Boolean, voice: Voice, o: Dub.Opt, dir: File, cancelled: () -> Boolean, say: (String) -> Unit, notes: MutableList<String>, sounds: MutableList<TransStems.Sounds>?): Pair<File, TSpan> {
         val stamp = System.nanoTime()
         var orig: File? = null
         var span = TSpan(c.fromMs, c.toMs, 0)
@@ -238,7 +249,10 @@ object DubJob {
             said = cut
         }
         val mixed = File(dir, "m$stamp.m4a")
-        DubMix.sound(orig.takeIf { withSound && o.sound == Dub.SOUND_OVER }, said, mixed, o, len, skip, cancelled) { p -> say(t("Накладываю перевод", "Laying the translation over") + " · $p/100") }
+        val stems = sounds?.let { TransStems.Sounds(File(dir, "so$stamp.m4a"), File(dir, "sp$stamp.m4a")).also { x -> it += x } }
+        val over = o.sound == Dub.SOUND_OVER
+        DubMix.sound(orig.takeIf { withSound && (over || stems != null) }, said, mixed, if (over) o else o.copy(under = 0, duck = false), len, skip, cancelled,
+            { p -> say(t("Накладываю перевод", "Laying the translation over") + " · $p/100") }, stems)
         if (said != voice.file) said.delete()
         if (!o.video) {
             orig?.delete()
@@ -255,6 +269,44 @@ object DubJob {
         orig.delete()
         mixed.delete()
         return out to span
+    }
+
+    /**
+     * Gets again what the quick editor needs of the finished translation [w] and does not have: the separate sounds (the
+     * voice from Yandex, the original from YouTube) and the clean picture. Worker thread.
+     */
+    fun stems(ctx: Context, w: TransDb.Work, sound: Boolean, picture: Boolean, dir: File, cancelled: () -> Boolean, say: (String) -> Unit) {
+        say(t("Открываю видео…", "Opening the video…"))
+        val info = StudioCutsLoad.patient(w.url, cancelled, say) { StreamInfo.getInfo(ServiceList.YouTube, w.url) }
+        val durMs = info.duration * 1000L
+        val spans = w.spans.ifEmpty { listOf(TSpan(0, durMs, 0)) }
+        val at = spans.map { it.atMs }
+        // the same voice as in the file, and no waiting for subtitles
+        val o = w.opt.copy(voice = if (w.live) Dub.VOICE_LIVE else Dub.VOICE_PLAIN, burn = false)
+        if (sound) {
+            val voice = voice(ctx, DubNet(o, cancelled, say), DubNet.Video(info.id, info.name.orEmpty(), durMs, Dub.spoken(o.source, speech(info))), info, w.url, o, dir, cancelled, say) { TransDb.log(it, w.id) }
+            val sounds = spans.mapIndexed { i, s ->
+                val orig = StudioCutsLoad.patient(w.url, cancelled, say) { n -> BiteLoad.bite(w.url, s.fromMs, s.toMs, true, o.quality, Bite.AUDIO_BEST, File(dir, "a$i"), cancelled, spare = n > 0, progress = say) }.file
+                val cut = File(dir, "v$i.mp3")
+                val whole = s.fromMs == 0L && w.cuts.isEmpty()
+                val skip = if (whole) 0L else Mp3Cut.cut(voice.file, cut, s.fromMs, s.toMs) ?: error(t("В этом месте перевода нет: он короче видео", "There is no translation here: it is shorter than the video"))
+                TransStems.Sounds(File(dir, "so$i.m4a"), File(dir, "sp$i.m4a")).also {
+                    DubMix.sound(orig, if (whole) voice.file else cut, null, o, s.toMs - s.fromMs, skip, cancelled, { p -> say(t("Разделяю звук", "Separating the sounds") + " · $p/100") }, it)
+                    orig.delete()
+                }
+            }
+            TransStems.keepSounds(ctx, w.id, sounds, at, dir, cancelled)
+        }
+        if (picture) {
+            val files = spans.mapIndexed { i, s ->
+                // a little past the key frame the piece begins with, so that rounding does not take the one before it
+                val from = if (s.fromMs > 0) s.fromMs + 50 else 0L
+                StudioCutsLoad.patient(w.url, cancelled, say) { n -> BiteLoad.bite(w.url, from, s.toMs, false, o.quality, Bite.AUDIO_BEST, File(dir, "p$i"), cancelled, spare = n > 0, progress = say) }.file
+            }
+            val out = if (files.size == 1) files[0] else File(dir, "clean.mp4").also { DubMix.join(files, it, cancelled, at) }
+            TransStems.keepPicture(ctx, w.id, out)
+        }
+        TransStems.prune(ctx, TransDb.bases(), w.id)
     }
 
     /** Subtitles of Yandex for a finished file (waits until they are made). Worker thread. */

@@ -142,7 +142,7 @@ object Dub {
      * Lays the voice over the original, block by block. With [duck] the original sinks to [under] while the voice speaks and
      * comes back in its pauses; the gate holds over the gaps between words, so the sound does not pump.
      */
-    class Mixer(private val rate: Int, private val under: Float, private val gain: Float, private val duck: Boolean) {
+    class Mixer(private val rate: Int, @Volatile var under: Float, @Volatile var gain: Float, @Volatile var duck: Boolean) {
         private var level = 1f
         private var quiet = Int.MAX_VALUE / 2
 

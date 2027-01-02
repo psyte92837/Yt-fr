@@ -354,9 +354,10 @@ object TransSubs {
     fun shift(l: List<TSub>, byMs: Long): List<TSub> = l.map { it.copy(fromMs = maxOf(0, it.fromMs + byMs), toMs = it.toMs + byMs) }.filter { it.toMs > it.fromMs }
 }
 
-/** A saved look of subtitles: style of the Studio and the height on the frame. */
-data class TLook(val name: String, val style: String, val y: Float) {
-    fun clean() = copy(name = name.trim().take(40), style = style.takeIf { TextStyles.of(it) != null } ?: "pod_clean", y = if (y.isNaN()) 0.85f else y.coerceIn(0.1f, 0.92f))
+/** A saved look of subtitles: style of the Studio, the height on the frame and the size of the text (1 — as in the style). */
+data class TLook(val name: String, val style: String, val y: Float, val size: Float = 1f) {
+    fun clean() = copy(name = name.trim().take(40), style = style.takeIf { TextStyles.of(it) != null } ?: "pod_clean", y = if (y.isNaN()) 0.85f else y.coerceIn(0.1f, 0.92f),
+        size = if (size.isNaN()) 1f else size.coerceIn(0.5f, 1.8f))
 }
 
 object TransLooks {
@@ -365,11 +366,86 @@ object TransLooks {
         TLook(t("Документальное", "Documentary"), "cine_doc", 0.88f), TLook(t("Новости", "News"), "news_white", 0.86f), TLook("Shorts", "viral_yellow", 0.7f)
     )
 
-    fun json(l: List<TLook>): String = JSONArray().apply { l.forEach { put(JSONObject().put("name", it.name).put("style", it.style).put("y", it.y.toDouble())) } }.toString()
+    fun json(l: List<TLook>): String = JSONArray().apply { l.forEach { put(JSONObject().put("name", it.name).put("style", it.style).put("y", it.y.toDouble()).put("size", it.size.toDouble())) } }.toString()
 
     fun from(s: String): List<TLook> = runCatching {
         val a = JSONArray(s)
-        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { TLook(it.optString("name"), it.optString("style"), it.optDouble("y", 0.85).toFloat()).clean() } }.filter { it.name.isNotEmpty() }
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { TLook(it.optString("name"), it.optString("style"), it.optDouble("y", 0.85).toFloat(), it.optDouble("size", 1.0).toFloat()).clean() } }.filter { it.name.isNotEmpty() }
+    }.getOrDefault(emptyList())
+}
+
+/**
+ * Everything the quick editor changes in a finished translation. Files are always made from the clean picture and the
+ * separate sounds of the translation [base], so an edit of an edit loses nothing.
+ */
+data class TEdit(
+    val base: Long = 0,
+    /** Loudness of the original and of the translation, %. */
+    val under: Int = 20, val gain: Int = 150,
+    /** The original comes back in the pauses of the voice. */
+    val duck: Boolean = true,
+    val subs: Boolean = false, val look: TLook = TLook("", "pod_clean", 0.85f), val areas: List<RArea> = emptyList()
+) {
+    fun clean(durMs: Long) = copy(under = under.coerceIn(0, MAX_UNDER), gain = gain.coerceIn(0, MAX_GAIN), look = look.clean(),
+        areas = areas.filter { durMs <= 0 || it.fromMs < durMs }.take(MAX_AREAS).map { if (durMs > 0) BlurAreas.clean(it, durMs) else it })
+
+    fun sameSound(o: TEdit) = under == o.under && gain == o.gain && (duck == o.duck || under == 100)
+
+    companion object {
+        const val MAX_UNDER = 150
+        const val MAX_GAIN = 300
+        const val MAX_AREAS = 12
+
+        /** What a file made by the translation itself has in it. */
+        fun of(id: Long, o: Dub.Opt) = TEdit(id, if (o.sound == Dub.SOUND_OVER) o.under else 0, o.gain, o.duck, o.burn, TLook("", o.style, o.subY).clean())
+
+        fun from(s: String): TEdit? = runCatching {
+            val o = JSONObject(s)
+            TEdit(o.getLong("base"), o.getInt("under"), o.getInt("gain"), o.optBoolean("duck", true), o.optBoolean("subs"),
+                TLook("", o.optString("style"), o.optDouble("y", 0.85).toFloat(), o.optDouble("size", 1.0).toFloat()).clean(), BlurAreas.from(o.optJSONArray("areas")?.toString()))
+        }.getOrNull()
+    }
+
+    fun json(): JSONObject = JSONObject().put("base", base).put("under", under).put("gain", gain).put("duck", duck).put("subs", subs)
+        .put("style", look.style).put("y", look.y.toDouble()).put("size", look.size.toDouble()).put("areas", JSONArray(BlurAreas.json(areas)))
+}
+
+/** A named set of everything in [TEdit], put on any finished video. */
+data class TTemplate(val name: String, val edit: TEdit)
+
+object TransTemplates {
+    /** "To the end of the video", whatever its length. */
+    const val END = Long.MAX_VALUE / 4
+
+    private fun area(l: Float, t: Float, r: Float, b: Float, k: Float = 0.8f) = RArea(l, t, r, b, 0, END, k)
+
+    /** Ready places to blur: name and area. */
+    fun places(): List<Pair<String, RArea>> = listOf(
+        t("Старые субтитры", "Old subtitles") to area(0.04f, 0.76f, 0.96f, 0.95f),
+        t("Логотип слева вверху", "Logo at the top left") to area(0.02f, 0.03f, 0.22f, 0.16f), t("Справа вверху", "Top right") to area(0.78f, 0.03f, 0.98f, 0.16f),
+        t("Слева внизу", "Bottom left") to area(0.02f, 0.84f, 0.22f, 0.97f), t("Справа внизу", "Bottom right") to area(0.78f, 0.84f, 0.98f, 0.97f)
+    )
+
+    fun builtIn(): List<TTemplate> = listOf(
+        TTemplate(t("Закадровый перевод", "Voice-over"), TEdit(under = 20, gain = 150)),
+        TTemplate(t("Подкаст с субтитрами", "Podcast with subtitles"), TEdit(under = 15, gain = 150, subs = true)),
+        TTemplate(t("Кино", "Film"), TEdit(under = 40, gain = 130, subs = true, look = TLook("", "cine_subs", 0.9f))),
+        TTemplate("Shorts", TEdit(under = 10, gain = 160, subs = true, look = TLook("", "viral_yellow", 0.7f))),
+        TTemplate(t("Закрыть старые субтитры новыми", "Cover the old subtitles with new ones"), TEdit(subs = true, look = TLook("", "pod_clean", 0.855f), areas = listOf(places()[0].second))),
+        TTemplate(t("Только голос перевода", "The translation voice only"), TEdit(under = 0, gain = 150, duck = false)),
+        TTemplate(t("Оригинал с субтитрами", "The original with subtitles"), TEdit(under = 100, gain = 0, duck = false, subs = true))
+    )
+
+    /** [e] as a template: areas up to the end of a [durMs] long video go to the end of any other. */
+    fun make(name: String, e: TEdit, durMs: Long) = TTemplate(name.trim().take(40), e.copy(base = 0, areas = e.areas.map { if (it.toMs >= durMs - 200) it.copy(toMs = END) else it }))
+
+    fun put(x: TTemplate, now: TEdit, durMs: Long): TEdit = x.edit.copy(base = now.base).clean(durMs)
+
+    fun json(l: List<TTemplate>): String = JSONArray().apply { l.forEach { put(it.edit.json().put("name", it.name)) } }.toString()
+
+    fun from(s: String): List<TTemplate> = runCatching {
+        val a = JSONArray(s)
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { o -> TEdit.from(o.toString())?.let { TTemplate(o.optString("name"), it.clean(0)) } } }.filter { it.name.isNotEmpty() }
     }.getOrDefault(emptyList())
 }
 

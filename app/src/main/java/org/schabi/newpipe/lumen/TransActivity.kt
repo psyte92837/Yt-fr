@@ -334,7 +334,7 @@ class TransActivity : LumenBase() {
                 btn(ctx, t("Поделиться", "Share"), primary = true) { go { DubJob.shareIntent(this@TransActivity, w) } },
                 btn(ctx, t("Открыть", "Open"), style = BtnStyle.TONAL) { pl.pause(); go { DubJob.viewIntent(this@TransActivity, w) } }
             )
-            if (w.video) item("edit", t("Субтитры и стиль", "Subtitles and style"), if (w.subs.isEmpty()) t("Можно загрузить у Яндекса", "Can be loaded from Yandex") else t("Править текст, время и вид", "Edit the text, time and look")) { dismiss(); TransEditActivity.open(this@TransActivity, w.id) }
+            item("edit", t("Быстрый редактор", "Quick editor"), if (w.video) t("Субтитры и стиль, размытие, громкость оригинала и перевода, шаблоны", "Subtitles and style, blur, loudness of the original and of the translation, templates") else t("Громкость оригинала и перевода", "Loudness of the original and of the translation")) { dismiss(); TransEditActivity.open(this@TransActivity, w.id) }
             more(this, w, dismiss)
         }
     }

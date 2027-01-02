@@ -137,12 +137,61 @@ class RowList(private val ctx: Context, private val onCheck: (Long, Boolean) -> 
     fun scrollTo(position: Int) = (view.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position, view.height / 3)
 }
 
+/** Mixes the "pair" of [TransStems] (original left, voice right) while it plays, with the same rules as the finished file. */
+class PairMixer : com.google.android.exoplayer2.audio.BaseAudioProcessor() {
+    /** The next file is such a pair; set before the player opens it. */
+    @Volatile var on = false
+    @Volatile private var set = Triple(0.2f, 1.5f, true)
+    private var mixer: Dub.Mixer? = null
+    private var x = FloatArray(0)
+    private var y = FloatArray(0)
+    private var z = FloatArray(0)
+
+    fun volumes(e: TEdit) {
+        set = Triple(e.under / 100f, e.gain / 100f, e.duck)
+    }
+
+    override fun onConfigure(f: com.google.android.exoplayer2.audio.AudioProcessor.AudioFormat): com.google.android.exoplayer2.audio.AudioProcessor.AudioFormat =
+        if (on && f.channelCount == 2 && f.encoding == com.google.android.exoplayer2.C.ENCODING_PCM_16BIT) f else com.google.android.exoplayer2.audio.AudioProcessor.AudioFormat.NOT_SET
+
+    override fun onFlush() {
+        mixer = null
+    }
+
+    override fun queueInput(b: java.nio.ByteBuffer) {
+        val n = b.remaining() / 4
+        if (n == 0) return
+        if (x.size < n * 2) { x = FloatArray(n * 2); y = FloatArray(n * 2); z = FloatArray(n * 2) }
+        for (i in 0 until n) {
+            val l = b.short / 32768f
+            val r = b.short / 32768f
+            x[2 * i] = l
+            x[2 * i + 1] = l
+            y[2 * i] = r
+            y[2 * i + 1] = r
+        }
+        val (under, gain, duck) = set
+        val m = mixer ?: Dub.Mixer(inputAudioFormat.sampleRate, under, gain, duck).also { mixer = it }
+        m.under = under
+        m.gain = gain
+        m.duck = duck
+        m.mix(x, y, z, n)
+        val out = replaceOutputBuffer(n * 4)
+        for (i in 0 until n * 2) out.putShort((z[i] * 32767f).toInt().coerceIn(-32768, 32767).toShort())
+        out.flip()
+    }
+}
+
 /**
  * A small player of a file: picture (with an overlay that draws over it), play button and a bar of time. [release] must
  * be called when it is not needed.
  */
 class TransPlayer(private val ctx: Context, heightDp: Int = 220) {
-    private val exo: ExoPlayer = ExoPlayer.Builder(ctx).build()
+    private val mixer = PairMixer()
+    private val exo: ExoPlayer = ExoPlayer.Builder(ctx, object : com.google.android.exoplayer2.DefaultRenderersFactory(ctx) {
+        override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean, enableOffload: Boolean): com.google.android.exoplayer2.audio.AudioSink =
+            com.google.android.exoplayer2.audio.DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(mixer)).build()
+    }).build()
     private val surface = TextureView(ctx)
     private var released = false
     private var dragging = false
@@ -223,11 +272,19 @@ class TransPlayer(private val ctx: Context, heightDp: Int = 220) {
         if (size.width <= 0 || size.height <= 0 || fw <= 0 || fh <= 0) return
         val vh = size.height / size.pixelWidthHeightRatio.coerceAtLeast(0.1f)
         val k = minOf(fw.toFloat() / size.width, fh / vh)
-        for (v in listOf(surface, over)) v.layoutParams = FrameLayout.LayoutParams((size.width * k).toInt(), (vh * k).toInt(), Gravity.CENTER)
+        for (v in listOfNotNull(surface, over, layer)) v.layoutParams = FrameLayout.LayoutParams((size.width * k).toInt(), (vh * k).toInt(), Gravity.CENTER)
     }
 
-    fun open(uri: Uri, start: Boolean = false) {
-        exo.setMediaItem(MediaItem.fromUri(uri))
+    /** [pair] — separate sounds to play instead of the sound of the file, see [volumes]; [picture] false — they alone. */
+    fun open(uri: Uri, start: Boolean = false, pair: File? = null, picture: Boolean = true, atMs: Long = 0) {
+        mixer.on = pair != null
+        if (pair == null) exo.setMediaItem(MediaItem.fromUri(uri), atMs)
+        else {
+            val f = com.google.android.exoplayer2.source.ProgressiveMediaSource.Factory(com.google.android.exoplayer2.upstream.DefaultDataSource.Factory(ctx))
+            val sound = f.createMediaSource(MediaItem.fromUri(Uri.fromFile(pair)))
+            exo.setMediaSource(if (!picture) sound else com.google.android.exoplayer2.source.MergingMediaSource(
+                com.google.android.exoplayer2.source.FilteringMediaSource(f.createMediaSource(MediaItem.fromUri(uri)), com.google.android.exoplayer2.C.TRACK_TYPE_VIDEO), sound), atMs)
+        }
         exo.prepare()
         exo.playWhenReady = start
     }
@@ -238,6 +295,32 @@ class TransPlayer(private val ctx: Context, heightDp: Int = 220) {
     }
 
     fun redraw() = over.invalidate()
+
+    fun volumes(e: TEdit) = mixer.volumes(e)
+
+    private var small: android.graphics.Bitmap? = null
+
+    /** The picture shown now, small and reused: for the blur drawn over it. Null while there is none. */
+    fun still(): android.graphics.Bitmap? {
+        if (released || !surface.isAvailable || surface.width <= 0 || surface.height <= 0) return null
+        val w = minOf(360, surface.width)
+        val h = maxOf(2, w * surface.height / surface.width)
+        val b = small?.takeIf { it.width == w && it.height == h } ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { small = it }
+        return surface.getBitmap(b)
+    }
+
+    /** The picture shown now in its full size on the screen. */
+    fun shot(): android.graphics.Bitmap? = if (released || !surface.isAvailable || surface.width <= 0 || surface.height <= 0) null else surface.bitmap
+
+    private var layer: View? = null
+
+    /** Puts [v] over the picture, under what [draw] draws; null takes it away. */
+    fun layer(v: View?) {
+        layer?.let { frame.removeView(it) }
+        layer = v
+        if (v != null) frame.addView(v, 1, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        if (!released) fit(exo.videoSize)
+    }
 
     fun seek(ms: Long) {
         if (released) return

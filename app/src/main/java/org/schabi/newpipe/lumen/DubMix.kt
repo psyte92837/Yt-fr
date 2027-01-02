@@ -210,16 +210,40 @@ object DubMix {
 
     /**
      * Mixes the sound of [orig] (null — there is none or it is not wanted) with [voice] into [dst] (M4A), at most [durMs]
-     * long; the first [skipMs] of the voice are left out. Progress 0..100.
+     * long; the first [skipMs] of the voice are left out. Progress 0..100. [stems] gets the two sounds separately, for the
+     * quick editor. With [pair] the voice is the right channel of a pair made so.
      */
-    fun sound(orig: File?, voice: File, dst: File, o: Dub.Opt, durMs: Long, skipMs: Long, cancelled: () -> Boolean, progress: (Int) -> Unit) {
+    fun sound(
+        orig: File?, voice: File, dst: File?, o: Dub.Opt, durMs: Long, skipMs: Long, cancelled: () -> Boolean, progress: (Int) -> Unit,
+        stems: TransStems.Sounds? = null, pair: Boolean = false
+    ) {
         var a: SoundReader? = null
         var v: SoundReader? = null
-        var w: AacWriter? = null
+        val ws = ArrayList<AacWriter>()
+        fun writer(f: File, rate: Int) = AacWriter(f, rate, Dub.iso3(o.target)).also { ws += it }
         try {
             a = orig?.let { SoundReader(it) }
             v = SoundReader(voice, a?.rate ?: 0)
-            val out = AacWriter(dst, v.rate, Dub.iso3(o.target)).also { w = it }
+            val out = dst?.let { writer(it, v.rate) }
+            var stemOrig: AacWriter? = null
+            var stemPair: AacWriter? = null
+            // beside a finished file the separate sounds are an extra: a phone that cannot make them still gets the file
+            fun extra(f: () -> Unit) {
+                try {
+                    f()
+                } catch (e: Exception) {
+                    if (dst == null || e is CancellationException) throw e
+                    L.w("dub", "separate sounds: ${e.message}")
+                    listOfNotNull(stemOrig, stemPair).forEach { ws -= it; it.close() }
+                    stemOrig = null
+                    stemPair = null
+                    stems?.let { it.orig.delete(); it.pair.delete() }
+                }
+            }
+            if (stems != null) extra {
+                if (a != null) stemOrig = writer(stems.orig, v.rate)
+                stemPair = writer(stems.pair, v.rate)
+            }
             val mix = Dub.Mixer(v.rate, if (a == null) 0f else o.under / 100f, o.gain / 100f, o.duck)
             val x = FloatArray(BLOCK * 2)
             val y = FloatArray(BLOCK * 2)
@@ -239,27 +263,40 @@ object DubMix {
                 val n = minOf(BLOCK.toLong(), total - at).toInt()
                 val k = maxOf(a?.read(x, n) ?: 0, v.read(y, n))
                 if (k == 0) break
-                mix.mix(x, y, z, n)
-                out.write(z, n)
+                if (pair) for (f in 0 until n) y[2 * f] = y[2 * f + 1]
+                if (out != null) {
+                    mix.mix(x, y, z, n)
+                    out.write(z, n)
+                }
+                if (stemPair != null) extra {
+                    stemOrig?.write(x, n)
+                    for (f in 0 until n) {
+                        z[2 * f] = if (a == null) 0f else (x[2 * f] + x[2 * f + 1]) / 2
+                        z[2 * f + 1] = (y[2 * f] + y[2 * f + 1]) / 2
+                    }
+                    stemPair?.write(z, n)
+                }
                 at += n
                 val p = (at * 100 / total).toInt()
                 if (p != last) progress(p)
                 last = p
             }
             if (at == 0L) error(t("В переводе нет звука", "The translation has no sound"))
-            out.finish()
+            out?.finish()
+            if (stemPair != null) extra { stemOrig?.finish(); stemPair?.finish() }
         } finally {
             a?.close()
             v?.close()
-            w?.close()
+            ws.forEach { it.close() }
         }
     }
 
     /**
      * Puts finished pieces of one video one after another into [dst] without encoding; returns where each begins, ms.
-     * The pieces have the same tracks: same stream of YouTube, same sound encoder.
+     * The pieces have the same tracks: same stream of YouTube, same sound encoder. [at] — begin exactly there instead of
+     * one right after another.
      */
-    fun join(files: List<File>, dst: File, cancelled: () -> Boolean): List<Long> {
+    fun join(files: List<File>, dst: File, cancelled: () -> Boolean, at: List<Long>? = null): List<Long> {
         val mux = MediaMuxer(dst.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val starts = ArrayList<Long>()
         try {
@@ -267,7 +304,9 @@ object DubMix {
             var base = 0L
             var buf = java.nio.ByteBuffer.allocate(1 shl 21)
             val info = MediaCodec.BufferInfo()
-            for (f in files) {
+            for ((no, f) in files.withIndex()) {
+                if (at != null) base = at[no] * 1000
+                val end = at?.getOrNull(no + 1)?.let { it * 1000 } ?: Long.MAX_VALUE
                 val ex = MediaExtractor()
                 try {
                     ex.setDataSource(f.absolutePath)
@@ -291,9 +330,10 @@ object DubMix {
                             buf = java.nio.ByteBuffer.allocate(buf.capacity() * 4)
                             size = ex.readSampleData(buf, 0)
                         }
-                        val at = ex.sampleTime.coerceAtLeast(0)
-                        if (at > last[i]) { step[i] = minOf(at - last[i], 100_000L); last[i] = at }
-                        info.set(0, size, base + at, if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                        val ts = ex.sampleTime.coerceAtLeast(0)
+                        if (base + ts >= end) break
+                        if (ts > last[i]) { step[i] = minOf(ts - last[i], 100_000L); last[i] = ts }
+                        info.set(0, size, base + ts, if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                         mux.writeSampleData(out[i], buf, info)
                         ex.advance()
                     }

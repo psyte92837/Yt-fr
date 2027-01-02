@@ -9,63 +9,99 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import java.io.File
 
 /**
- * The quick editor of subtitles of a translated video: lines with their times, the look with templates, a live preview
- * over the picture; the result is a new file in the gallery. The original file is not changed.
+ * The quick editor of a finished translation: text and time of the subtitles, their look, blurred areas, loudness of the
+ * original and of the translation, templates of all that — with a live preview. The result is a new file in the gallery, the
+ * old one is not changed.
  */
 class TransEditActivity : LumenBase() {
     companion object {
         private const val STEP = 200L
         private const val UNDO = 50
+        private const val SUBS = 0
+        private const val LOOK = 1
+        private const val BLUR = 2
+        private const val SOUND = 3
+        private const val TEMPLATES = 4
 
         fun open(ctx: Context, work: Long) = ctx.startActivity(Intent(ctx, TransEditActivity::class.java).putExtra("id", work))
     }
 
+    /** What is on the phone for the preview: the picture ([clean] — nothing is drawn into it) and the separate sounds. */
+    private class Ready(val work: TransDb.Work, val uri: android.net.Uri, val clean: Boolean, val pair: File?, val project: EProject)
+
     private var work: TransDb.Work? = null
+    private var ready: Ready? = null
     private var subs: List<TSub> = emptyList()
-    private val undo = ArrayDeque<List<TSub>>()
-    private var look = TLook("", "pod_clean", 0.85f)
+    private var edit = TEdit()
+    private val undo = ArrayDeque<Pair<List<TSub>, TEdit>>()
     private var player: TransPlayer? = null
     private var list: RowList? = null
-    private var project: EProject? = null
+    private var panel: FrameLayout? = null
+    private var tab = SUBS
     private var blocks: List<EBlock> = emptyList()
     private var painter: StudioEditPainter? = null
     private var painterSize = 0 to 0
-    private var styleBtn: TextView? = null
     private var current = -1
     private var dirty = false
+    private var picked = -1
+    private var areaView: AreaView? = null
+    private var areaAt = -1L
+    private var areaShot = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val c = Col(this)
-        c.working(t("Открываю видео…", "Opening the video…"))
-        page(t("Субтитры", "Subtitles"), c.root)
+        tab = savedInstanceState?.getInt("tab") ?: SUBS
+        load(first = true)
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putInt("tab", tab)
+    }
+
+    /** Reads what is on the phone; not [first] — after the sounds or the picture were loaded, the changes stay. */
+    private fun load(first: Boolean) {
+        if (first) {
+            val c = Col(this)
+            c.working(t("Открываю видео…", "Opening the video…"))
+            page(t("Быстрый редактор", "Quick editor"), c.root)
+        }
         val id = intent.getLongExtra("id", 0)
         Lumen.async({
             val w = TransDb.work(id) ?: error(t("Этого перевода уже нет", "This translation is gone"))
-            val (vw, vh, ms) = size(w)
-            w to EProject("quick", "", vw, vh, ms)
-        }, { err(it) }) { (w, p) ->
+            val pic = if (w.video) TransEditJob.picture(applicationContext, w) else null
+            val uri = pic?.uri ?: TransUi.uri(w)
+            val (vw, vh, ms) = size(w, uri)
+            Ready(w, uri, pic != null, TransStems.pair(applicationContext, w.edit.base), EProject("quick", "", vw, vh, ms))
+        }, { err(it) }) { r ->
             if (isDestroyed) return@async
-            work = w
-            project = p
-            subs = TransSubs.from(w.subs)
-            look = TLook("", w.opt.style, w.opt.subY).clean()
+            ready = r
+            work = r.work
+            if (first) {
+                subs = TransSubs.from(r.work.subs)
+                edit = (TEdit.from(r.work.draft) ?: r.work.edit).clean(r.project.durMs)
+                if (!r.work.video) tab = SOUND
+            }
             build()
         }
     }
 
-    private fun size(w: TransDb.Work): Triple<Int, Int, Long> {
+    private fun size(w: TransDb.Work, uri: android.net.Uri): Triple<Int, Int, Long> {
         val r = android.media.MediaMetadataRetriever()
         try {
-            r.setDataSource(this, TransUi.uri(w))
+            r.setDataSource(this, uri)
             fun n(k: Int) = r.extractMetadata(k)?.toLongOrNull() ?: 0L
             val vw = n(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH).toInt()
             val vh = n(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT).toInt()
+            if (!w.video) return Triple(0, 0, n(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION))
             if (vw <= 0 || vh <= 0) error(t("Видео не открывается", "The video cannot be opened"))
             return Triple(vw, vh, n(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION))
         } finally {
@@ -90,71 +126,269 @@ class TransEditActivity : LumenBase() {
         if (!dirty) return
         dirty = false
         val s = TransSubs.json(subs)
-        Lumen.async({ TransDb.setSubs(w.id, s) }, { L.w("trans", "subs: ${it.message}") }) { }
+        val d = edit.json().toString()
+        Lumen.async({ TransDb.setDraft(w.id, s, d) }, { L.w("trans", "draft: ${it.message}") }) { }
     }
 
     // ---------- screen ----------
 
     private fun build() {
-        val w = work ?: return
+        val r = ready ?: return
+        val w = r.work
+        val at = player?.positionMs ?: 0L
+        player?.release()
+        painter?.close()
+        painter = null
+        areaView = null
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val pl = TransPlayer(this, if (resources.displayMetrics.heightPixels > resources.displayMetrics.widthPixels) 230 else 140)
+        val tall = resources.displayMetrics.heightPixels > resources.displayMetrics.widthPixels
+        val pl = TransPlayer(this, if (!w.video) 72 else if (tall) 230 else 140)
         player = pl
-        pl.open(TransUi.uri(w))
-        pl.draw { canvas, cw, ch, ms -> paint(canvas, cw, ch, ms) }
+        pl.volumes(edit)
+        pl.open(r.uri, pair = r.pair, picture = w.video, atMs = at)
+        if (w.video) pl.draw { canvas, cw, ch, ms -> paint(canvas, cw, ch, ms) }
         pl.onTick = ::follow
         box.addView(pl.view, LinearLayout.LayoutParams(-1, -2))
-        val tools = Col(this).apply { root.setPadding(dp(16), 0, dp(16), 0) }
-        styleBtn = chip(this, styleName(), true) { pickLook() }
-        tools.add(chipScroller(this, listOf(
-            styleBtn!!,
-            chip(this, t("Выше", "Higher")) { move(-0.04f) }, chip(this, t("Ниже", "Lower")) { move(0.04f) },
-            chip(this, t("Раньше", "Earlier")) { change(TransSubs.shift(subs, -STEP)) }, chip(this, t("Позже", "Later")) { change(TransSubs.shift(subs, STEP)) },
-            chip(this, t("Отменить", "Undo")) { undo.removeLastOrNull()?.let { subs = it; changed() } ?: toast(t("Отменять нечего", "Nothing to undo")) }
-        )), 4)
-        box.addView(tools.root, LinearLayout.LayoutParams(-1, -2))
+        if (w.video) box.addView(tabBar(this, listOf(t("Субтитры", "Subtitles"), t("Стиль", "Style"), t("Размытие", "Blur"), t("Громкость", "Loudness"), t("Шаблоны", "Templates")), tab) { tab = it; fill() },
+            LinearLayout.LayoutParams(-1, -2))
+        val p = FrameLayout(this)
+        panel = p
+        box.addView(p, LinearLayout.LayoutParams(-1, 0, 1f))
+        val footer = LinearLayout(this).apply {
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            addView(btn(context, t("Отменить", "Undo"), style = BtnStyle.TEXT) { undone() }, LinearLayout.LayoutParams(-2, -2))
+            addView(btn(context, if (w.video) t("Сохранить новое видео", "Save a new video") else t("Сохранить новый файл", "Save a new file"), primary = true) { export() }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        page(t("Быстрый редактор", "Quick editor"), box, scroll = false, footer = footer, actions = listOf("⋮" to { menu() }))
+        fill()
+        makeBlocks()
+    }
+
+    /** The panel of the tab chosen now. */
+    private fun fill() {
+        val p = panel ?: return
+        val w = work ?: return
+        p.removeAllViews()
+        list = null
+        areaView = null
+        if (w.video) player?.layer(null)
+        fun sheet(f: Col.() -> Unit) = p.addView(ScrollView(this).apply { addView(Col(context).also(f).root) }, FrameLayout.LayoutParams(-1, -1))
+        when (tab) {
+            SUBS -> subsTab(p)
+            LOOK -> sheet { lookTab(this) }
+            BLUR -> sheet { blurTab(this) }
+            SOUND -> sheet { soundTab(this) }
+            else -> sheet { templatesTab(this) }
+        }
+        player?.redraw()
+    }
+
+    /** Shown when the picture on the phone already has something drawn in. */
+    private fun Col.drawnNote() {
+        if (ready?.clean != false) return
+        muted(t("В этом видео субтитры или размытие уже нарисованы. Чтобы видеть новые, загрузите чистую картинку. Без этого Lumen загрузит её сам при сохранении.",
+            "Subtitles or blur are already drawn into this video. To see the new ones, load the clean picture. Otherwise Lumen loads it itself when saving."))
+        button(t("Загрузить чистую картинку", "Load the clean picture"), style = BtnStyle.TONAL) { prepare() }
+    }
+
+    private fun Col.slider(name: String, value: Int, max: Int, onEnd: () -> Unit = {}, onMove: (Int) -> Unit) {
+        val label = add(text(ctx, "$name: $value%", 14f, bold = true), 12)
+        add(SeekBar(ctx).apply {
+            this.max = max
+            progress = value
+            contentDescription = name
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar, x: Int, fromUser: Boolean) {
+                    label.text = "$name: $x%"
+                    if (fromUser) onMove(x)
+                }
+                override fun onStartTrackingTouch(s: SeekBar) { remember() }
+                override fun onStopTrackingTouch(s: SeekBar) = onEnd()
+            })
+        }, 0)
+    }
+
+    private fun subsTab(p: FrameLayout) {
         if (subs.isEmpty()) {
             val c = Col(this)
             c.empty(t("Субтитров пока нет", "No subtitles yet"), t("Яндекс делает их из перевода. Это может занять несколько минут.", "Yandex makes them from the translation. It can take several minutes."),
                 t("Загрузить субтитры", "Load the subtitles")) { fetch() }
-            box.addView(c.root, LinearLayout.LayoutParams(-1, 0, 1f))
-            list = null
-        } else {
-            val l = RowList(this) { i -> line(i.toInt()) }
-            list = l
-            box.addView(l.view, LinearLayout.LayoutParams(-1, 0, 1f))
+            p.addView(c.root, FrameLayout.LayoutParams(-1, -2))
+            return
         }
-        val footer = LinearLayout(this).apply {
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            addView(btn(context, t("Сделать видео с субтитрами", "Make the video with subtitles"), primary = true) { export() }, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        page(t("Субтитры", "Subtitles"), box, scroll = false, footer = footer, actions = listOf("⋮" to { menu() }))
-        changed(first = true)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tools = Col(this).apply { root.setPadding(dp(16), 0, dp(16), 0) }
+        tools.add(chipScroller(this, listOf(
+            chip(this, if (edit.subs) t("Показаны в видео", "Shown in the video") else t("Скрыты в видео", "Hidden in the video"), edit.subs) { set(edit.copy(subs = !edit.subs)); fill() },
+            chip(this, t("Раньше", "Earlier")) { change(TransSubs.shift(subs, -STEP)) }, chip(this, t("Позже", "Later")) { change(TransSubs.shift(subs, STEP)) },
+            chip(this, t("Заменить слово", "Replace a word")) { replace() }
+        )), 4)
+        box.addView(tools.root, LinearLayout.LayoutParams(-1, -2))
+        val l = RowList(this) { i -> line(i.toInt()) }
+        list = l
+        box.addView(l.view, LinearLayout.LayoutParams(-1, 0, 1f))
+        p.addView(box, FrameLayout.LayoutParams(-1, -1))
+        rows()
     }
 
-    private fun styleName() = t("Вид: ", "Look: ") + TextStyles.of(look.style)?.let { if (I18n.ru) it.name else it.nameEn }.orEmpty()
+    private fun lookTab(c: Col) = with(c) {
+        drawnNote()
+        check(t("Субтитры в видео", "Subtitles in the video"), edit.subs) { set(edit.copy(subs = it)) }
+        if (subs.isEmpty()) button(t("Загрузить субтитры", "Load the subtitles"), style = BtnStyle.TONAL) { fetch() }
+        item("text_fields", t("Вид субтитров", "Look of the subtitles"), TextStyles.of(edit.look.style)?.let { if (I18n.ru) it.name else it.nameEn }.orEmpty()) {
+            looks(this@TransEditActivity, edit.look.style) { set(edit.copy(subs = true, look = it.clean())); fill() }
+        }
+        slider(t("Размер", "Size"), (edit.look.size * 100).toInt(), 180, ::makeBlocks) { live(edit.copy(look = edit.look.copy(size = it / 100f).clean())) }
+        slider(t("Высота: 0 — верх, 92 — низ", "Height: 0 — top, 92 — bottom"), (edit.look.y * 100).toInt(), 92, ::makeBlocks) { live(edit.copy(look = edit.look.copy(y = it / 100f).clean())) }
+        button(t("⭐ Сохранить вид как шаблон", "⭐ Save the look as a template"), style = BtnStyle.TEXT) { saveLook() }
+    }
+
+    private fun soundTab(c: Col) = with(c) {
+        slider(t("Оригинал", "Original"), edit.under, TEdit.MAX_UNDER) { live(edit.copy(under = it)) }
+        slider(t("Перевод", "Translation"), edit.gain, TEdit.MAX_GAIN) { live(edit.copy(gain = it)) }
+        check(t("В паузах перевода возвращать громкость оригинала", "Bring the original back in the pauses of the translation"), edit.duck) { set(edit.copy(duck = it)) }
+        chips(listOf(Triple(t("Закадровый", "Voice-over"), 20, 150), Triple(t("Поровну", "Equal"), 100, 100), Triple(t("Только перевод", "Translation only"), 0, 150), Triple(t("Только оригинал", "Original only"), 100, 0)).map { (n, a, b) ->
+            chip(ctx, n, edit.under == a && edit.gain == b) { set(edit.copy(under = a, gain = b)); fill() }
+        })
+        if (ready?.pair == null) {
+            muted(t("Чтобы слышать изменения сразу, нужны отдельные дорожки оригинала и перевода. Без них Lumen загрузит их сам при сохранении.",
+                "To hear the changes at once, the separate sounds of the original and of the translation are needed. Otherwise Lumen loads them itself when saving."))
+            button(t("Загрузить дорожки", "Load the sounds"), style = BtnStyle.TONAL) { prepare() }
+        } else muted(t("Включите видео: изменения слышны сразу. Если менять только громкость, картинка не пережимается.", "Play the video: the changes are heard at once. When only the loudness changes, the picture is not encoded again."))
+    }
+
+    private fun blurTab(c: Col) {
+        val r = ready ?: return
+        val dur = r.project.durMs
+        c.drawnNote()
+        c.muted(t("Проведите пальцем по видео — эта область будет размыта. Тяните область, чтобы сдвинуть, за угол — чтобы изменить размер.",
+            "Draw on the video: that area is blurred. Drag an area to move it, its corner to resize."))
+        c.chips(TransTemplates.places().map { (n, a) -> chip(this, "+ $n") { if (full()) return@chip; set(edit.copy(areas = edit.areas + BlurAreas.clean(a, dur))); picked = edit.areas.lastIndex; fill() } })
+        if (picked !in edit.areas.indices) picked = edit.areas.lastIndex
+        val below = Col(this, 0)
+        val v = AreaView(this)
+        fun controls() {
+            below.clear()
+            if (edit.areas.isNotEmpty()) below.chips(edit.areas.indices.map { n -> chip(this, t("Область ", "Area ") + (n + 1), n == picked) { picked = n; v.picked = n; v.invalidate(); controls() } })
+            val a = edit.areas.getOrNull(picked) ?: return
+            fun put(f: (RArea) -> RArea) {
+                live(edit.copy(areas = edit.areas.mapIndexed { n, x -> if (n == picked) f(x) else x }))
+                v.list = edit.areas.toMutableList()
+                v.invalidate()
+            }
+            val time = below.add(text(this, "", 13f, color = Palette.MUTED), 8)
+            fun show(x: Long, y: Long) { time.text = t("Размыта с ", "Blurred from ") + StudioEdit.clock(x) + t(" до ", " to ") + StudioEdit.clock(y) }
+            show(a.fromMs, a.toMs)
+            var begun = false
+            below.add(BiteRangeBar(this) { x, y, _, end ->
+                if (!begun) { remember(); begun = true }
+                put { BlurAreas.clean(it.copy(fromMs = x, toMs = y), dur) }
+                show(x, y)
+                if (end) { begun = false; makeBlocks() }
+            }.apply { durMs = dur; set(a.fromMs, a.toMs) }, 0)
+            below.slider(t("Сила размытия", "Blur strength"), (a.k * 100).toInt(), 100, ::makeBlocks) { x -> put { it.copy(k = (x / 100f).coerceAtLeast(0.1f)) } }
+            below.button(t("Убрать область", "Remove the area"), style = BtnStyle.TEXT) {
+                set(edit.copy(areas = edit.areas.filterIndexed { n, _ -> n != picked }))
+                picked = edit.areas.lastIndex
+                fill()
+            }
+        }
+        v.list = edit.areas.toMutableList()
+        v.picked = picked
+        v.durMs = dur
+        v.onPick = { n ->
+            if (v.list.size > TEdit.MAX_AREAS) { v.list.removeAt(v.list.lastIndex); full() }
+            picked = n.coerceAtMost(v.list.lastIndex)
+            v.picked = picked
+            if (v.list != edit.areas) set(edit.copy(areas = v.list.toList()))
+            controls()
+        }
+        areaView = v
+        areaAt = -1
+        player?.layer(v)
+        c.add(below.root, 8)
+        controls()
+    }
+
+    private fun full(): Boolean = (edit.areas.size >= TEdit.MAX_AREAS).also { if (it) toast(t("Областей может быть не больше ${TEdit.MAX_AREAS}", "No more than ${TEdit.MAX_AREAS} areas")) }
+
+    private fun ownTemplates() = TransTemplates.from(Lumen.prefs.getString("trans_templates", "").orEmpty())
+    private fun keepTemplates(l: List<TTemplate>) = Lumen.prefs.edit().putString("trans_templates", TransTemplates.json(l)).apply()
+
+    private fun templatesTab(c: Col) = with(c) {
+        muted(t("Шаблон меняет сразу всё: вид субтитров, размытие и громкости.", "A template changes everything at once: the look of the subtitles, the blur and the loudness."))
+        fun put(x: TTemplate) {
+            set(TransTemplates.put(x, edit, ready?.project?.durMs ?: 0))
+            fill()
+            toast(if (edit.subs && subs.isEmpty()) t("Применено. Субтитры загрузите на первой вкладке", "Applied. Load the subtitles on the first tab") else t("Шаблон применён", "The template is applied"))
+        }
+        fun about(e: TEdit) = listOfNotNull(
+            if (e.subs) TextStyles.of(e.look.style)?.let { if (I18n.ru) it.name else it.nameEn } else t("без субтитров", "no subtitles"),
+            if (e.areas.isEmpty()) null else t("размытие: ", "blur: ") + e.areas.size, t("оригинал ${e.under}%, перевод ${e.gain}%", "original ${e.under}%, translation ${e.gain}%")).joinToString(" · ")
+        button(t("⭐ Сохранить всё как шаблон", "⭐ Save everything as a template"), style = BtnStyle.TONAL) {
+            prompt(t("Название шаблона", "Name of the template"), t("Например: мой канал", "For example: my channel")) { s ->
+                val x = TransTemplates.make(s, edit, ready?.project?.durMs ?: 0)
+                if (x.name.isEmpty()) return@prompt
+                keepTemplates(ownTemplates().filter { it.name != x.name } + x)
+                fill()
+            }
+        }
+        val own = ownTemplates()
+        if (own.isNotEmpty()) h2(t("Мои шаблоны", "My templates"))
+        for (x in own) item("star", x.name, about(x.edit), trail = Trail.Action("delete", t("Удалить шаблон ", "Delete the template ") + x.name) {
+            confirm(t("Удалить шаблон?", "Delete the template?"), x.name, t("Удалить", "Delete"), danger = true) { keepTemplates(ownTemplates() - x); fill() }
+        }) { put(x) }
+        h2(t("Готовые", "Ready ones"))
+        for (x in TransTemplates.builtIn()) item("text_fields", x.name, about(x.edit), trail = Trail.None) { put(x) }
+    }
+
+    // ---------- preview ----------
 
     private fun paint(c: android.graphics.Canvas, w: Int, h: Int, ms: Long) {
+        // nothing new over what is already drawn in
+        if (ready?.clean != true) return
         if (painter == null || painterSize != w to h) {
             painter?.close()
             val dir = File(cacheDir, "looks").also { it.mkdirs() }
             painter = StudioEditPainter(w, h, dir, TransSubs.words(subs), StudioPrefs.accent, StudioEditStore.styleDir(this))
             painterSize = w to h
         }
-        painter?.draw(c, blocks.filter { ms >= it.startMs && ms < it.startMs + it.durMs }, ms)
+        // on the tab of the blur the areas are shown by their own view
+        val shown = blocks.filter { ms >= it.startMs && ms < it.endMs && !(tab == BLUR && StudioEdit.isArea(it)) }
+        painter?.draw(c, shown, ms, if (shown.any { it.blur > 0f }) player?.still() else null)
+    }
+
+    private fun remember() {
+        undo.addLast(subs to edit)
+        if (undo.size > UNDO) undo.removeFirst()
+    }
+
+    /** A change that ends later (a slider being moved): no undo step, no new blocks. */
+    private fun live(e: TEdit) {
+        edit = e
+        dirty = true
+        player?.volumes(e)
+    }
+
+    private fun set(e: TEdit) {
+        remember()
+        live(e)
+        makeBlocks()
     }
 
     private fun change(l: List<TSub>) {
-        undo.addLast(subs)
-        if (undo.size > UNDO) undo.removeFirst()
+        remember()
         subs = l
         dirty = true
-        changed()
+        if (l.isEmpty()) fill() else rows()
+        makeBlocks()
     }
 
-    private fun changed(first: Boolean = false) {
-        if (!first) dirty = true
-        rows()
+    private fun undone() {
+        val (s, e) = undo.removeLastOrNull() ?: return toast(t("Отменять нечего", "Nothing to undo"))
+        subs = s
+        live(e)
+        fill()
         makeBlocks()
     }
 
@@ -162,10 +396,11 @@ class TransEditActivity : LumenBase() {
 
     /** Captions of hours of speech take a moment: away from the screen. */
     private fun makeBlocks() {
-        val p = project ?: return
+        val p = ready?.project ?: return
+        if (work?.video != true) return
         val n = ++made
-        val (s, l) = subs to look
-        Lumen.async({ TransBurn.blocks(p, s, l.style, l.y) }, { err(it) }) {
+        val (s, e) = subs to edit
+        Lumen.async({ TransBurn.blocks(p, s, e) }, { err(it) }) {
             if (isDestroyed || n != made) return@async
             painter?.close()
             painter = null
@@ -181,26 +416,18 @@ class TransEditActivity : LumenBase() {
         })
     }
 
-    /** Marks the line being said. */
+    /** Marks the line being said and gives the tab of the blur the picture shown now. */
     private fun follow(ms: Long) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        // a little later the same place is taken again: after a jump the picture comes with a delay
+        areaView?.let { v -> if ((ms != areaAt || v.frame == null || now - areaShot > 1000) && now - areaShot > 200) player?.shot()?.let { areaAt = ms; areaShot = now; v.frame = it } }
+        if (list == null) return
         var i = subs.binarySearchBy(ms) { it.fromMs }
         if (i < 0) i = -i - 2
-        if (i < 0 || ms >= subs[i].toMs) return
-        if (i == current) return
+        if (i < 0 || i == current || ms >= subs[i].toMs) return
         current = i
         rows()
         list?.scrollTo(i)
-    }
-
-    private fun move(d: Float) {
-        look = look.copy(y = look.y + d).clean()
-        makeBlocks()
-    }
-
-    private fun pickLook() = looks(this, look.style) {
-        look = it.clean()
-        styleBtn?.text = styleName()
-        makeBlocks()
     }
 
     // ---------- one line ----------
@@ -246,20 +473,32 @@ class TransEditActivity : LumenBase() {
     // ---------- menu ----------
 
     private fun menu() {
-        val items = listOf<Pair<String, () -> Unit>>(
-            t("⭐ Сохранить вид как шаблон", "⭐ Save the look as a template") to { saveLook() },
-            t("🔍 Заменить слово везде", "🔍 Replace a word everywhere") to { replace() },
-            t("📤 Отправить субтитры (SRT)", "📤 Share the subtitles (SRT)") to { srt() },
-            t("🔄 Загрузить субтитры Яндекса заново", "🔄 Load the subtitles of Yandex again") to {
+        val items = listOfNotNull<Pair<String, () -> Unit>>(
+            t("↩️ Вернуть всё как в файле", "↩️ Back to what is in the file") to { work?.let { set(it.edit.clean(ready?.project?.durMs ?: 0)); fill() } },
+            (t("📤 Отправить субтитры (SRT)", "📤 Share the subtitles (SRT)") to { srt() }).takeIf { work?.video == true },
+            (t("🔄 Загрузить субтитры Яндекса заново", "🔄 Load the subtitles of Yandex again") to {
                 if (subs.isEmpty()) fetch() else confirm(t("Загрузить заново?", "Load again?"), t("Ваши правки текста заменятся", "Your edits of the text will be replaced"), t("Загрузить", "Load")) { fetch() }
-            },
-            t("✏️ Открыть в полном редакторе", "✏️ Open in the full editor") to { full() }
+            }).takeIf { work?.video == true },
+            (t("✏️ Открыть в полном редакторе", "✏️ Open in the full editor") to { studio() }).takeIf { work?.video == true },
+            t("🧹 Освободить место", "🧹 Free up space") to { clean() }
         )
-        Dlg(this).setTitle(t("Субтитры", "Subtitles")).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+        Dlg(this).setTitle(t("Быстрый редактор", "Quick editor")).setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+    }
+
+    private fun clean() {
+        val app = applicationContext
+        Lumen.async({ TransStems.total(app) }, { err(it) }) { n ->
+            if (n == 0L) return@async toast(t("Занятого места нет", "Nothing is taken"))
+            confirm(t("Удалить дорожки редактора?", "Delete the sounds of the editor?"), t("Освободится ${n shr 20} МБ. Готовые видео останутся, а дорожки Lumen загрузит снова, когда понадобятся.",
+                "Frees ${n shr 20} MB. The finished videos stay, and Lumen loads the sounds again when they are needed."), t("Удалить", "Delete"), danger = true) {
+                if (BgTasks.running().any { it.key.startsWith("transedit:") || it.key.startsWith("transstems:") || it.key.startsWith(DubJob.PREFIX) }) return@confirm toast(t("Дождитесь конца работы в фоне", "Wait until the background work ends"))
+                Lumen.async({ TransStems.clear(app) }, { err(it) }) { load(first = false) }
+            }
+        }
     }
 
     private fun saveLook() = prompt(t("Название шаблона", "Name of the template"), t("Например: мой канал", "For example: my channel")) { s ->
-        val l = look.copy(name = s).clean()
+        val l = edit.look.copy(name = s).clean()
         if (l.name.isEmpty()) return@prompt
         val own = TransLooks.from(Lumen.prefs.getString("trans_looks", "").orEmpty()).filter { it.name != l.name }
         Lumen.prefs.edit().putString("trans_looks", TransLooks.json(own + l)).apply()
@@ -293,20 +532,35 @@ class TransEditActivity : LumenBase() {
         }, { err(it) }) {
             if (isDestroyed) return@run
             if (it.isEmpty()) return@run toast(t("У Яндекса нет субтитров для этого видео", "Yandex has no subtitles for this video"))
+            remember()
             subs = it
-            player?.release()
-            build()
+            live(edit.copy(subs = true))
+            fill()
+            makeBlocks()
         }
         toast(t("Загружаю, ход виден в уведомлении", "Loading, the progress is in the notification"))
     }
 
-    private fun full() {
+    /** Loads the separate sounds and the clean picture for the preview. */
+    private fun prepare() {
         val w = work ?: return
-        val (s, l) = subs to look
-        BgTasks.run(applicationContext, "transfull:${w.id}", t("Открываю в редакторе", "Opening in the editor"), BgTasks.reopen(this), {
-            val p = StudioEditStore.create(applicationContext, TransUi.uri(w))
+        val app = applicationContext
+        val key = "transstems:${w.edit.base}"
+        if (BgTasks.has(key)) return toast(t("Уже загружаю", "Loading already"))
+        TransActivity.askNotifications(this)
+        BgTasks.run(app, key, t("Дорожки: ", "Sounds: ") + w.head.take(40), BgTasks.reopen(this), { task ->
+            TransEditJob.prepare(app, w, { task.cancelled }) { s -> task.beat(); BgTasks.progress(key, s) }
+        }, { err(it) }) { if (!isDestroyed) load(first = false) }
+        toast(t("Загружаю, ход виден в уведомлении", "Loading, the progress is in the notification"))
+    }
+
+    private fun studio() {
+        val r = ready ?: return
+        val (s, e) = subs to edit
+        BgTasks.run(applicationContext, "transfull:${r.work.id}", t("Открываю в редакторе", "Opening in the editor"), BgTasks.reopen(this), {
+            val p = StudioEditStore.create(applicationContext, r.uri)
             File(StudioEditStore.dir(applicationContext, p.id), StudioEditStore.WORDS).writeText(StudioMix.wordsJson(TransSubs.words(s)))
-            StudioEditStore.save(applicationContext, p.copy(blocks = TransBurn.blocks(p, s, l.style, l.y)))
+            StudioEditStore.save(applicationContext, if (r.clean) p.copy(blocks = TransBurn.blocks(p, s, e)) else p)
             p.id
         }, { err(it) }) { StudioEditorActivity.openProject(this, it) }
         toast(t("Копирую видео в редактор…", "Copying the video to the editor…"))
@@ -314,32 +568,25 @@ class TransEditActivity : LumenBase() {
 
     private fun export() {
         val w = work ?: return
-        if (subs.isEmpty()) return toast(t("Сначала загрузите субтитры", "Load the subtitles first"))
-        keep()
+        val (s, e) = subs to edit
+        if (e.subs && s.isEmpty() && w.video) return toast(t("Сначала загрузите субтитры или выключите их на вкладке «Стиль»", "Load the subtitles first or switch them off on the tab \"Style\""))
+        if (e.under == 0 && e.gain == 0) return toast(t("Обе громкости на нуле", "Both volumes are zero"))
         val app = applicationContext
-        val (s, l) = subs to look
-        val key = "transburn:${w.id}"
-        if (BgTasks.has(key)) return toast(t("Это видео уже собирается", "This video is being made already"))
+        val key = "transedit:${w.id}"
+        if (BgTasks.has(key)) return toast(t("Этот файл уже собирается", "This file is being made already"))
+        if (BgTasks.has("transstems:${w.edit.base}")) return toast(t("Дождитесь загрузки дорожек", "Wait until the sounds are loaded"))
+        dirty = true
+        keep()
         TransActivity.askNotifications(this)
-        val name = t("Видео с субтитрами: ", "Video with subtitles: ") + w.head.take(40)
+        val name = t("Редактор: ", "Editor: ") + w.head.take(40)
         BgTasks.run(app, key, name, TransActivity.intent(app, TransActivity.GALLERY), { task ->
-            val dir = File(File(app.externalCacheDir ?: app.cacheDir, "dub"), "burn_${w.id}_${System.currentTimeMillis()}").also { it.mkdirs() }
             try {
-                BgTasks.progress(key, t("Открываю видео…", "Opening the video…"))
-                val src = File(dir, "src.mp4")
-                (app.contentResolver.openInputStream(TransUi.uri(w)) ?: error(t("Видео не открывается", "The video cannot be opened"))).use { i -> src.outputStream().use { i.copyTo(it, 1 shl 16) } }
-                val out = File(dir, w.name.removeSuffix(".mp4") + "_sub.mp4")
-                TransBurn.file(app, src, s, l.style, l.y, out, { task.cancelled }) { p -> task.beat(); BgTasks.progress(key, t("Рисую субтитры", "Drawing the subtitles") + " · $p") }
-                BgTasks.checkpoint()
-                TransDb.addDone(w, DubJob.save(app, out, true), out.name, out.length(), TransSubs.json(s))
-                TransDb.log(t("Готово: ", "Done: ") + out.name, w.id)
-            } catch (e: Throwable) {
-                if (e !is java.util.concurrent.CancellationException) TransDb.log("$name: ${e.message}", w.id, bad = true)
-                throw e
-            } finally {
-                dir.deleteRecursively()
+                TransEditJob.make(app, w, e, s, { task.cancelled }) { p -> task.beat(); BgTasks.progress(key, p) }
+            } catch (x: Throwable) {
+                if (x !is java.util.concurrent.CancellationException) TransDb.log("$name: ${x.message}", w.id, bad = true)
+                throw x
             }
-        }, { err(it) }) { if (!isDestroyed) snack(t("Видео с субтитрами готово", "The video with subtitles is ready"), t("Галерея", "Gallery")) { startActivity(TransActivity.intent(this, TransActivity.GALLERY)) } }
+        }, { err(it) }) { if (!isDestroyed) snack(t("Новый файл готов", "The new file is ready"), t("Галерея", "Gallery")) { startActivity(TransActivity.intent(this, TransActivity.GALLERY)) } }
         toast(t("Собираю в фоне, ход виден в уведомлении", "Made in the background, the progress is in the notification"))
     }
 }

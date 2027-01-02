@@ -174,6 +174,51 @@ class TransTest {
     }
 
     @Test
+    fun editKeepsEverythingAndKnowsWhatChanged() {
+        val e = TEdit(7, 35, 180, false, true, TLook("", "cine_subs", 0.5f, 1.3f), listOf(RArea(0.1f, 0.2f, 0.5f, 0.6f, 1000, 5000, 0.5f)))
+        assertEquals(e, TEdit.from(e.json().toString()))
+        assertEquals(null, TEdit.from(""))
+        assertTrue(e.sameSound(e.copy(subs = false)))
+        assertFalse(e.sameSound(e.copy(under = 36)))
+        // at full loudness there is nothing to bring back in the pauses
+        assertTrue(e.copy(under = 100, duck = true).sameSound(e.copy(under = 100, duck = false)))
+        assertEquals(0, TEdit.of(1, Dub.Opt(sound = Dub.SOUND_ONLY)).under)
+        assertEquals(20, TEdit.of(1, Dub.Opt()).under)
+        val wild = TEdit(under = 999, gain = -5, areas = listOf(RArea(0f, 0f, 1f, 1f, 9000, 9500))).clean(8000)
+        assertEquals(TEdit.MAX_UNDER, wild.under)
+        assertEquals(0, wild.gain)
+        assertTrue(wild.areas.isEmpty())
+    }
+
+    @Test
+    fun templateFitsAnyLength() {
+        val made = TransTemplates.make(" Мой ", TEdit(base = 9, areas = listOf(RArea(0.1f, 0.1f, 0.3f, 0.3f, 0, 60_000), RArea(0.5f, 0.5f, 0.9f, 0.9f, 1000, 2000))), 60_000)
+        val back = TransTemplates.from(TransTemplates.json(listOf(made)))
+        assertEquals(listOf(made), back)
+        val put = TransTemplates.put(back[0], TEdit(base = 3), 200_000)
+        assertEquals(3L, put.base)
+        assertEquals(listOf(200_000L, 2000L), put.areas.map { it.toMs })
+        for (x in TransTemplates.builtIn()) {
+            assertNotNull(x.name, TextStyles.of(x.edit.look.style))
+            assertTrue(x.edit.under + x.edit.gain > 0)
+        }
+    }
+
+    @Test
+    fun blurGoesUnderTheSubtitlesAndSizeWidensThem() {
+        val p = EProject("x", "", 1280, 720, 10_000)
+        val subs = listOf(TSub(0, 2000, "Привет, мир"))
+        val e = TEdit(subs = true, areas = listOf(TransTemplates.places()[0].second))
+        val b = TransBurn.blocks(p, subs, e)
+        assertTrue(StudioEdit.isArea(b.first()) && EditCaptions.isSub(b.last()))
+        assertEquals(10_000L, b.first().endMs)
+        assertEquals(b.size, b.map { it.id }.toSet().size)
+        val small = TransBurn.blocks(p, subs, e.copy(look = e.look.copy(size = 0.6f)))
+        assertTrue(small.last().w < b.last().w)
+        assertEquals(1, TransBurn.blocks(p, subs, e.copy(subs = false)).size)
+    }
+
+    @Test
     fun plainTextOfHtml() {
         assertEquals("a & b\n<c> 'd'", TransFile.plain("a &amp; b<br/>&lt;c&gt; &#39;d&#x27;"))
         assertFalse("<" in TransFile.plain("<script>x</script>"))

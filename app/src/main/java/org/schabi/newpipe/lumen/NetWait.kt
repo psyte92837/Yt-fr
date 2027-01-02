@@ -34,6 +34,9 @@ object NetWait {
 
     fun message(e: Throwable): String = if (isDrop(e)) t("Интернет оборвался и долго не возвращался. Нажмите «Повторить» в истории.", "The internet was lost and did not come back for long. Tap \"Retry\" in the history.") else YtBlock.message(e)
 
+    /** The same in short, for a question asked from a screen. */
+    fun reason(e: Throwable): String = if (isDrop(e)) t("нет связи", "no connection") else YtBlock.message(e).take(200)
+
     fun online(): Boolean = try {
         val cm = Lumen.app.getSystemService(android.net.ConnectivityManager::class.java)
         cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true

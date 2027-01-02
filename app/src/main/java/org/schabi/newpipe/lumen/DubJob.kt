@@ -163,6 +163,7 @@ object DubJob {
         val durMs = info.duration * 1000L
         if (info.streamType == StreamType.LIVE_STREAM || info.streamType == StreamType.AUDIO_LIVE_STREAM || durMs <= 0)
             error(t("Прямой эфир перевести в файл нельзя — дождитесь записи", "A live stream cannot be translated into a file — wait for its recording"))
+        runCatching { keepMeta(info) }.onFailure { L.w("dub", "meta: ${it.message}") }
         if (durMs > Dub.MAX_MS) error(t("Яндекс переводит видео до 4 часов", "Yandex translates videos up to 4 hours"))
         val from = Dub.spoken(o.source, speech(info))
         if (from == o.target) error(t("Речь в видео уже на этом языке. Если это не так, укажите язык видео в настройках перевода.",
@@ -315,6 +316,17 @@ object DubJob {
         val all = TransSubs.fromYandex(DubNet(w.opt, cancelled, say).subs(DubNet.Video(info.id, w.title, info.duration * 1000L, Dub.spoken(w.opt.source, speech(info))), wait = true))
         return TransSpans.place(all, w.spans.ifEmpty { listOf(TSpan(0, info.duration * 1000L, 0)) })
     }
+
+    private fun keepMeta(i: StreamInfo): TMeta {
+        val m = TMeta(i.name.orEmpty(), i.uploaderName.orEmpty(), i.uploaderUrl.orEmpty(), i.uploaderSubscriberCount, i.viewCount, i.likeCount,
+            i.uploadDate?.instant?.toEpochMilli()?.let { Fmt.date(it) } ?: i.textualUploadDate.orEmpty(), i.duration * 1000L, speech(i), i.category.orEmpty(), i.tags.orEmpty(),
+            i.description?.content.orEmpty(), System.currentTimeMillis())
+        TransDb.setMeta(i.id, m)
+        return m
+    }
+
+    /** Asks YouTube about the source of [w] now. Worker thread. */
+    fun meta(w: TransDb.Work): TMeta = keepMeta(StreamInfo.getInfo(ServiceList.YouTube, w.url))
 
     /** Languages YouTube itself names for the speech: of the original track, otherwise of the automatic captions. */
     private fun speech(info: StreamInfo): List<String> =

@@ -195,6 +195,7 @@ class SettingsActivity : LumenBase() {
             "kmap_aspect" to t("Карта знаний · сводка по ветке", "Knowledge map · branch summary"),
             KMap.GAPS to t("Карта знаний · пробелы в знаниях", "Knowledge map · knowledge gaps"),
             KMap.PATH to t("Карта знаний · путь обучения", "Knowledge map · learning path"),
+            TransPromoUi.TASK to t("Переводы · название и описание", "Translations · title and description"),
             "ideas_queries" to t("Идеи для бизнеса · подбор запросов", "Business ideas · queries"),
             "ideas_digest" to t("Идеи для бизнеса · сводка", "Business ideas · digest"),
             "ideas_translate" to t("Идеи для бизнеса · перевод запросов", "Business ideas · query translation"),

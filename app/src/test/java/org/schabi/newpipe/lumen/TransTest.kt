@@ -226,6 +226,44 @@ class TransTest {
     }
 
     @Test
+    fun factsOfTheSource() {
+        val m = TMeta("Имя", "Канал", "https://www.youtube.com/channel/UC1", 999, 1_234_567, -1, "01.02.2026", 65_000, listOf("es"), "", listOf("a", "b"), "0:00 x", 5)
+        assertEquals(m, TMeta.from(m.json()))
+        assertEquals(null, TMeta.from(""))
+        val l = TransFacts.source(m, "abc", { "<$it>" }, { "N" })
+        // hidden likes and an empty category are left out
+        assertFalse(l.any { it.symbol == "thumb_up" || it.symbol == "folder" })
+        assertEquals("N (1 234 567)" to "1234567", l.first { it.symbol == "visibility" }.let { it.show to it.copy })
+        assertEquals("999", l.first { it.symbol == "group" }.show)
+        assertEquals("<es>", l.first { it.symbol == "language" }.show)
+        assertEquals("https://www.youtube.com/watch?v=abc&t=61s", TransFacts.link("abc", 61_500))
+        assertEquals(l.size, TransFacts.text(l).lines().size)
+    }
+
+    @Test
+    fun textsForPublishing() {
+        val long = "слово ".repeat(30)
+        val tags = (1..80).joinToString(",") { "\"#тег номер $it\"" }
+        val p = TPromo.from("Вот: {\"titles\":[\"Раз\",\"раз\",\"$long\"],\"descriptions\":[\"Текст\",\"Есть #Мир\"],\"tags\":[$tags],\"hashtags\":[\"мир\",\"#два слова\"],\"covers\":[],\"comment\":\"?\"}")!!
+        assertEquals(2, p.titles.size)
+        assertTrue(p.titles.all { it.length <= TPromo.TITLE })
+        assertTrue(p.tagLine.length <= TPromo.TAGS && p.tags.size > 10 && p.tags[0] == "тег номер 1")
+        assertEquals(listOf("#мир", "#дваслова"), p.hashtags)
+        assertTrue(p.description(0).endsWith("#мир #дваслова"))
+        assertEquals("Есть #Мир", p.description(1))
+        assertEquals(p, TPromo.from(p.json()))
+        assertEquals(null, TPromo.from("{}"))
+
+        val subs = (0 until 5000).map { TSub(it * 1000L, it * 1000L + 900, "фраза {lang} $it") }
+        val data = TPromo.data("Тема", null, "https://y", 5_000_000, subs)
+        assertTrue(data.length < 16_000)
+        // the end of the video is there too
+        assertTrue(data.lines().last { it.isNotBlank() }.substringAfterLast(' ').toInt() > 4900)
+        val q = TPromo.prompt(TPromo.PROMPT, "русский", data, "")
+        assertTrue(q.contains("Пиши на языке: русский") && q.contains("фраза {lang} 0") && !q.contains("{data}") && !q.contains("{wish}"))
+    }
+
+    @Test
     fun plainTextOfHtml() {
         assertEquals("a & b\n<c> 'd'", TransFile.plain("a &amp; b<br/>&lt;c&gt; &#39;d&#x27;"))
         assertFalse("<" in TransFile.plain("<script>x</script>"))

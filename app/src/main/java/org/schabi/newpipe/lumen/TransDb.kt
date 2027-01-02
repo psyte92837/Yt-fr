@@ -76,7 +76,10 @@ object TransDb {
 
     private const val LOG_KEEP = 3000
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 2) {
+    private const val META = "CREATE TABLE meta(vid TEXT PRIMARY KEY, json TEXT NOT NULL)"
+    private const val PROMO = "CREATE TABLE promo(work INTEGER NOT NULL, lang TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(work, lang))"
+
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 3) {
         override fun onConfigure(db: SQLiteDatabase) {
             db.setForeignKeyConstraintsEnabled(true)
         }
@@ -95,11 +98,17 @@ object TransDb {
                 "CREATE VIRTUAL TABLE topic_fts USING fts4(title, tokenize=unicode61)",
                 "CREATE TRIGGER topic_gone BEFORE DELETE ON topic BEGIN DELETE FROM topic_fts WHERE docid = old.id; END",
                 "CREATE TABLE work(id INTEGER PRIMARY KEY, batch INTEGER NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, cuts TEXT NOT NULL, opt TEXT NOT NULL, state INTEGER NOT NULL, message TEXT NOT NULL DEFAULT '', uri TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', live INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, dur INTEGER NOT NULL DEFAULT 0, subs TEXT NOT NULL DEFAULT '', spans TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, made TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '')",
+                META,
+                PROMO,
                 "CREATE TABLE log(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, work INTEGER NOT NULL, bad INTEGER NOT NULL, text TEXT NOT NULL)"
             ).forEach(db::execSQL)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+            if (old < 3) {
+                db.execSQL(META)
+                db.execSQL(PROMO)
+            }
             if (old < 2) {
                 db.execSQL("ALTER TABLE work ADD COLUMN made TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE work ADD COLUMN draft TEXT NOT NULL DEFAULT ''")
@@ -338,6 +347,14 @@ object TransDb {
     fun addDone(w: Work, uri: String, name: String, bytes: Long, subs: String, e: TEdit): Long = db.insertOrThrow("work", null, values("batch" to 0L, "url" to w.url, "title" to w.title, "cuts" to TransCuts.json(w.cuts),
         "opt" to Dub.optJson(w.opt), "state" to W_DONE, "uri" to uri, "name" to name, "live" to w.live, "bytes" to bytes, "dur" to w.durMs, "subs" to subs, "spans" to TransSpans.json(w.spans),
         "message" to t("Из редактора", "From the editor"), "at" to System.currentTimeMillis(), "made" to e.json().toString()))
+
+    /** What is known about the source video [vid]. */
+    fun meta(vid: String): TMeta? = all("SELECT json FROM meta WHERE vid = ?", listOf(vid)) { it.getString(0) }.firstOrNull()?.let { TMeta.from(it) }
+    fun setMeta(vid: String, m: TMeta) { db.insertWithOnConflict("meta", null, values("vid" to vid, "json" to m.json()), SQLiteDatabase.CONFLICT_REPLACE) }
+
+    /** Texts for publishing the translation [work] in [lang]. */
+    fun promo(work: Long, lang: String): TPromo? = all("SELECT json FROM promo WHERE work = $work AND lang = ?", listOf(lang)) { it.getString(0) }.firstOrNull()?.let { TPromo.from(it) }
+    fun setPromo(work: Long, lang: String, p: TPromo) { db.insertWithOnConflict("promo", null, values("work" to work, "lang" to lang, "json" to p.json()), SQLiteDatabase.CONFLICT_REPLACE) }
 
     fun setDraft(id: Long, subs: String, draft: String) { db.update("work", values("subs" to subs, "draft" to draft), "id = $id", null) }
 

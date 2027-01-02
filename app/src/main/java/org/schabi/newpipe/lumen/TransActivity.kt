@@ -335,6 +335,8 @@ class TransActivity : LumenBase() {
                 btn(ctx, t("Открыть", "Open"), style = BtnStyle.TONAL) { pl.pause(); go { DubJob.viewIntent(this@TransActivity, w) } }
             )
             item("edit", t("Быстрый редактор", "Quick editor"), if (w.video) t("Субтитры и стиль, размытие, громкость оригинала и перевода, шаблоны", "Subtitles and style, blur, loudness of the original and of the translation, templates") else t("Громкость оригинала и перевода", "Loudness of the original and of the translation")) { dismiss(); TransEditActivity.open(this@TransActivity, w.id) }
+            item("wand_stars", t("Придумать название и описание", "Write a title and a description"), t("Несколько вариантов, теги и хэштеги от Gemini", "Several variants, tags and hashtags by Gemini")) { dismiss(); TransPromoUi.open(this@TransActivity, w) }
+            facts(this, w)
             more(this, w, dismiss)
         }
     }
@@ -342,7 +344,94 @@ class TransActivity : LumenBase() {
     private fun details(w: TransDb.Work) = bottomSheet(w.head) { dismiss ->
         if (w.message.isNotBlank()) p(w.message)
         muted(w.title.ifBlank { w.url })
+        facts(this, w)
         more(this, w, dismiss)
+    }
+
+    private fun language(code: String) = java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.forLanguageTag(if (I18n.ru) "ru" else "en")).ifBlank { code }
+
+    /** About the finished file itself. */
+    private fun fileFacts(w: TransDb.Work): List<TFact> = if (w.state != TransDb.W_DONE) emptyList() else listOfNotNull(
+        TFact("description", t("Имя файла", "File name"), w.name),
+        TFact("folder", t("Папка", "Folder"), if (w.video) "Movies/Lumen" else "Music/Lumen"),
+        TFact("timer", t("Длительность файла", "Length of the file"), StudioCuts.stamp(w.durMs / 1000 * 1000)).takeIf { w.durMs > 0 },
+        TFact("save", t("Размер", "Size"), "%.1f".format(w.bytes / 1_048_576.0) + t(" МБ", " MB")),
+        TFact("translate", t("Перевод", "Translation"), Dub.langName(w.opt.target) + ", " + if (w.live) t("живой голос Яндекса", "live voice of Yandex") else t("обычный голос Яндекса", "plain voice of Yandex")),
+        TFact("schedule", t("Готов", "Made"), Fmt.dateTime(w.at))
+    ) + w.cuts.map { c -> TFact("content_cut", t("Кусок ", "Piece ") + StudioCuts.stamp(c.fromMs) + " – " + StudioCuts.stamp(c.toMs), c.title, TransFacts.link(w.vid, c.fromMs), TransFacts.link(w.vid, c.fromMs)) }
+
+    /** The card "About the video": a tap on a line copies it, the arrow opens the link. */
+    private fun facts(c: Col, w: TransDb.Work) {
+        var open = false
+        val box = Col(this, 0)
+        var meta: TMeta? = null
+        var problem = ""
+        var busy = false
+        lateinit var show: () -> Unit
+        fun ask(fresh: Boolean) {
+            if (busy) return
+            busy = true
+            problem = ""
+            show()
+            Lumen.async({ (if (fresh) null else TransDb.meta(w.vid)) ?: DubJob.meta(w) }, {
+                busy = false
+                problem = NetWait.reason(it)
+                if (!isDestroyed) show()
+            }) {
+                busy = false
+                meta = it
+                if (!isDestroyed) show()
+            }
+        }
+        fun lines(l: List<TFact>) {
+            for (f in l) box.item(f.symbol, f.name, f.show, trail = if (f.open.isEmpty()) Trail.None else Trail.Action("open_in_new", t("Открыть: ", "Open: ") + f.name) { web(f.open) }) { TransUi.copy(this, f.copy) }
+        }
+        show = {
+            box.clear()
+            box.section(t("О ролике", "About the video"), meta?.let { m ->
+                listOfNotNull(m.channel.ifBlank { null }, if (m.views >= 0) Fmt.num(m.views) + t(" просмотров", " views") else null, if (m.likes >= 0) Fmt.num(m.likes) + t(" лайков", " likes") else null).joinToString(" · ")
+            } ?: if (busy) t("Загружаю данные с YouTube…", "Loading the data from YouTube…") else t("Источник, канал, просмотры, лайки, файл", "Source, channel, views, likes, file"), open, { open = it; show(); if (it && meta == null && w.vid.isNotEmpty()) ask(false) }) {
+                val m = meta
+                val src = if (m == null) listOf(TFact("link", t("Ссылка", "Link"), w.url, open = w.url)) else TransFacts.source(m, w.vid, ::language, Fmt::num)
+                val all = src + fileFacts(w)
+                muted(t("Нажмите на строку, чтобы скопировать. Стрелка открывает ссылку.", "Tap a line to copy it. The arrow opens the link."))
+                box.row(
+                    btn(ctx, t("Копировать всё", "Copy all"), style = BtnStyle.TONAL) { TransUi.copy(this@TransActivity, TransFacts.text(all)) },
+                    btn(ctx, t("Отправить ссылку", "Share the link"), style = BtnStyle.TONAL) { shareText(w.head, w.url) }
+                )
+                if (busy) muted(t("Загружаю данные с YouTube…", "Loading the data from YouTube…"))
+                if (problem.isNotEmpty()) {
+                    muted(t("YouTube не ответил: ", "YouTube did not answer: ") + problem)
+                    box.button(t("Повторить", "Retry"), style = BtnStyle.TEXT) { ask(true) }
+                }
+                lines(src)
+                if (m != null) {
+                    if (m.about.isNotBlank()) {
+                        val about = TransFile.plain(m.about).trim()
+                        box.item("article", t("Описание", "Description"), about.replace('\n', ' ').take(120), trail = Trail.Action("content_copy", t("Копировать описание", "Copy the description")) { TransUi.copy(this@TransActivity, about) }) { showText(t("Описание", "Description"), about) }
+                        val marks = Timecodes.parse(m.about, m.durMs)
+                        if (marks.isNotEmpty()) marks.joinToString("\n") { StudioCuts.stamp(it.fromMs) + " " + it.title }.let { s ->
+                            box.item("view_list", t("Таймкоды автора", "Timecodes of the author"), t("Тем: ", "Topics: ") + marks.size, trail = Trail.Action("content_copy", t("Копировать таймкоды", "Copy the timecodes")) { TransUi.copy(this@TransActivity, s) }) { showText(t("Таймкоды автора", "Timecodes of the author"), s) }
+                        }
+                    }
+                    box.item("image", t("Обложка", "Cover"), t("Копировать ссылку на картинку", "Copy the link of the picture"), trail = Trail.Action("open_in_new", t("Открыть обложку", "Open the cover")) { web("https://i.ytimg.com/vi/${w.vid}/hqdefault.jpg") }) { TransUi.copy(this@TransActivity, "https://i.ytimg.com/vi/${w.vid}/hqdefault.jpg") }
+                }
+                box.h2(t("Файл", "File"))
+                lines(fileFacts(w))
+                if (m != null && !busy) {
+                    muted(t("Просмотры и лайки на ", "Views and likes as of ") + Fmt.dateTime(m.at))
+                    box.button(t("Обновить", "Refresh"), style = BtnStyle.TEXT) { ask(true) }
+                }
+            }
+        }
+        c.add(box.root, 0)
+        show()
+        if (w.vid.isNotEmpty()) ask(false)
+    }
+
+    private fun web(url: String) {
+        player?.pause()
+        go { Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)) }
     }
 
     private fun more(c: Col, w: TransDb.Work, dismiss: () -> Unit) {

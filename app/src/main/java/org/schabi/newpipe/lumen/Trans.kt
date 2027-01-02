@@ -464,6 +464,56 @@ object TransSpans {
     fun place(subs: List<TSub>, spans: List<TSpan>): List<TSub> = spans.flatMap { TransSubs.cut(subs, it.fromMs, it.toMs, it.atMs) }.sortedBy { it.fromMs }
 }
 
+/** What YouTube said about the source video at [at]; numbers are -1 when it does not tell them. */
+data class TMeta(
+    val title: String, val channel: String, val channelUrl: String, val subs: Long, val views: Long, val likes: Long, val date: String,
+    val durMs: Long, val langs: List<String>, val category: String, val tags: List<String>, val about: String, val at: Long
+) {
+    fun json(): String = JSONObject().put("title", title).put("channel", channel).put("channelUrl", channelUrl).put("subs", subs).put("views", views).put("likes", likes)
+        .put("date", date).put("dur", durMs).put("langs", JSONArray(langs)).put("category", category).put("tags", JSONArray(tags)).put("about", about).put("at", at).toString()
+
+    companion object {
+        fun from(s: String): TMeta? = runCatching {
+            val o = JSONObject(s)
+            fun list(k: String) = o.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            TMeta(o.getString("title"), o.optString("channel"), o.optString("channelUrl"), o.optLong("subs", -1), o.optLong("views", -1), o.optLong("likes", -1), o.optString("date"),
+                o.optLong("dur"), list("langs"), o.optString("category"), list("tags"), o.optString("about"), o.optLong("at"))
+        }.getOrNull()
+
+        /** "1 234 567": the exact number, unlike the short one on the screen. */
+        fun exact(n: Long): String = n.toString().reversed().chunked(3).joinToString(" ").reversed()
+    }
+}
+
+/** One line of the card about a video: [copy] is what a tap copies, [open] — a link that can be opened (""). */
+data class TFact(val symbol: String, val name: String, val show: String, val copy: String = show, val open: String = "")
+
+object TransFacts {
+    /** The address of the video at the start of its piece. */
+    fun link(vid: String, fromMs: Long): String = "https://www.youtube.com/watch?v=$vid" + if (fromMs >= 1000) "&t=${fromMs / 1000}s" else ""
+
+    /** [lang] names a language by its code, [num] shortens a number. Unknown things are left out. */
+    fun source(m: TMeta, vid: String, lang: (String) -> String, num: (Long) -> String): List<TFact> {
+        fun count(symbol: String, name: String, n: Long) = if (n < 0) null else TFact(symbol, name, if (n < 1000) "$n" else num(n) + " (" + TMeta.exact(n) + ")", "$n")
+        return listOfNotNull(
+            TFact("movie", t("Название", "Title"), m.title),
+            TFact("link", t("Ссылка", "Link"), link(vid, 0), open = link(vid, 0)),
+            TFact("person", t("Канал", "Channel"), m.channel, open = m.channelUrl).takeIf { m.channel.isNotBlank() },
+            TFact("link", t("Ссылка на канал", "Link to the channel"), m.channelUrl, open = m.channelUrl).takeIf { m.channelUrl.isNotBlank() },
+            count("group", t("Подписчики канала", "Subscribers of the channel"), m.subs),
+            count("visibility", t("Просмотры", "Views"), m.views),
+            count("thumb_up", t("Лайки", "Likes"), m.likes),
+            TFact("schedule", t("Дата выхода", "Published"), m.date).takeIf { m.date.isNotBlank() },
+            TFact("timer", t("Длительность оригинала", "Length of the original"), StudioCuts.stamp(m.durMs)).takeIf { m.durMs > 0 },
+            m.langs.joinToString(", ", transform = lang).takeIf { it.isNotBlank() }?.let { TFact("language", t("Язык оригинала", "Language of the original"), it) },
+            TFact("folder", t("Категория", "Category"), m.category).takeIf { m.category.isNotBlank() },
+            TFact("sell", t("Теги", "Tags"), m.tags.joinToString(", ")).takeIf { m.tags.isNotEmpty() }
+        )
+    }
+
+    fun text(l: List<TFact>): String = l.joinToString("\n") { it.name + ": " + it.show }
+}
+
 /** A piece of a video to translate; the whole video when [toMs] is 0. */
 data class TCut(val fromMs: Long, val toMs: Long, val title: String) {
     val lenMs get() = toMs - fromMs

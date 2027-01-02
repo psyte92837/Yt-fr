@@ -243,6 +243,7 @@ class TransJobActivity : LumenBase() {
             status = working(task.message.ifBlank { t("Ищу видео…", "Looking for videos…") }).first
         } else {
             p(about(x))
+            if (x.waiting + x.running > 0) BgTasks.left?.let { muted(t("Вся очередь: ", "The whole queue: ") + it.first.replaceFirstChar { c -> c.lowercase() }) }
             if (x.total > 0 && x.message.isNotBlank()) muted(x.message)
             JobLogic.nextAt(x.j, x.last).takeIf { it > 0 }?.let { muted(t("Следующий запуск: около ", "Next start: about ") + Fmt.dateTime(maxOf(it, System.currentTimeMillis()))) }
             if (x.j.query.isNotBlank() && x.j.queries.isNotEmpty()) muted(t("Искал: ", "Searched for: ") + x.j.queries.joinToString("; "))

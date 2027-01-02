@@ -403,4 +403,14 @@ class TransTest {
         assertEquals("US", JobLogic.filters(j.copy(country = ""), 0, 10).country)
         assertEquals("", JobLogic.filters(TJob(), 0, 10).country)
     }
+
+    @Test
+    fun whatIsLeft() {
+        assertEquals("", DubLeft.text(0, 1, 0))
+        assertEquals("", DubLeft.text(5, 0, 60_000))
+        assertTrue(DubLeft.text(0, 30, 60_000).let { "30" in it && "·" !in it })
+        // ten files in ten minutes, twenty to go
+        assertTrue(DubLeft.text(10, 20, 600_000).let { "20" in it && "30" in it && Regex("· .* 20 ").containsMatchIn(it) })
+        assertTrue(Regex(" 1 \\S+ 30 ").containsMatchIn(DubLeft.text(2, 9, 20 * 60_000)))
+    }
 }

@@ -147,6 +147,10 @@ object BgTasks {
     @Volatile var history: List<TaskHealth.Entry> = emptyList()
         private set
 
+    /** How much is left of a long queue (the line, the part done): goes first in the notification. */
+    @Volatile var left: Pair<String, Float>? = null
+        set(v) { if (field != v) { field = v; TaskService.refresh() } }
+
     /** Screens that want to know about progress (main thread). */
     val watchers = CopyOnWriteArrayList<() -> Unit>()
 
@@ -435,13 +439,14 @@ class TaskService : Service() {
         val tasks = BgTasks.running()
         val pairs = tasks.map { it.title to it.message }
         val (title, body) = TaskText.summary(pairs)
-        val f = TaskText.fraction(pairs)
+        val left = BgTasks.left
+        val f = left?.second ?: TaskText.fraction(pairs)
         @Suppress("DEPRECATION")
         val b = Notify.builder(this, Notify.CH_PROGRESS)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle(title)
-            .setContentText(body.substringBefore('\n'))
-            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentText(left?.first ?: body.substringBefore('\n'))
+            .setStyle(Notification.BigTextStyle().bigText(listOfNotNull(left?.first, body).joinToString("\n")))
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setProgress(1000, ((f ?: 0f) * 1000).toInt(), f == null)

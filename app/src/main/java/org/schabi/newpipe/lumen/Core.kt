@@ -303,6 +303,12 @@ object Par {
     fun threads(items: Int, max: Int = Settings.parallel): Int = maxOf(1, minOf(items, max))
 
     /**
+     * Workers for reading YouTube when every request goes through [gate]: that one keeps the rate of the settings, and more
+     * workers only fill the time spent on waiting for answers. One by one stays one by one.
+     */
+    val readers: Int get() = Settings.parallel.let { if (it <= 1) 1 else maxOf(6, it) }
+
+    /**
      * Spaces YouTube request starts by requestDelayMs / parallel across all threads, so latency overlaps
      * while the overall rate stays bounded (with parallel = 1 it is the old fixed pause).
      */

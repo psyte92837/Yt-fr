@@ -414,7 +414,7 @@ object Monitoring {
         }
         val existing = Store.videos(pid).keys
         val rejected = WatchFilter.rejected(pid)
-        val found = YouTube.search(queries, f).filter { it.id !in existing && it.id !in rejected }.toMutableList()
+        val found = YouTube.searchAll(queries, f).filter { it.id !in existing && it.id !in rejected }.toMutableList()
         var dropped = 0
         if (p.monitor.aiFilter && found.isNotEmpty()) {
             val (keep, drop) = WatchFilter.apply(p, found, extra)

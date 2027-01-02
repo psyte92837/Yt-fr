@@ -255,7 +255,7 @@ class TransPickActivity : LumenBase() {
             val got = HashMap<String, Long>()
             for ((i, part) in l.chunked(16).withIndex()) {
                 if (mine != turn) break
-                part.zip(Par.map(part) { _, v -> TalkCount.get(v) }).forEach { (v, n) -> if (n != null) got[v] = n }
+                part.zip(Par.map(part, Par.readers) { _, v -> TalkCount.get(v) }).forEach { (v, n) -> if (n != null) got[v] = n }
                 // YouTube does not answer at all: no use in asking for the others
                 if (got.isEmpty()) break
                 Lumen.ui { if (!isDestroyed && mine == turn) say((i + 1) * 16) }

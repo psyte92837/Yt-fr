@@ -306,18 +306,33 @@ object TransJobs {
                 TransDb.log("$what: " + YtBlock.message(e), bad = true)
             }
         }
+        /** Several sources read at once; what they give is taken in their order. */
+        fun parts(l: List<Pair<String, ((String) -> Unit) -> List<Video>>>) {
+            if (l.isEmpty()) return
+            BgTasks.checkpoint()
+            val ready = java.util.concurrent.atomic.AtomicInteger(0)
+            val tell = { s: String -> say(s + if (l.size > 1) t(" · готово ${ready.get()} из ${l.size}", " · ${ready.get()} of ${l.size} done") else "") }
+            val got = Par.map(l, Par.readers) { _, (_, f) -> runCatching { NetWait.run(cancelled, tell) { f(tell) } }.also { ready.incrementAndGet() } }
+            BgTasks.checkpoint()
+            for ((x, r) in l.zip(got)) r?.onSuccess { take(it) }?.onFailure { e ->
+                if (e !is Exception || e is CancellationException || e is InterruptedException) throw e
+                last = e
+                TransDb.log(x.first + ": " + YtBlock.message(e), bad = true)
+            }
+        }
         // a popular video may be far from the newest one
         val deep = (need * 20).coerceIn(300, 2000)
         val (links, names) = TopicLogic.channels(j.channels)
-        val found = names.mapNotNull { n ->
+        val found = Par.map(names, Par.readers) { _, n ->
             BgTasks.checkpoint()
             say(t("Ищу канал: ", "Looking for the channel: ") + n)
             val c = try { NetWait.run(cancelled, say) { NameMatch.pick(n, TransScan.candidates(n)) ?: QueryLang.to(n, j.lang.ifEmpty { "en" }).takeIf { it != n }?.let { NameMatch.pick(it, TransScan.candidates(it)) } } } catch (e: Exception) { if (e is CancellationException || task.cancelled) throw e; last = e; null }
             TransDb.log(n + " → " + (c?.first?.let { it.name + " " + it.url } ?: t("канал не найден", "no channel found")), bad = c == null)
             c?.first?.url
-        }
+        }.filterNotNull()
+        BgTasks.checkpoint()
         /** The list as YouTube itself orders it; the popular ones are read only as far as needed. */
-        fun feed(u: String, shorts: Boolean, top: Boolean): List<Video> {
+        fun feed(u: String, shorts: Boolean, top: Boolean, say: (String) -> Unit): List<Video> {
             val f = ListFeed(u, shorts, top)
             val l = ArrayList<Video>()
             while (!f.ended && l.size < deep) {
@@ -331,11 +346,11 @@ object TransJobs {
             if (j.title.isBlank() && j.query.isBlank() && f.title.isNotBlank()) TransDb.job(id)?.let { if (it.j.title.isBlank()) TransDb.saveJob(id, it.j.copy(title = f.title.take(80))) }
             return l
         }
-        fun channel(u: String): List<Video> = if (ListFeed.isPlaylist(u)) feed(u, false, false) else (when (j.kind) { JobLogic.SHORTS -> listOf(true); JobLogic.VIDEO -> listOf(false); else -> listOf(true, false) }).flatMap { shorts ->
+        fun channel(u: String, say: (String) -> Unit): List<Video> = if (ListFeed.isPlaylist(u)) feed(u, false, false, say) else (when (j.kind) { JobLogic.SHORTS -> listOf(true); JobLogic.VIDEO -> listOf(false); else -> listOf(true, false) }).flatMap { shorts ->
             fun old() = YouTube.importList(u, deep, JobLogic.filters(j, now, deep), stop, shorts = shorts) { n -> cancelled(); say(t("Смотрю канал: $n видео", "Reading the channel: $n videos")) }
             val top = (byViews || j.sort == JobLogic.HOT) && from <= 0
             // ordinary videos have their dates only in the list of the extractor
-            val l = if (!shorts && !top) old() else try { feed(u, shorts, top) } catch (e: Exception) {
+            val l = if (!shorts && !top) old() else try { feed(u, shorts, top, say) } catch (e: Exception) {
                 if (e is CancellationException || e is InterruptedException || task.cancelled || NetWait.isDrop(e) || YtBlock.isBotCheck(e)) throw e
                 TransDb.log(u + ": " + e.message, bad = true)
                 old()
@@ -343,36 +358,36 @@ object TransJobs {
             // the lists of Shorts have no dates: the end of the period is found by a few pages, not by all of them
             if (from <= 0 || l.size < 8 || l.any { it.uploadMs > 0 }) l else l.take(JobLogic.older(l.size, from) { i -> BgTasks.checkpoint(); runCatching { WatchNext.get(l[i].id).uploadMs.takeIf { it > 0 } }.getOrNull() })
         }
-        for (u in (links + found).distinct()) part(u) { channel(u) }
         val q = queries(id, j, say)
+        fun search(l: List<String>, shorts: Boolean): List<Pair<String, ((String) -> Unit) -> List<Video>>> {
+            // the same videos come for different queries, so each is read a little deeper than its share
+            val limit = (need * 9 / maxOf(1, l.size)).coerceIn(60, 800)
+            return l.map { one ->
+                val sf = JobLogic.filters(j, now, limit)
+                if (shorts) t("Поиск шортсов", "Search of Shorts") to { tell ->
+                    ShortsSearch.search(listOf(one), sf, stop, { fits(it) }) { _, s -> cancelled(); tell(t("Ищу шортсы: $s", "Searching Shorts: $s")) }
+                        // the search of Shorts itself keeps quiet about a lost connection
+                        .also { if (it.isEmpty() && !NetWait.online()) throw java.net.UnknownHostException("youtube.com") }
+                } else t("Поиск видео", "Search of videos") to { tell ->
+                    YouTube.search(listOf(one), sf, stop, { !fits(it) }) { _, s -> cancelled(); tell(t("Ищу видео: $s", "Searching videos: $s")) }
+                }
+            }
+        }
+        fun kinds(l: List<String>) = (if (j.kind != JobLogic.VIDEO) search(l, true) else emptyList()) + if (j.kind != JobLogic.SHORTS) search(l, false) else emptyList()
+        parts((links + found).distinct().map { u -> u to { tell: (String) -> Unit -> channel(u, tell) } } + kinds(q))
         if (q.isNotEmpty()) {
-            val sf = JobLogic.filters(j, now, (need * 6).coerceIn(80, 800))
-            fun shorts(q: List<String>) = part(t("Поиск шортсов", "Search of Shorts")) {
-                ShortsSearch.search(q, sf, stop, { fits(it) }) { n, s -> cancelled(); say(t("Ищу шортсы: $n · $s", "Searching Shorts: $n · $s")) }
-                    // the search of Shorts itself keeps quiet about a lost connection
-                    .also { if (it.isEmpty() && !NetWait.online()) throw java.net.UnknownHostException("youtube.com") }
-            }
-            fun videos(q: List<String>) = part(t("Поиск видео", "Search of videos")) {
-                YouTube.search(q, sf, stop, { !fits(it) }) { n, s -> cancelled(); say(t("Ищу видео: $n · $s", "Searching videos: $n · $s")) }
-            }
-            if (j.kind != JobLogic.VIDEO) shorts(q)
-            if (j.kind != JobLogic.SHORTS) videos(q)
             // some of the found will not pass the check of their pages
             val few = { all.size < need * (if (wide) 4 else 2) }
             // one query soon repeats itself: what people ask YouTube about the same brings others
             if (few()) {
                 val more = runCatching { Par.gate(); RecEngine.suggestions(q[0]) }.onFailure { if (it is CancellationException) throw it else L.w("trans", "suggestions: ${it.message}") }.getOrDefault(emptyList())
-                for (s in more.filter { x -> q.none { it.equals(x, true) } }.take(8)) {
-                    if (!few()) break
-                    if (j.kind != JobLogic.VIDEO) shorts(listOf(s))
-                    if (j.kind != JobLogic.SHORTS) videos(listOf(s))
-                }
+                for (l in more.filter { x -> q.none { it.equals(x, true) } }.take(8).chunked(4)) if (few()) parts(kinds(l))
             }
             // the channel of the person or the show itself, when it is surely the one
             if (few() && links.isEmpty() && names.isEmpty()) part(t("Канал по запросу", "Channel of the query")) {
-                NameMatch.pick(q[0], TransScan.candidates(q[0]))?.takeIf { it.second }?.first?.let { c -> channel(c.url) }.orEmpty()
+                NameMatch.pick(q[0], TransScan.candidates(q[0]))?.takeIf { it.second }?.first?.let { c -> channel(c.url, say) }.orEmpty()
             }
-            if (j.kind == JobLogic.SHORTS && all.size < need) videos(q)
+            if (j.kind == JobLogic.SHORTS && all.size < need) parts(search(q, false))
         }
         BgTasks.checkpoint()
         if (all.isEmpty()) last?.let { throw it }
@@ -387,13 +402,13 @@ object TransJobs {
         val good = ArrayList<JobVideo>()
         val of = HashMap<String, Int>()
         var cut: Throwable? = null
-        for (part in order.take(maxOf(PAGES, need * 2)).chunked(8)) {
+        for (part in order.take(maxOf(PAGES, need * 2)).chunked(if (Par.readers > 1) Par.readers * 2 else 8)) {
             if (read >= minOf(blind.size, PAGES / 2) && good.size >= want || cut != null) break
             read += part.size
-            say(t("Проверяю видео: подходит ${minOf(good.size, need)} из $need", "Checking the videos: ${minOf(good.size, need)} of $need fit"))
+            say(t("Проверяю видео: подходит ${minOf(good.size, need)} из $need", "Checking the videos: ${minOf(good.size, need)} of $need fit") + (if (good.size < need) t(", осталось найти ${need - good.size}", ", ${need - good.size} to find") else t(", выбираю лучшие", ", choosing the best")))
             // the pages kept from the last time tell how many views came since
             val was = if (rise) part.associate { it.vid to WatchNext.last(it.vid) } else emptyMap()
-            fun pages() = Par.map(part) { _, v -> WatchNext.get(v.vid, fresh = rise) }
+            fun pages() = Par.map(part, Par.readers) { _, v -> WatchNext.get(v.vid, fresh = rise) }
             var got = pages()
             BgTasks.checkpoint()
             if (got.all { it == null }) try {
@@ -405,7 +420,7 @@ object TransJobs {
                 if (NetWait.isDrop(e) || YtBlock.isBotCheck(e)) { cut = e; continue }
             }
             val talk = if (!j.talks) emptyMap() else part.zip(got).filter { (v, p) -> p != null && JobLogic.why(j, v.copy(views = p.views, sec = p.duration, upMs = p.uploadMs, subs = p.subs), VideoLang.code(p.speech).ifEmpty { QueryLang.script(p.title) }, now).isEmpty() }
-                .map { it.first.vid }.let { l -> l.zip(Par.map(l) { _, x -> TalkCount.get(x) }).mapNotNull { (x, n) -> n?.let { x to it } }.toMap() }
+                .map { it.first.vid }.let { l -> l.zip(Par.map(l, Par.readers) { _, x -> TalkCount.get(x) }).mapNotNull { (x, n) -> n?.let { x to it } }.toMap() }
             BgTasks.checkpoint()
             for ((v0, p) in part.zip(got)) {
                 if (p == null) { out["page"] = (out["page"] ?: 0) + 1; continue }
@@ -437,7 +452,7 @@ object TransJobs {
     /** Stops the search and the translations of the job. */
     fun stop(id: Long, onDone: () -> Unit) {
         finding(id)?.let { BgTasks.stop(it) }
-        Lumen.async({ TransDb.stopJob(id) }, { L.w("trans", "stop: ${it.message}") }) { works -> works.forEach { w -> DubJob.live[w]?.let { BgTasks.stop(it) } }; onDone() }
+        Lumen.async({ TransDb.stopJob(id) }, { L.w("trans", "stop: ${it.message}") }) { works -> works.forEach { w -> DubJob.live[w]?.let { BgTasks.stop(it) } }; DubLeft.refresh(); onDone() }
     }
 
     /** A translation of the job has ended; after the last one the person is told. */

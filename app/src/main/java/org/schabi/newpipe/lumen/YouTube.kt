@@ -143,6 +143,29 @@ object YouTube {
         return sort(result.values.toList(), f.sort).take(f.limit)
     }
 
+    /** [search] with the queries asked at once; the results go in the order of the queries. */
+    fun searchAll(queries: List<String>, f: SearchFilters, cancel: AtomicBoolean = AtomicBoolean(false), onProgress: (Int, String) -> Unit = { _, _ -> }): List<Video> {
+        if (queries.size < 2 || Par.readers == 1) return search(queries, f, cancel, onProgress = onProgress)
+        val ids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        var failed: Exception? = null
+        // the same videos come for different queries, so each is read a little deeper than its share
+        val each = (f.limit * 3 / 2 / queries.size + 10).coerceAtMost(f.limit)
+        val got = Par.map(queries, Par.readers, cancel) { _, q ->
+            try {
+                search(listOf(q), f.copy(limit = each), cancel) { _, s -> onProgress(ids.size, s) }.also { l -> ids += l.map { it.id }; onProgress(ids.size, q) }
+            } catch (e: Exception) {
+                failed = e
+                throw e
+            }
+        }
+        if (got.all { it == null }) failed?.let { throw it }
+        val out = LinkedHashMap<String, Video>()
+        // one from every query in turn: the limit does not cut off the last queries
+        val l = got.filterNotNull()
+        for (i in 0 until (l.maxOfOrNull { it.size } ?: 0)) for (x in l) x.getOrNull(i)?.let { out.putIfAbsent(it.id, it) }
+        return sort(out.values.toList(), f.sort).take(f.limit)
+    }
+
     /** Imports all (or the last [limit]) videos of a channel or playlist URL. */
     fun importList(
         url: String,

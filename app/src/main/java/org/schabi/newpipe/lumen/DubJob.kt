@@ -21,6 +21,33 @@ import org.schabi.newpipe.extractor.stream.StreamType
 import java.io.File
 import java.util.concurrent.CancellationException
 
+/** How much of the queue of translations is left, for the notification and the screens. */
+object DubLeft {
+    private val done = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var began = 0L
+
+    /** "Осталось 12 из 30 · примерно 25 мин"; "" — nothing to count (one video or none). */
+    fun text(done: Int, left: Int, ms: Long): String {
+        if (left <= 0 || done + left < 2) return ""
+        // the speed is known after a couple of files: with two lanes the first one says little
+        val min = if (done < 2) 0 else (ms / done * left / 60_000.0).let { Math.ceil(it).toLong() }
+        return t("Осталось $left из ${done + left}", "$left of ${done + left} left") + when {
+            min <= 0 -> ""
+            min < 60 -> t(" · примерно $min мин", " · about $min min")
+            else -> t(" · примерно ${min / 60} ч ${min % 60} мин", " · about ${min / 60} h ${min % 60} min")
+        }
+    }
+
+    fun ended(n: Int) { done.addAndGet(n) }
+
+    fun refresh() = Lumen.async({ TransDb.pending() }, { L.w("dub", "left: ${it.message}") }) { left ->
+        if (left == 0) { done.set(0); began = 0 } else if (began == 0L) { began = System.currentTimeMillis(); done.set(0) }
+        val d = done.get()
+        val s = if (left == 0) "" else text(d, left, System.currentTimeMillis() - began)
+        BgTasks.left = if (s.isEmpty()) null else s to d.toFloat() / (d + left)
+    }
+}
+
 /**
  * "Download with a translation" in the background: the voice of Yandex, the video (or its pieces) as YouTube keeps it, both
  * sounds mixed, an MP4 (or M4A) in the gallery. The picture is re-encoded only when subtitles are drawn into it. Translations
@@ -68,6 +95,7 @@ object DubJob {
                 if (lanes.get() >= LANES) emptyList() else TransDb.takeBatch().also { if (it.isNotEmpty()) lanes.incrementAndGet() }
             }
         }, { L.w("dub", "queue: ${it.message}") }) { works ->
+            DubLeft.refresh()
             if (works.isEmpty()) return@async
             launch(app, works)
             pump(app)
@@ -98,8 +126,10 @@ object DubJob {
                     val now = s.replace(Regex("[\\d.,:%/]+"), "#")
                     if (now != step) { step = now; TransDb.log(s.substringBefore(" · "), w.id) }
                 }
+                    .also { DubLeft.ended(works.size) }
             } catch (e: Throwable) {
                 val stopped = e is CancellationException || task.cancelled
+                if (!stopped) DubLeft.ended(works.size)
                 val msg = if (stopped) t("Остановлено", "Stopped") else NetWait.message(e).take(300)
                 TransDb.endBatch(w.batch, if (stopped) TransDb.W_STOPPED else TransDb.W_ERROR, msg)
                 TransDb.log(msg, w.id, bad = !stopped)

@@ -398,13 +398,13 @@ object TransDb {
 
     // ---------- jobs ----------
 
-    class Job(val id: Long, val j: TJob, val finding: Boolean, val message: String, val last: Long, val tries: Int, val total: Int, val done: Int, val waiting: Int, val running: Int, val bad: Int, val free: Int)
+    class Job(val id: Long, val j: TJob, val finding: Boolean, val message: String, val last: Long, val tries: Int, val total: Int, val done: Int, val waiting: Int, val running: Int, val bad: Int, val free: Int, val stopped: Int)
     /** [state] and [message] — of the translation, -1 when it is not in the history. */
     class JobRow(val v: JobVideo, val work: Long, val state: Int, val message: String)
 
     private fun jobs(where: String): List<Job> = all("SELECT j.id, j.json, j.finding, j.message, j.last, j.tries, count(CASE WHEN v.work = 0 OR w.id IS NOT NULL THEN 1 END), sum(w.state = $W_DONE), sum(w.state = $W_WAIT), sum(w.state = $W_RUN), " +
-        "sum(w.state IN ($W_ERROR, $W_STOPPED)), sum(v.work = 0) FROM job j LEFT JOIN job_video v ON v.job = j.id LEFT JOIN work w ON w.id = v.work $where GROUP BY j.id ORDER BY j.at DESC") {
-        Job(it.getLong(0), TJob.from(it.getString(1)), it.getInt(2) != 0, it.getString(3), it.getLong(4), it.getInt(5), it.getInt(6), it.getInt(7), it.getInt(8), it.getInt(9), it.getInt(10), it.getInt(11))
+        "sum(w.state = $W_ERROR), sum(v.work = 0), sum(w.state = $W_STOPPED) FROM job j LEFT JOIN job_video v ON v.job = j.id LEFT JOIN work w ON w.id = v.work $where GROUP BY j.id ORDER BY j.at DESC") {
+        Job(it.getLong(0), TJob.from(it.getString(1)), it.getInt(2) != 0, it.getString(3), it.getLong(4), it.getInt(5), it.getInt(6), it.getInt(7), it.getInt(8), it.getInt(9), it.getInt(10), it.getInt(11), it.getInt(12))
     }
     fun jobs(): List<Job> = jobs("")
     fun job(id: Long): Job? = jobs("WHERE j.id = $id").firstOrNull()
@@ -487,7 +487,12 @@ object TransDb {
         db.update("work", values("state" to W_STOPPED, "message" to t("Снято с очереди", "Taken off the queue")), "state = $W_WAIT AND $mine", null)
         return all("SELECT id FROM work WHERE state = $W_RUN AND $mine") { it.getLong(0) }
     }
-    fun retryJob(id: Long) = db.execSQL("UPDATE work SET batch = id, state = $W_WAIT, message = '', made = '', draft = '' WHERE state IN ($W_ERROR, $W_STOPPED) AND id IN (SELECT work FROM job_video WHERE job = $id AND work > 0)")
+    /** Puts the videos of the job that ended in [state] back in the queue. */
+    fun retryJob(id: Long, state: Int) = db.execSQL("UPDATE work SET batch = id, state = $W_WAIT, message = '', made = '', draft = '' WHERE state = $state AND id IN (SELECT work FROM job_video WHERE job = $id AND work > 0)")
+
+    /** How many videos of others go before the first waiting one of the job. */
+    fun ahead(job: Long): Int = all("SELECT count(*) FROM work WHERE state = $W_WAIT AND (id NOT IN (SELECT work FROM job_video) OR " +
+        "id < (SELECT min(w.id) FROM work w JOIN job_video v ON v.work = w.id WHERE v.job = $job AND w.state = $W_WAIT)) AND id NOT IN (SELECT work FROM job_video WHERE job = $job)") { it.getInt(0) }.first()
 
     fun pending(): Int = all("SELECT count(*) FROM work WHERE state IN ($W_WAIT, $W_RUN)") { it.getInt(0) }.first()
 

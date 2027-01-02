@@ -235,13 +235,16 @@ object TransJobs {
             TransDb.log(label + t(" · ищу видео", " · looking for videos"))
             try {
                 val (l, note) = collect(id, job.j, if (more > 0) more else job.j.count, task) { BgTasks.progress(key, it) }
+                // a stopped search puts nothing in the queue
+                if (task.cancelled) throw CancellationException()
                 TransDb.addJobVideos(id, l, job.j)
                 TransDb.jobState(id, false, note, 0, System.currentTimeMillis())
                 TransDb.log("$label: $note")
                 Triple(l.size, note, job.j)
             } catch (e: Throwable) {
                 val msg = if (e is CancellationException || task.cancelled) t("Поиск остановлен", "The search was stopped") else NetWait.message(e).take(400)
-                TransDb.jobState(id, false, msg, 0, System.currentTimeMillis())
+                // the person may have started it again already
+                if (finding(id).let { it == null || it === task }) TransDb.jobState(id, false, msg, 0, System.currentTimeMillis())
                 TransDb.log("$label: $msg", bad = e !is CancellationException && !task.cancelled)
                 throw e
             }
@@ -464,13 +467,13 @@ object TransJobs {
     /** Stops the search and the translations of the job. */
     fun stop(id: Long, onDone: () -> Unit) {
         finding(id)?.let { BgTasks.stop(it) }
-        Lumen.async({ TransDb.stopJob(id) }, { L.w("trans", "stop: ${it.message}") }) { works -> works.forEach { w -> DubJob.live[w]?.let { BgTasks.stop(it) } }; DubLeft.refresh(); onDone() }
+        Lumen.async({ TransDb.stopJob(id) }, { L.w("trans", "stop: ${it.message}") }) { works -> works.forEach { DubJob.stop(it) }; DubLeft.refresh(); wake(Lumen.app); onDone() }
     }
 
     /** A translation of the job has ended; after the last one the person is told. */
     fun step(app: Context, id: Long) = Lumen.async({ TransDb.job(id) }, { L.w("trans", "step: ${it.message}") }) { x ->
         if (x == null || x.waiting + x.running > 0 || finding(id) != null) return@async
-        note(app, id, t("✓ Задание готово: ", "✓ The job is done: ") + x.j.name, t("Переведено ${x.done} из ${x.total}", "${x.done} of ${x.total} translated") + if (x.bad > 0) t(" · с ошибкой ${x.bad}", " · ${x.bad} failed") else "")
+        note(app, id, t("✓ Задание готово: ", "✓ The job is done: ") + x.j.name, t("Переведено ${x.done} из ${x.total}", "${x.done} of ${x.total} translated") + (if (x.bad > 0) t(" · с ошибкой ${x.bad}", " · ${x.bad} failed") else "") + (if (x.stopped > 0) t(" · остановлено ${x.stopped}", " · ${x.stopped} stopped") else ""))
     }
 
     private fun note(ctx: Context, job: Long, title: String, body: String) {

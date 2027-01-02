@@ -112,7 +112,10 @@ object TaskHub {
         dismiss(ctx, id)
     }
 
-    fun stopAll(ctx: Context) = rows(ctx).forEach { stop(ctx, it.id) }
+    fun stopAll(ctx: Context) {
+        BgTasks.emptyQueues()
+        rows(ctx).forEach { stop(ctx, it.id) }
+    }
 
     /** "Wait more": the task counts as alive again. */
     fun waitMore(ctx: Context, id: String) {

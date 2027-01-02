@@ -123,6 +123,8 @@ class LumenActivity : LumenBase() {
         super.onCreate(savedInstanceState)
         Notify.channels(this)
         Shortcuts.publish(this)
+        // after a forced stop Android starts nothing by itself: the queue of translations goes on from here
+        TransJobs.wake(applicationContext)
         if (!Settings.wizardDone) {
             startActivity(Intent(this, WizardActivity::class.java))
         }

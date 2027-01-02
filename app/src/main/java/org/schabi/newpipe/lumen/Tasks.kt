@@ -306,7 +306,16 @@ object BgTasks {
         handler.post { close(task, java.util.concurrent.CancellationException(t("Задача остановлена", "Task stopped"))) }
     }
 
-    fun cancelAll() = list.forEach { stop(it) }
+    /** Queues that would start the next work in place of the stopped one: "Stop all" empties them first. */
+    val queues = CopyOnWriteArrayList<() -> Unit>()
+
+    /** Stops the work with a notification and what waits behind it; short loads of screens end by themselves. */
+    fun cancelAll() {
+        emptyQueues()
+        running().forEach { stop(it) }
+    }
+
+    fun emptyQueues() = queues.forEach { q -> runCatching { q() }.onFailure { L.w("tasks", "queue: ${it.message}") } }
 
     private fun close(task: Task, e: Throwable) {
         if (!task.closed.compareAndSet(false, true)) return
@@ -429,6 +438,8 @@ class TaskService : Service() {
             handler.postDelayed(stopCheck, 4000)
             return
         }
+        // the lock lasts two hours, a long queue — longer
+        wake?.let { w -> if (!w.isHeld) runCatching { w.acquire(2 * 60 * 60_000L) } }
         val now = System.currentTimeMillis()
         if (now - lastNotify < 700) return
         lastNotify = now
@@ -458,11 +469,17 @@ class TaskService : Service() {
             val cancel = PendingIntent.getService(this, 7422, Intent(this, TaskService::class.java).setAction(ACTION_CANCEL),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             b.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,
-                if (tasks.size == 1) t("Отмена", "Cancel") else t("Остановить все", "Stop all"), cancel).build())
+                if (tasks.size == 1 && left == null) t("Отмена", "Cancel") else t("Остановить все", "Stop all"), cancel).build())
             b.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_manage, t("Задачи", "Tasks"),
                 Nav.pending(this, 7423, manager)).build())
         }
         return b.build()
+    }
+
+    /** Android 15+: the six hours a day for work in the background are spent. A service that stays is a crash of the app; the work itself goes on while the app is alive. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        L.w("tasks", "the time of the service is over")
+        finish()
     }
 
     private fun finish() {

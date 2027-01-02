@@ -59,10 +59,39 @@ object DubJob {
     private const val VOICES_KEPT = 12
     private const val VOICE_DAYS = 7
     private val seq = java.util.concurrent.atomic.AtomicInteger(0)
-    private val pumping = Any()
     /** The translations going on, by the id of the (first) file. */
     val live = java.util.concurrent.ConcurrentHashMap<Long, BgTasks.Task>()
     private val lanes = java.util.concurrent.atomic.AtomicInteger(0)
+    /** "Stop all" is being carried out: nothing new begins. */
+    @Volatile private var halted = false
+    /** Stopped after being taken off the queue but before their work began. Main thread. */
+    private val dropped = HashSet<Long>()
+
+    init { BgTasks.queues += ::halt }
+
+    /**
+     * The queue is moved by its own thread. Not by [Lumen.async]: that one drops the result when it is stopped together with
+     * the other tasks, and the lane taken for it would never be free again.
+     */
+    private val desk = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "lumen-dub-queue").apply { isDaemon = true } }
+    private fun <T> desk(f: () -> T, then: (T?) -> Unit) = desk.execute {
+        val r = runCatching { f() }.onFailure { L.w("dub", "queue: ${it.message}") }.getOrNull()
+        Lumen.ui { then(r) }
+    }
+
+    private fun halt() {
+        halted = true
+        val go = { halted = false; pump(Lumen.app) }
+        desk({ TransDb.clearQueue() }) { go() }
+    }
+
+    /** Stops the translation of the row [work], also one that is only about to begin. Main thread. */
+    fun stop(work: Long) {
+        live[work]?.let { return BgTasks.stop(it) }
+        dropped += work
+        // whatever was taken off the queue before this call has come to [pump] by then; a row nobody works on is let go
+        desk({ }) { if (dropped.remove(work)) desk({ TransDb.endBatch(work, TransDb.W_STOPPED, t("Остановлено", "Stopped")) }) { BgTasks.watchers.forEach { f -> runCatching { f() } } } }
+    }
 
     var opt: Dub.Opt
         get() = Dub.optOf(Lumen.prefs.getString("dub_opt", "").orEmpty())
@@ -90,14 +119,13 @@ object DubJob {
 
     /** Starts what waits while there is a free lane. */
     fun pump(app: Context) {
-        Lumen.async({
-            synchronized(pumping) {
-                if (lanes.get() >= LANES) emptyList() else TransDb.takeBatch().also { if (it.isNotEmpty()) lanes.incrementAndGet() }
-            }
-        }, { L.w("dub", "queue: ${it.message}") }) { works ->
+        desk({ if (halted || lanes.get() >= LANES) emptyList() else TransDb.takeBatch().also { if (it.isNotEmpty()) lanes.incrementAndGet() } }) { works ->
             DubLeft.refresh()
-            if (works.isEmpty()) return@async
-            launch(app, works)
+            if (works.isNullOrEmpty()) return@desk
+            if (halted or dropped.removeAll(works.map { it.id }.toSet())) {
+                desk({ TransDb.endBatch(works[0].batch, TransDb.W_STOPPED, t("Остановлено", "Stopped")) }) { }
+                lanes.decrementAndGet()
+            } else launch(app, works)
             pump(app)
         }
     }
@@ -109,17 +137,19 @@ object DubJob {
         val root = File(app.externalCacheDir ?: app.cacheDir, "dub")
         val freed = java.util.concurrent.atomic.AtomicBoolean(false)
         // the lane is free when the work has really ended, not when it was asked to stop
-        val free = { if (freed.compareAndSet(false, true)) { live.remove(w.id); lanes.decrementAndGet(); pump(app) } }
+        var mine: BgTasks.Task? = null
+        val free = { if (freed.compareAndSet(false, true)) { mine?.let { live.remove(w.id, it) }; lanes.decrementAndGet(); pump(app); BgTasks.watchers.forEach { runCatching { it() } } } }
         // files of a job are not reported one by one
         val job = java.util.concurrent.atomic.AtomicLong(0)
         val task = BgTasks.run(app, key, label, Intent(app, TransActivity::class.java), { task ->
             val dir = File(root, key.removePrefix(PREFIX) + "_" + System.currentTimeMillis()).also { it.mkdirs() }
             var step = ""
             try {
-                live[w.id] = task
                 job.set(TransDb.jobOf(w.id))
                 // what a killed app left behind
-                root.listFiles().orEmpty().filter { System.currentTimeMillis() - it.lastModified() > 12 * 3600_000L }.forEach { it.deleteRecursively() }
+                val old = root.listFiles().orEmpty().filter { it != dir }
+                val alone = BgTasks.running().all { it === task }
+                old.filter { it.isDirectory && alone || System.currentTimeMillis() - it.lastModified() > 12 * 3600_000L }.forEach { it.deleteRecursively() }
                 make(app, works, dir, { task.cancelled }) { s ->
                     task.beat()
                     BgTasks.progress(key, s)
@@ -131,15 +161,23 @@ object DubJob {
                 val stopped = e is CancellationException || task.cancelled
                 if (!stopped) DubLeft.ended(works.size)
                 val msg = if (stopped) t("Остановлено", "Stopped") else NetWait.message(e).take(300)
-                TransDb.endBatch(w.batch, if (stopped) TransDb.W_STOPPED else TransDb.W_ERROR, msg)
+                if (!stopped) TransDb.endBatch(w.batch, TransDb.W_ERROR, msg)
                 TransDb.log(msg, w.id, bad = !stopped)
                 throw e
             } finally {
                 dir.deleteRecursively()
                 Lumen.ui { free() }
             }
-        }, { e -> if (e !is CancellationException) { if (job.get() == 0L) failed(app, label, e) else TransJobs.step(app, job.get()) } }) { (done, notes) -> if (job.get() == 0L) done(app, done, notes) else TransJobs.step(app, job.get()) }
+        }, { e ->
+            // a stopped work may hang on an answer of the network for a minute: the next one does not wait for that
+            if (e is CancellationException) {
+                // written down here, not by the work: by the time it ends the person may have put the video back in the queue
+                desk({ TransDb.endBatch(w.batch, TransDb.W_STOPPED, t("Остановлено", "Stopped")) }) { BgTasks.watchers.forEach { f -> runCatching { f() } } }
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ free() }, 10_000)
+            } else { if (job.get() == 0L) failed(app, label, e) else TransJobs.step(app, job.get()) } }) { (done, notes) -> if (job.get() == 0L) done(app, done, notes) else TransJobs.step(app, job.get()) }
         task.ownReport = true
+        mine = task
+        live[w.id] = task
     }
 
     /** The voice (and ready subtitles) of a whole video; kept for a while, so the next piece of it does not wait again. */

@@ -41,7 +41,7 @@ class TransJobActivity : LumenBase() {
             x.finding || TransJobs.finding(x.id) != null -> t("Ищу видео…", "Looking for videos…")
             x.total == 0 -> x.message.ifBlank { t("Ещё не запускалось", "Not started yet") }
             else -> listOfNotNull(t("готово ${x.done} из ${x.total}", "${x.done} of ${x.total} done"), x.running.takeIf { it > 0 }?.let { t("в работе $it", "$it in progress") },
-                x.waiting.takeIf { it > 0 }?.let { t("в очереди $it", "$it in the queue") }, x.free.takeIf { it > 0 }?.let { t("ждут выбора $it", "$it to choose from") }, x.bad.takeIf { it > 0 }?.let { t("с ошибкой $it", "$it failed") }).joinToString(" · ")
+                x.waiting.takeIf { it > 0 }?.let { t("в очереди $it", "$it in the queue") }, x.free.takeIf { it > 0 }?.let { t("ждут выбора $it", "$it to choose from") }, x.bad.takeIf { it > 0 }?.let { t("с ошибкой $it", "$it failed") }, x.stopped.takeIf { it > 0 }?.let { t("остановлено $it", "$it stopped") }).joinToString(" · ")
         }
     }
 
@@ -58,11 +58,13 @@ class TransJobActivity : LumenBase() {
     private var status: TextView? = null
     private val form = DubForm(this, { j.opt }, { j = j.copy(opt = it) }) { render() }
     private var seen = emptySet<String>()
+    /** Videos of others that go first. */
+    private var ahead = 0
 
     private fun active() = BgTasks.running().map { it.key }.filter { it.startsWith(DubJob.PREFIX) || it == "transjob:$id" }.toSet()
     private val watcher: () -> Unit = {
         if (!isDestroyed && !editing) {
-            if (active() != seen) load() else TransJobs.finding(id)?.let { status?.text = it.message }
+            if (active() != seen || (job?.running ?: 0) > 0 && DubJob.running().isEmpty()) load() else TransJobs.finding(id)?.let { status?.text = it.message }
         }
     }
 
@@ -109,11 +111,12 @@ class TransJobActivity : LumenBase() {
     private fun load() {
         seen = active()
         val now = id
-        Lumen.async({ TransDb.job(now) to TransDb.jobRows(now) }, { err(it) }) { (x, l) ->
+        Lumen.async({ Triple(TransDb.job(now), TransDb.jobRows(now), TransDb.ahead(now)) }, { err(it) }) { (x, l, before) ->
             if (isDestroyed || now != id) return@async
             if (x == null) return@async finish()
             job = x
             videos = l
+            ahead = before
             if (!editing) { j = x.j; render() }
         }
     }
@@ -244,6 +247,8 @@ class TransJobActivity : LumenBase() {
         } else {
             p(about(x))
             if (x.waiting + x.running > 0) BgTasks.left?.let { muted(t("Вся очередь: ", "The whole queue: ") + it.first.replaceFirstChar { c -> c.lowercase() }) }
+            if (x.waiting > 0 && x.running == 0 && ahead > 0) muted(t("Ждёт очереди: сначала переведутся другие ролики, их $ahead. Чтобы не ждать, остановите прежнее задание.",
+                "Waiting: $ahead other videos go first. To skip them, stop the earlier job."))
             if (x.total > 0 && x.message.isNotBlank()) muted(x.message)
             JobLogic.nextAt(x.j, x.last).takeIf { it > 0 }?.let { muted(t("Следующий запуск: около ", "Next start: about ") + Fmt.dateTime(maxOf(it, System.currentTimeMillis()))) }
             if (x.j.query.isNotBlank() && x.j.queries.isNotEmpty()) muted(t("Искал: ", "Searched for: ") + x.j.queries.joinToString("; "))
@@ -269,10 +274,12 @@ class TransJobActivity : LumenBase() {
             },
             btn(ctx, t("Настройки", "Settings"), style = BtnStyle.TONAL) { editing = true; render() }
         )
-        if (x.bad > 0) button(t("Повторить с ошибкой: ${x.bad}", "Retry the failed: ${x.bad}"), style = BtnStyle.TONAL) {
+        fun again(name: String, state: Int) = button(name, style = BtnStyle.TONAL) {
             val now = id
-            Lumen.async({ TransDb.retryJob(now) }, { err(it) }) { DubJob.pump(applicationContext); TransJobs.wake(applicationContext); load() }
+            Lumen.async({ TransDb.retryJob(now, state) }, { err(it) }) { DubJob.pump(applicationContext); TransJobs.wake(applicationContext); load() }
         }
+        if (x.stopped > 0) again(t("Продолжить остановленные: ${x.stopped}", "Go on with the stopped: ${x.stopped}"), TransDb.W_STOPPED)
+        if (x.bad > 0) again(t("Повторить с ошибкой: ${x.bad}", "Retry the failed: ${x.bad}"), TransDb.W_ERROR)
         if (free.isNotEmpty()) muted(t("Нажмите на видео, чтобы убрать или вернуть его.", "Tap a video to take it off or put it back."))
         for (r in videos.take(300)) line(this, r)
         button(t("Удалить задание", "Delete the job"), style = BtnStyle.TEXT) {

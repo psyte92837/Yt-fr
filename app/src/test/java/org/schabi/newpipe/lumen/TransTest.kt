@@ -367,4 +367,23 @@ class TransTest {
         assertFalse(JobLogic.isCopy(v(-1), v(-1)))
         assertEquals(listOf("https://www.youtube.com/playlist?list=PL1", "https://www.youtube.com/@a"), TopicLogic.channels("https://www.youtube.com/playlist?list=PL1&si=x\nhttps://www.youtube.com/@a?si=x").first)
     }
+
+    @Test
+    fun discussedVideos() {
+        fun m(vararg p: Pair<String, Any?>) = mapOf(*p)
+        fun panel(id: String, n: String) = m("engagementPanelSectionListRenderer" to m("panelIdentifier" to id, "header" to m("engagementPanelTitleHeaderRenderer" to m("contextualInfo" to m("runs" to listOf(m("text" to n)))))))
+        assertEquals(1_200L, TalkCount.parse(listOf(panel("engagement-panel-structured-description", "9"), panel("engagement-panel-comments-section", "1.2K"))))
+        assertEquals(0L, TalkCount.parse(listOf(panel("engagement-panel-structured-description", "9"))))
+        val big = JobVideo("a", "a", views = 1_000_000, comments = 900)
+        val small = JobVideo("b", "b", views = 20_000, comments = 400)
+        val tiny = JobVideo("c", "c", views = 10, comments = 2)
+        assertEquals(listOf(big, small, tiny), JobLogic.sorted(TJob(sort = JobLogic.TALK), listOf(tiny, small, big)))
+        assertEquals(listOf(small, big, tiny), JobLogic.sorted(TJob(sort = JobLogic.HOT), listOf(tiny, big, small)))
+        val j = TJob(minTalk = 500)
+        assertEquals(j, TJob.from(j.json()))
+        assertTrue(j.talks && !TJob().talks)
+        assertEquals("talk", JobLogic.why(j, small, "", 0))
+        assertEquals("", JobLogic.why(j, big, "", 0))
+        assertEquals("", JobLogic.why(j, big.copy(comments = -1), "", 0))
+    }
 }

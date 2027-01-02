@@ -35,6 +35,29 @@ object FeedCards {
         ?.let { (_, o) -> ShortsCards.all(o, setOf("continuationCommand")).firstNotNullOfOrNull { it.second["token"]?.toString() } }
 }
 
+/** How many comments a video has: the answer of YouTube tells it in the header of the comments, rounded from a thousand up. */
+object TalkCount {
+    /** 0 — no comments or they are off (pure). */
+    fun parse(answer: Any?): Long {
+        val p = ShortsCards.all(answer, setOf("engagementPanelSectionListRenderer")).map { it.second }.firstOrNull { it["panelIdentifier"]?.toString().orEmpty().contains("comments-section") } ?: return 0
+        val info = ShortsCards.all(p, setOf("engagementPanelTitleHeaderRenderer")).firstOrNull()?.second?.get("contextualInfo") as? Map<*, *> ?: return 0
+        val s = info["simpleText"]?.toString() ?: (info["runs"] as? List<*>).orEmpty().joinToString("") { (it as? Map<*, *>)?.get("text")?.toString().orEmpty() }
+        return maxOf(0, ShortsCards.views(s))
+    }
+
+    /** One short request; an error is thrown. */
+    fun get(vid: String): Long {
+        Par.gate()
+        val o = ListFeed.ask("next", mapOf("videoId" to vid))
+        // an answer without the page itself is not "no comments"
+        if (ShortsCards.all(o, setOf("twoColumnWatchNextResults")).isEmpty()) error("no page of $vid")
+        return parse(o)
+    }
+
+    /** Comments for a thousand views; a few comments under a video hardly seen do not make it a hot one. */
+    fun rate(comments: Long, views: Long): Double = if (comments < 0) -1.0 else comments * 1000.0 / (maxOf(0, views) + 5_000)
+}
+
 /**
  * A channel or a playlist read page by page. The lists of a channel come from YouTube itself in the order asked for ([top] — the most
  * popular first) and with views, which the extractor does not give for Shorts. Not for the main thread, one reader at a time.
@@ -46,6 +69,12 @@ class ListFeed(val url: String, private val shorts: Boolean, private val top: Bo
         fun isPlaylist(url: String) = url.contains("list=")
         // the order is found by its English name
         private val EN = Localization("en", "US")
+
+        internal fun ask(what: String, put: Map<String, String>): Any? {
+            val b = YoutubeParsingHelper.prepareDesktopJsonBuilder(EN, ContentCountry("US"))
+            put.forEach { (k, v) -> b.value(k, v) }
+            return YoutubeParsingHelper.getJsonPostResponse(what, JsonWriter.string(b.done()).toByteArray(), EN)
+        }
     }
 
     val playlist = isPlaylist(url)
@@ -99,11 +128,5 @@ class ListFeed(val url: String, private val shorts: Boolean, private val top: Bo
         Regex("""/channel/(UC[A-Za-z0-9_-]{22})""").find(url)?.let { return it.groupValues[1] }
         val o = ask("navigation/resolve_url", mapOf("url" to url))
         return ShortsCards.all(o, setOf("browseEndpoint")).firstNotNullOfOrNull { (_, b) -> b["browseId"]?.toString()?.takeIf { it.startsWith("UC") } } ?: error(t("Канал не найден: ", "No channel found: ") + url)
-    }
-
-    private fun ask(what: String, put: Map<String, String>): Any? {
-        val b = YoutubeParsingHelper.prepareDesktopJsonBuilder(EN, ContentCountry("US"))
-        put.forEach { (k, v) -> b.value(k, v) }
-        return YoutubeParsingHelper.getJsonPostResponse(what, JsonWriter.string(b.done()).toByteArray(), EN)
     }
 }

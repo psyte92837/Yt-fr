@@ -81,9 +81,9 @@ object TransDb {
 
     private const val JOB = "CREATE TABLE job(id INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL, finding INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, last INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0)"
     /** work: 0 — waits for a choice, -1 — not wanted. */
-    private const val JOB_VIDEO = "CREATE TABLE job_video(job INTEGER NOT NULL REFERENCES job(id) ON DELETE CASCADE, vid TEXT NOT NULL, title TEXT NOT NULL, channel TEXT NOT NULL, views INTEGER NOT NULL, sec INTEGER NOT NULL, up INTEGER NOT NULL, speed INTEGER NOT NULL, work INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(job, vid))"
+    private const val JOB_VIDEO = "CREATE TABLE job_video(job INTEGER NOT NULL REFERENCES job(id) ON DELETE CASCADE, vid TEXT NOT NULL, title TEXT NOT NULL, channel TEXT NOT NULL, views INTEGER NOT NULL, sec INTEGER NOT NULL, up INTEGER NOT NULL, speed INTEGER NOT NULL, work INTEGER NOT NULL DEFAULT 0, comments INTEGER NOT NULL DEFAULT -1, PRIMARY KEY(job, vid))"
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 4) {
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, File(Store.root, Store.DB_FILE).absolutePath, null, 5) {
         override fun onConfigure(db: SQLiteDatabase) {
             db.setForeignKeyConstraintsEnabled(true)
         }
@@ -115,6 +115,7 @@ object TransDb {
                 db.execSQL(JOB)
                 db.execSQL(JOB_VIDEO)
             }
+            if (old == 4) db.execSQL("ALTER TABLE job_video ADD COLUMN comments INTEGER NOT NULL DEFAULT -1")
             if (old < 3) {
                 db.execSQL(META)
                 db.execSQL(PROMO)
@@ -391,8 +392,8 @@ object TransDb {
     }
     fun deleteJob(id: Long) { db.delete("job", "id = $id", null) }
 
-    fun jobRows(id: Long): List<JobRow> = all("SELECT v.vid, v.title, v.channel, v.views, v.sec, v.up, v.work, w.state, w.message, v.speed FROM job_video v LEFT JOIN work w ON w.id = v.work WHERE v.job = $id AND v.work >= 0 ORDER BY v.rowid") {
-        JobRow(JobVideo(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4), it.getLong(5), speed = it.getLong(9)), it.getLong(6), if (it.isNull(7)) -1 else it.getInt(7), it.getString(8).orEmpty())
+    fun jobRows(id: Long): List<JobRow> = all("SELECT v.vid, v.title, v.channel, v.views, v.sec, v.up, v.work, w.state, w.message, v.speed, v.comments FROM job_video v LEFT JOIN work w ON w.id = v.work WHERE v.job = $id AND v.work >= 0 ORDER BY v.rowid") {
+        JobRow(JobVideo(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4), it.getLong(5), speed = it.getLong(9), comments = it.getLong(10)), it.getLong(6), if (it.isNull(7)) -1 else it.getInt(7), it.getString(8).orEmpty())
     }
     /** All videos the job has ever offered. */
     fun jobVids(id: Long): Set<String> = all("SELECT vid FROM job_video WHERE job = $id") { it.getString(0) }.toSet()
@@ -401,7 +402,7 @@ object TransDb {
 
     /** Adds the found videos; with [TJob.auto] they go to the queue at once. */
     fun addJobVideos(id: Long, l: List<JobVideo>, j: TJob) = db.tx {
-        for (v in l) insertWithOnConflict("job_video", null, values("job" to id, "vid" to v.vid, "title" to v.title, "channel" to v.channel, "views" to v.views, "sec" to v.sec, "up" to v.upMs, "speed" to v.speed), SQLiteDatabase.CONFLICT_IGNORE)
+        for (v in l) insertWithOnConflict("job_video", null, values("job" to id, "vid" to v.vid, "title" to v.title, "channel" to v.channel, "views" to v.views, "sec" to v.sec, "up" to v.upMs, "speed" to v.speed, "comments" to v.comments), SQLiteDatabase.CONFLICT_IGNORE)
         if (j.auto) order(id, l.map { it.vid }, j)
     }
 

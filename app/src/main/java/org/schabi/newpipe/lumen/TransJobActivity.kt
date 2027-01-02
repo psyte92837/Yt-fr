@@ -20,6 +20,7 @@ class TransJobActivity : LumenBase() {
         /** A new job with the form already filled in. */
         fun intent(ctx: Context, j: TJob): Intent = intent(ctx).putExtra("job", j.json())
 
+        val TALK = listOf(0L, 100L, 500L, 1_000L, 5_000L, 10_000L)
         val SUBS = listOf(0L, 1_000L, 10_000L, 100_000L, 1_000_000L)
 
         /** A choice of a round number or one's own; 0 — any. */
@@ -160,13 +161,16 @@ class TransJobActivity : LumenBase() {
             (-1L to t("Другое число…", "Another number…")), j.minViews) { n ->
             if (n >= 0) set { it.copy(minViews = n) } else number(t("Просмотров не меньше", "At least views"), j.minViews, Long.MAX_VALUE) { v -> set { it.copy(minViews = v) } }
         }
+        amount(this, t("Комментариев не меньше", "At least comments"), TALK, j.minTalk, ::number) { n -> set { it.copy(minTalk = n) } }
         spinner(t("Когда вышли", "Published"), listOf("any" to if (j.sort == JobLogic.RISE) t("За месяц (для растущих)", "In a month (for growing ones)") else t("За всё время", "Any time"), "week" to t("За неделю", "In a week"), "month" to t("За месяц", "In a month"), "m3" to t("За 3 месяца", "In 3 months"),
             "m6" to t("За полгода", "In half a year"), "year" to t("За год", "In a year"), "custom" to t("Свои даты", "Own dates")), j.period) { p -> set { it.copy(period = p) } }
         if (j.period == "custom") row(
             btn(ctx, t("С: ", "From: ") + j.from.ifBlank { t("начала", "the start") }, style = BtnStyle.TONAL) { day(j.from) { s -> set { it.copy(from = s) } } },
             btn(ctx, t("По: ", "To: ") + j.to.ifBlank { t("сегодня", "today") }, style = BtnStyle.TONAL) { day(j.to) { s -> set { it.copy(to = s) } } }
         )
-        spinner(t("Сначала брать", "Take first"), listOf("views" to t("Самые популярные", "The most popular"), "date" to t("Самые новые", "The newest"), JobLogic.RISE to t("Растущие сейчас", "Growing now"), "match" to t("По порядку списка", "In the order of the list")), j.sort) { s -> set { it.copy(sort = s, minSpeed = if (s == JobLogic.RISE && it.minSpeed == 0L) 10_000 else it.minSpeed) } }
+        spinner(t("Сначала брать", "Take first"), listOf("views" to t("Самые просматриваемые", "The most viewed"), JobLogic.TALK to t("Самые обсуждаемые", "The most discussed"), JobLogic.HOT to t("Больше комментариев на просмотры", "More comments for the views"), "date" to t("Самые новые", "The newest"), JobLogic.RISE to t("Растущие сейчас", "Growing now"), "match" to t("По порядку списка", "In the order of the list")), j.sort) { s -> set { it.copy(sort = s, minSpeed = if (s == JobLogic.RISE && it.minSpeed == 0L) 10_000 else it.minSpeed) } }
+        if (j.sort == JobLogic.TALK) muted(t("Lumen возьмёт с запасом самые просматриваемые ролики и оставит те, где больше всего комментариев.", "Lumen takes the most viewed videos with a reserve and keeps those with the most comments."))
+        if (j.sort == JobLogic.HOT) muted(t("Ролики, которые чаще других заставляют писать: комментарии считаются на 1000 просмотров, поэтому сюда попадают и небольшие.", "Videos that make people write more often: comments are counted for 1000 views, so smaller ones get here too."))
         if (j.sort == JobLogic.RISE) {
             muted(t("Lumen сравнит, сколько просмотров в день набирают свежие ролики и вышли ли они за пределы подписчиков канала. При повторных запусках он видит настоящий прирост с прошлого раза, поэтому поставьте повтор.",
                 "Lumen compares how many views a day fresh videos gain and whether they went beyond the subscribers of the channel. Repeated runs see the real gain since the last time, so turn the repeat on."))
@@ -296,7 +300,7 @@ class TransJobActivity : LumenBase() {
             if (pick && !on) alpha = 0.35f
         }
         Thumbs.load(img, TransUi.thumb(v.vid))
-        val sub = listOfNotNull(v.channel.ifBlank { null }, if (v.views >= 0) "👁 " + Fmt.num(v.views) else null, if (v.speed > 0) "📈 +" + Fmt.num(v.speed) + t(" в день", " a day") else null, if (v.sec > 0) StudioCuts.stamp(v.sec * 1000) else null, if (v.upMs > 0) Fmt.date(v.upMs) else null).joinToString(" · ")
+        val sub = listOfNotNull(v.channel.ifBlank { null }, if (v.views >= 0) "👁 " + Fmt.num(v.views) else null, if (v.comments >= 0) "💬 " + Fmt.num(v.comments) else null, if (v.speed > 0) "📈 +" + Fmt.num(v.speed) + t(" в день", " a day") else null, if (v.sec > 0) StudioCuts.stamp(v.sec * 1000) else null, if (v.upMs > 0) Fmt.date(v.upMs) else null).joinToString(" · ")
         c.item(null, v.title.ifBlank { v.vid }, "$sub\n$state", trail = Trail.Action("open_in_new", t("Открыть оригинал", "Open the original")) { PlayerActivity.open(this, "https://www.youtube.com/watch?v=${v.vid}") }, lead = img) {
             when {
                 pick -> { if (on) off += v.vid else off -= v.vid; render() }

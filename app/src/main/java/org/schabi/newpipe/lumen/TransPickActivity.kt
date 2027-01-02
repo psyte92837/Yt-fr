@@ -48,6 +48,7 @@ class TransPickActivity : LumenBase() {
         private const val FIRST = 100
         private const val MORE = 200
         private const val MOST = 5_000
+        private const val COUNTED = 300
 
         fun intent(ctx: Context, url: String): Intent = Intent(ctx, TransPickActivity::class.java).putExtra("url", url)
     }
@@ -64,6 +65,11 @@ class TransPickActivity : LumenBase() {
     private val picked = LinkedHashMap<String, Video>()
     private val numbers = HashMap<String, Long>()
     private val vids = ArrayList<String>()
+    /** Comments of the videos, read when they are needed. */
+    private val talk = HashMap<String, Long>()
+    /** 0 — the order of the list, 1 — by comments, 2 — by comments for the views. */
+    private var hot = 0
+    private var counting = ""
     private var known = emptySet<String>()
     private var busy = false
     /** Lists asked for before the present one are not shown. */
@@ -91,6 +97,7 @@ class TransPickActivity : LumenBase() {
         turn++
         busy = false
         failed = ""
+        counting = ""
         items.clear()
         feed = ListFeed(url, shorts, top)
         render()
@@ -99,8 +106,8 @@ class TransPickActivity : LumenBase() {
 
     private fun words() = TopicLogic.words(find.replace(' ', ','))
     private fun fits(v: Video, words: List<String>, j: TJob) = v.title.lowercase().let { s -> words.all { it in s } } &&
-        JobLogic.why(j, JobVideo(v.id, v.title, v.channel, v.views, v.duration, v.uploadMs, v.isShort), "", System.currentTimeMillis()).isEmpty()
-    private fun shown(): List<Video> = words().let { w -> items.values.filter { fits(it, w, lim) } }
+        JobLogic.why(j, JobVideo(v.id, v.title, v.channel, v.views, v.duration, v.uploadMs, v.isShort, comments = talk[v.id] ?: -1), "", System.currentTimeMillis()).isEmpty()
+    private fun shown(): List<Video> = words().let { w -> items.values.filter { fits(it, w, lim) } }.let { l -> if (hot == 0) l else l.sortedByDescending { v -> (talk[v.id] ?: -1).let { if (hot == 1) it.toDouble() else TalkCount.rate(it, v.views) } } }
     private fun number(vid: String) = numbers.getOrPut(vid) { vids += vid; vids.size.toLong() }
 
     private fun render() {
@@ -123,6 +130,7 @@ class TransPickActivity : LumenBase() {
         head.chips(listOf(
             chip(this, t("✓ Первые…", "✓ The first…")) { firstSheet() },
             chip(this, t("✓ Все показанные", "✓ All shown")) { shown().forEach { picked[it.id] = it }; fill() },
+            chip(this, when (hot) { 1 -> t("💬 Обсуждаемые", "💬 Discussed"); 2 -> t("💬 На просмотры", "💬 For views"); else -> t("💬 Обсуждаемые", "💬 Discussed") }, hot > 0) { talkSheet() },
             limited().let { l -> chip(this, t("Ограничения", "Limits") + (if (l.isEmpty()) "" else ": " + l.joinToString(" · ")).take(70), l.isNotEmpty()) { limitsSheet() } }
         ))
         info = head.add(text(this, "", 13f, color = Palette.MUTED), 6)
@@ -146,7 +154,7 @@ class TransPickActivity : LumenBase() {
     private fun fill() {
         if (isDestroyed) return
         list?.show(shown().map { v ->
-            val sub = listOfNotNull(if (v.views >= 0) "👁 " + Fmt.num(v.views) else null, if (v.duration > 0) StudioCuts.stamp(v.duration * 1000) else null, if (v.uploadMs > 0) Fmt.date(v.uploadMs) else null,
+            val sub = listOfNotNull(if (v.views >= 0) "👁 " + Fmt.num(v.views) else null, talk[v.id]?.let { "💬 " + Fmt.num(it) }, if (v.duration > 0) StudioCuts.stamp(v.duration * 1000) else null, if (v.uploadMs > 0) Fmt.date(v.uploadMs) else null,
                 if (v.id in known) t("уже переведено", "already translated") else null).joinToString(" · ")
             RowItem(number(v.id), v.title.ifBlank { v.id }, sub, TransUi.thumb(v.id), v.id in picked)
         })
@@ -156,6 +164,7 @@ class TransPickActivity : LumenBase() {
     private fun foot() {
         val n = shown().size
         info?.text = when {
+            counting.isNotEmpty() -> counting
             busy -> t("Загружаю список: ${items.size}…", "Loading the list: ${items.size}…")
             failed.isNotEmpty() -> failed
             items.isEmpty() -> t("Здесь ничего нет", "Nothing here")
@@ -212,6 +221,7 @@ class TransPickActivity : LumenBase() {
                 l.forEach { picked[it.id] = it }
                 toast(t("Отмечено: ${l.size}", "Ticked: ${l.size}"))
             }
+            count()
             if (f.title.isNotBlank()) title(f.title)
             fill()
         }
@@ -224,14 +234,56 @@ class TransPickActivity : LumenBase() {
         render()
     }
 
+    /** Asks for the comments of what is shown, when they are needed and not known yet. */
+    private fun count() {
+        if (counting.isNotEmpty() || busy || hot == 0 && lim.minTalk == 0L) return
+        val l = shown().map { it.id }.filter { it !in talk }.take(COUNTED)
+        if (l.isEmpty()) return
+        val mine = turn
+        fun say(n: Int) { counting = t("Считаю комментарии: $n из ${l.size}…", "Counting the comments: $n of ${l.size}…"); foot() }
+        say(0)
+        Lumen.async({
+            val got = HashMap<String, Long>()
+            for ((i, part) in l.chunked(16).withIndex()) {
+                if (mine != turn) break
+                part.zip(Par.map(part) { _, v -> TalkCount.get(v) }).forEach { (v, n) -> if (n != null) got[v] = n }
+                // YouTube does not answer at all: no use in asking for the others
+                if (got.isEmpty()) break
+                Lumen.ui { if (!isDestroyed && mine == turn) say((i + 1) * 16) }
+            }
+            got
+        }, { e -> if (!isDestroyed && mine == turn) { counting = ""; failed = NetWait.message(e); fill() } }) { got ->
+            talk += got
+            if (isDestroyed || mine != turn) return@async
+            counting = ""
+            if (got.isEmpty()) failed = t("Не удалось узнать число комментариев. Попробуйте позже.", "Cannot get the number of comments. Try later.")
+            fill()
+        }
+    }
+
+    private fun talkSheet() = bottomSheet(t("Порядок списка", "Order of the list")) { dismiss ->
+        muted(t("Lumen посчитает комментарии у показанных роликов, до $COUNTED за раз. Чтобы сравнить больше, нажмите «Загрузить ещё».", "Lumen counts the comments of the videos shown, up to $COUNTED at a time. To compare more, tap \"Load more\"."))
+        for ((n, s) in listOf(0 to t("Как на YouTube", "As on YouTube"), 1 to t("Самые обсуждаемые", "The most discussed"), 2 to t("Больше комментариев на просмотры", "More comments for the views"))) item(null, s) { dismiss(); hot = n; render(); count() }
+    }
+
+    /** In the order by comments only those already counted can be the first. */
+    private fun tickFirst(n: Int) {
+        if (hot == 0) return load(0, n)
+        if (busy || counting.isNotEmpty()) return toast(t("Подождите, список ещё загружается", "Wait, the list is still loading"))
+        val l = shown().filter { it.id !in known && it.id in talk }.take(n)
+        l.forEach { picked[it.id] = it }
+        toast(t("Отмечено: ${l.size}", "Ticked: ${l.size}"))
+        fill()
+    }
+
     private fun firstSheet() = bottomSheet(t("Отметить первые", "Tick the first")) { dismiss ->
         muted(t("По порядку списка, без уже переведённых. Недостающие Lumen догрузит сам.", "In the order of the list, without those already translated. Lumen loads the missing ones itself."))
-        for (n in listOf(10, 30, 50, 100, 200)) item(null, "$n") { dismiss(); load(0, n) }
+        for (n in listOf(10, 30, 50, 100, 200)) item(null, "$n") { dismiss(); tickFirst(n) }
         item(null, t("Другое число…", "Another number…")) {
             dismiss()
             prompt(t("Сколько отметить", "How many to tick"), t("Только число", "A number only"), "") { s ->
                 val n = s.filter { it.isDigit() }.toIntOrNull() ?: 0
-                if (n > 0) load(0, minOf(n, MOST)) else toast(t("Это не число", "This is not a number"))
+                if (n > 0) tickFirst(minOf(n, MOST)) else toast(t("Это не число", "This is not a number"))
             }
         }
     }
@@ -245,12 +297,13 @@ class TransPickActivity : LumenBase() {
     private fun limitsSheet() {
         var stop: android.widget.EditText? = null
         fun words() { stop?.let { lim = lim.copy(stop = it.text.toString().trim()) } }
-        bottomSheet(t("Ограничения", "Limits"), { words(); if (!isDestroyed) render() }) { dismiss ->
+        bottomSheet(t("Ограничения", "Limits"), { words(); if (!isDestroyed) { render(); count() } }) { dismiss ->
             val box = Col(ctx, 0)
             fun build() {
                 words()
                 box.root.removeAllViews()
                 TransJobActivity.amount(box, t("Просмотров не меньше", "At least views"), listOf(0L, 10_000L, 100_000L, 1_000_000L, 10_000_000L), lim.minViews, ::ask) { n -> lim = lim.copy(minViews = n); build() }
+                TransJobActivity.amount(box, t("Комментариев не меньше", "At least comments"), TransJobActivity.TALK, lim.minTalk, ::ask) { n -> lim = lim.copy(minTalk = n); build() }
                 TransJobActivity.lengths(box, lim, ::ask) { f -> lim = f(lim); build() }
                 stop = box.edit(t("Не брать со словами (через запятую)", "Skip those with the words (by commas)"), lim.stop)
             }
@@ -274,11 +327,11 @@ class TransPickActivity : LumenBase() {
             button(t("Поставить в очередь", "Add to the queue"), primary = true) {
                 dismiss()
                 val kind = if (l.all { it.isShort }) JobLogic.SHORTS else if (l.none { it.isShort } && !feed.playlist) JobLogic.VIDEO else JobLogic.ANY
-                val j = TJob(title = name.take(80), channels = url, kind = kind, sort = if (feed.playlist) "match" else "views", opt = opt,
-                    minViews = lim.minViews, maxViews = lim.maxViews, minSec = lim.minSec, maxSec = lim.maxSec, stop = lim.stop)
+                val j = TJob(title = name.take(80), channels = url, kind = kind, sort = when { hot == 1 -> JobLogic.TALK; hot == 2 -> JobLogic.HOT; feed.playlist -> "match"; else -> "views" }, opt = opt,
+                    minViews = lim.minViews, minTalk = lim.minTalk, maxViews = lim.maxViews, minSec = lim.minSec, maxSec = lim.maxSec, stop = lim.stop)
                 Lumen.async({
                     val id = TransDb.saveJob(0, j)
-                    TransDb.addJobVideos(id, l.map { JobVideo(it.id, it.title, it.channel, it.views, it.duration, it.uploadMs, it.isShort) }, j)
+                    TransDb.addJobVideos(id, l.map { JobVideo(it.id, it.title, it.channel, it.views, it.duration, it.uploadMs, it.isShort, comments = talk[it.id] ?: -1) }, j)
                     TransDb.jobState(id, false, t("Отобрано вручную: ${l.size}", "Chosen by hand: ${l.size}"), 0, System.currentTimeMillis())
                     TransDb.log(t("Задание: ", "Job: ") + j.name + t(" · отобрано вручную: ${l.size}", " · chosen by hand: ${l.size}"))
                     id

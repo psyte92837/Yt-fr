@@ -47,6 +47,14 @@ class DubTest {
     }
 
     @Test
+    fun repeatedQuestionSaysItIsNotTheFirst() {
+        // Yandex answers HTTP 400 to a repeated question with field 5 left out
+        val again = YaProto.parse(YaProto.translate("u", "", 1.0, "auto", "ru", live = false, first = false))
+        assertTrue(again.has(5))
+        assertEquals(0, again.int(5))
+    }
+
+    @Test
     fun answersOfTheServer() {
         fun a(status: Int) = YaProto.answer(YaProto.Writer().str(1, "https://a/b.mp3").int(4, status).int(5, 90).str(7, "t").str(9, "m").bool(10, true).bytes())
         assertEquals(

@@ -168,6 +168,12 @@ class TransTest {
     }
 
     @Test
+    fun baseGoesToTheBackupWithoutItsJournal() {
+        assertFalse(Store.backupSkip("trans.db"))
+        assertTrue(Store.backupSkip("trans.db-journal") && Store.backupSkip("trans.db-wal"))
+    }
+
+    @Test
     fun plainTextOfHtml() {
         assertEquals("a & b\n<c> 'd'", TransFile.plain("a &amp; b<br/>&lt;c&gt; &#39;d&#x27;"))
         assertFalse("<" in TransFile.plain("<script>x</script>"))

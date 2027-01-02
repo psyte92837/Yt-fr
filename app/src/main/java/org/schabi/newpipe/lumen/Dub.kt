@@ -189,7 +189,7 @@ object YaProto {
     const val CACHE = "/video-translation/cache"
     const val AUDIO = "/video-translation/audio"
     const val SUBS = "/video-subtitles/get-subtitles"
-    /** Largest piece of sound in one request. */
+    /** Size of a piece of sound in one request; only the last one may be smaller, otherwise the answer is HTTP 400. */
     const val PART = 5_295_308
 
     // ---------- protobuf ----------
@@ -209,6 +209,8 @@ object YaProto {
 
         fun int(n: Int, v: Int) = apply { if (v != 0) { varint(n.toLong() shl 3); varint(v.toLong()) } }
         fun bool(n: Int, v: Boolean) = int(n, if (v) 1 else 0)
+        /** Written even when it is 0, for a field the server insists on. */
+        fun must(n: Int, v: Int) = apply { varint(n.toLong() shl 3); varint(v.toLong()) }
         fun raw(n: Int, v: ByteArray) = apply { varint(n.toLong() shl 3 or 2); varint(v.size.toLong()); o.write(v, 0, v.size) }
         fun str(n: Int, v: String) = apply { if (v.isNotEmpty()) raw(n, v.toByteArray()) }
         fun double(n: Int, v: Double) = apply {
@@ -266,8 +268,9 @@ object YaProto {
 
     fun cache(url: String, seconds: Double, from: String, to: String): ByteArray = Writer().str(1, url).double(2, seconds).str(3, from).str(4, to).bytes()
 
+    /** [first] has to be sent as 0 too: without the field Yandex answers a repeated question with HTTP 400. */
     fun translate(url: String, title: String, seconds: Double, from: String, to: String, live: Boolean, first: Boolean): ByteArray =
-        Writer().str(3, url).bool(5, first).double(6, seconds).bool(7, true).str(8, from).str(14, to).bool(15, true).int(16, 2).bool(18, live).str(19, title).bytes()
+        Writer().str(3, url).must(5, if (first) 1 else 0).double(6, seconds).bool(7, true).str(8, from).str(14, to).bool(15, true).int(16, 2).bool(18, live).str(19, title).bytes()
 
     fun audio(url: String, translationId: String, fileId: String, index: Int, count: Int, data: ByteArray): ByteArray {
         val piece = Writer().int(1, index).raw(2, data).bytes()
